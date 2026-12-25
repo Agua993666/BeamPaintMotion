@@ -126,8 +126,12 @@ public class EditorPanel : UserControl
         public double SourceDuration;
         public BitmapSource StaticImage;
         public bool StaticLoaded;
+        public BitmapSource StaticFlipped;
+        public string StaticFlipKey = "";
         public BitmapSource PosterImage;
         public bool PosterLoaded;
+        public BitmapSource PosterFlipped;
+        public string PosterFlipKey = "";
     }
 
     private sealed class LayerVisual
@@ -306,9 +310,11 @@ public class EditorPanel : UserControl
                 return;
             }
         }
-        if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && !inText && !inCombo &&
-            focused is not System.Windows.Controls.Primitives.ButtonBase)
+        if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && !inText && !inCombo)
         {
+            // Space is always play/pause, even when a toolbar button (for example
+            // "上一帧") still has keyboard focus; otherwise pressing Space at 0 s
+            // would re-activate that button and look like Play does nothing.
             OnPlayPause();
             e.Handled = true;
             return;
@@ -699,8 +705,16 @@ public class EditorPanel : UserControl
 
     private void OnPlayPause()
     {
-        if (_playing) PausePlayback();
-        else StartPlayback();
+        bool timerRunning = _playTimer != null && _playTimer.IsEnabled;
+        if (_playing && timerRunning)
+        {
+            PausePlayback();
+            return;
+        }
+        // Recover from a stale "playing" flag if the timer was stopped unexpectedly,
+        // so clicking Play at 0 s can never leave the control stuck.
+        if (_playing) _playing = false;
+        StartPlayback();
     }
 
     private void StepFrame(int dir)
@@ -722,6 +736,7 @@ public class EditorPanel : UserControl
         if (_playBtn != null) _playBtn.Content = L.T("暂停");
         _playLast = 0;
         _playClock.Restart();
+        _playTimer.Stop();
         _playTimer.Start();
         SetCurrentTime(_currentTime);
     }
@@ -949,7 +964,11 @@ public class EditorPanel : UserControl
             Handle = handle,
             Media = l.Visible ? GetOrCreateMedia(l) : null,
         };
-        var scale = new ScaleTransform(l.FlipH ? -1 : 1, l.FlipV ? -1 : 1);
+        // Mirroring is applied to the bitmap shown in the preview (see FlipForPreview),
+        // not through a negative scale transform. A negative RenderTransform made the
+        // video/GIF layers unreliable in the live preview on some systems, so the
+        // grid itself stays unmirrored and the handle/resize math stays simple.
+        var scale = new ScaleTransform(1, 1);
         var rotate = new RotateTransform(l.Rotation);
         var tg = new TransformGroup();
         tg.Children.Add(scale);
@@ -1070,6 +1089,51 @@ public class EditorPanel : UserControl
         v.Img.Visibility = Visibility.Collapsed;
     }
 
+    // Renders the mirror flag directly into the preview bitmap. Using a negative
+    // RenderTransform on the layer grid could make video/GIF frames disappear from
+    // the live preview (while export was still fine), so mirroring is done in pixels.
+    private static BitmapSource FlipForPreview(BitmapSource src, bool flipH, bool flipV)
+    {
+        if (src == null || (!flipH && !flipV)) return src;
+        var bgra = new FormatConvertedBitmap();
+        bgra.BeginInit();
+        bgra.Source = src;
+        bgra.DestinationFormat = PixelFormats.Bgra32;
+        bgra.EndInit();
+        int w = bgra.PixelWidth;
+        int h = bgra.PixelHeight;
+        if (w <= 0 || h <= 0) return src;
+        int stride = w * 4;
+        byte[] px = new byte[stride * h];
+        bgra.CopyPixels(px, stride, 0);
+        byte[] dst = new byte[px.Length];
+        for (int y = 0; y < h; y++)
+        {
+            int sy = flipV ? h - 1 - y : y;
+            if (!flipH)
+            {
+                Buffer.BlockCopy(px, sy * stride, dst, y * stride, stride);
+            }
+            else
+            {
+                int sb = sy * stride;
+                int db = y * stride;
+                for (int x = 0; x < w; x++)
+                {
+                    int s = sb + (w - 1 - x) * 4;
+                    int d = db + x * 4;
+                    dst[d] = px[s];
+                    dst[d + 1] = px[s + 1];
+                    dst[d + 2] = px[s + 2];
+                    dst[d + 3] = px[s + 3];
+                }
+            }
+        }
+        var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, dst, stride);
+        bmp.Freeze();
+        return bmp;
+    }
+
     private BitmapSource GetPoster(Layer l, LayerMedia m)
     {
         if (!m.PosterLoaded)
@@ -1111,6 +1175,7 @@ public class EditorPanel : UserControl
             m = GetOrCreateMedia(l);
             v.Media = m;
         }
+        string flipSuffix = (l.FlipH ? "h" : "-") + (l.FlipV ? "v" : "-");
         if (!m.Animated)
         {
             if (!m.StaticLoaded)
@@ -1119,7 +1184,15 @@ public class EditorPanel : UserControl
                 m.StaticLoaded = true;
             }
             if (m.StaticImage == null) SetVisualPlaceholder(v, L.T("⚠ 素材无法预览"));
-            else SetVisualImage(v, m.StaticImage, "static");
+            else
+            {
+                if (m.StaticFlipKey != flipSuffix)
+                {
+                    m.StaticFlipKey = flipSuffix;
+                    m.StaticFlipped = FlipForPreview(m.StaticImage, l.FlipH, l.FlipV);
+                }
+                SetVisualImage(v, m.StaticFlipped, "static:" + flipSuffix);
+            }
         }
         else if (m.IsVideo)
         {
@@ -1131,11 +1204,11 @@ public class EditorPanel : UserControl
                 double st = LocalSourceTime(l, local, dur);
                 int n = m.VideoFrames.Length;
                 int idx = Math.Clamp((int)Math.Floor(st / Math.Max(1e-6, dur) * n), 0, n - 1);
-                string key = "video:" + idx;
+                string key = "video:" + idx + ":" + flipSuffix;
                 if (v.LastKey != key)
                 {
                     var bmp = MediaUtil.LoadImage(m.VideoFrames[idx]);
-                    if (bmp != null) SetVisualImage(v, bmp, key);
+                    if (bmp != null) SetVisualImage(v, FlipForPreview(bmp, l.FlipH, l.FlipV), key);
                     else SetVisualPlaceholder(v, L.T("⚠ 素材无法预览"));
                 }
                 else
@@ -1147,7 +1220,15 @@ public class EditorPanel : UserControl
             else
             {
                 var poster = GetPoster(l, m);
-                if (poster != null) SetVisualImage(v, poster, "poster");
+                if (poster != null)
+                {
+                    if (m.PosterFlipKey != flipSuffix)
+                    {
+                        m.PosterFlipKey = flipSuffix;
+                        m.PosterFlipped = FlipForPreview(poster, l.FlipH, l.FlipV);
+                    }
+                    SetVisualImage(v, m.PosterFlipped, "poster:" + flipSuffix);
+                }
                 else if (m.Failed) SetVisualPlaceholder(v, L.T("▶ 视频（无预览）"));
                 else SetVisualPlaceholder(v, L.T("▶ 视频（正在准备预览…）"));
             }
@@ -1191,8 +1272,7 @@ public class EditorPanel : UserControl
         v.Root.Width = Math.Max(2, l.Width * _stageW);
         v.Root.Height = Math.Max(2, l.Height * _stageH);
         v.Root.Opacity = Clamp(l.Opacity, 0, 1);
-        v.Scale.ScaleX = l.FlipH ? -1 : 1;
-        v.Scale.ScaleY = l.FlipV ? -1 : 1;
+        // FlipH/FlipV are rendered into the preview bitmap; the grid only rotates.
         v.Rotate.Angle = l.Rotation;
         UpdateSelectionVisual(l, v);
     }
@@ -1594,10 +1674,8 @@ public class EditorPanel : UserControl
         double dx = stagePos.X - cx, dy = stagePos.Y - cy;
         double rad = -l.Rotation * Math.PI / 180.0;
         double cos = Math.Cos(rad), sin = Math.Sin(rad);
-        double rx = dx * cos - dy * sin;
-        double ry = dx * sin + dy * cos;
-        double lx = rx / (l.FlipH ? -1 : 1);
-        double ly = ry / (l.FlipV ? -1 : 1);
+        double lx = dx * cos - dy * sin;
+        double ly = dx * sin + dy * cos;
         return Math.Abs(lx) <= w / 2 + 0.5 && Math.Abs(ly) <= h / 2 + 0.5;
     }
 
@@ -1605,8 +1683,8 @@ public class EditorPanel : UserControl
     {
         double w = Math.Max(2, l.Width * _stageW), h = Math.Max(2, l.Height * _stageH);
         double cx = l.X * _stageW + w / 2.0, cy = l.Y * _stageH + h / 2.0;
-        double qx = (l.FlipH ? -1 : 1) * w / 2.0;
-        double qy = (l.FlipV ? -1 : 1) * h / 2.0;
+        double qx = w / 2.0;
+        double qy = h / 2.0;
         double rad = l.Rotation * Math.PI / 180.0;
         double cos = Math.Cos(rad), sin = Math.Sin(rad);
         return new Point(cx + qx * cos - qy * sin, cy + qx * sin + qy * cos);
@@ -1669,18 +1747,34 @@ public class EditorPanel : UserControl
         }
         else if (_dragMode == DragMode.Resize)
         {
+            // Convert the mouse delta into the layer-local (unrotated, unmirrored)
+            // axes. Mirroring only flips the content inside the box, so it must not
+            // invert the resize direction: the handle always sits at the geometric
+            // bottom-right corner (see UpdateLayerVisual).
             double rad = -l.Rotation * Math.PI / 180.0;
             double cos = Math.Cos(rad), sin = Math.Sin(rad);
-            double rx = dx * cos - dy * sin;
-            double ry = dx * sin + dy * cos;
-            double localDx = rx / (l.FlipH ? -1 : 1);
-            double localDy = ry / (l.FlipV ? -1 : 1);
-            double nw = Clamp(_dragInitW + localDx / _stageW, 0.02, 1 - _dragInitX);
-            double nh = Clamp(_dragInitH + localDy / _stageH, 0.02, 1 - _dragInitY);
-            if (Math.Abs(nw - l.Width) > 1e-9 || Math.Abs(nh - l.Height) > 1e-9)
+            double localDx = dx * cos - dy * sin;
+            double localDy = dx * sin + dy * cos;
+            double nw = Clamp(_dragInitW + localDx / _stageW, 0.02, 1.0);
+            double nh = Clamp(_dragInitH + localDy / _stageH, 0.02, 1.0);
+            // Keep the opposite (top-left) corner fixed in stage space so rotated
+            // layers resize under the cursor instead of drifting.
+            double th = l.Rotation * Math.PI / 180.0;
+            double tc = Math.Cos(th), ts = Math.Sin(th);
+            double ow = _dragInitW * _stageW, oh = _dragInitH * _stageH;
+            double c0x = (_dragInitX + _dragInitW / 2.0) * _stageW;
+            double c0y = (_dragInitY + _dragInitH / 2.0) * _stageH;
+            double tlx = c0x - (ow / 2.0) * tc + (oh / 2.0) * ts;
+            double tly = c0y - (ow / 2.0) * ts - (oh / 2.0) * tc;
+            double ncx = tlx + (nw * _stageW / 2.0) * tc - (nh * _stageH / 2.0) * ts;
+            double ncy = tly + (nw * _stageW / 2.0) * ts + (nh * _stageH / 2.0) * tc;
+            double nx = Clamp((ncx - nw * _stageW / 2.0) / _stageW, 0, 1 - nw);
+            double ny = Clamp((ncy - nh * _stageH / 2.0) / _stageH, 0, 1 - nh);
+            if (Math.Abs(nw - l.Width) > 1e-9 || Math.Abs(nh - l.Height) > 1e-9 ||
+                Math.Abs(nx - l.X) > 1e-9 || Math.Abs(ny - l.Y) > 1e-9)
             {
                 if (!_dragPushed) { PushHistory(); _dragPushed = true; }
-                l.Width = nw; l.Height = nh;
+                l.Width = nw; l.Height = nh; l.X = nx; l.Y = ny;
                 UpdateLayerVisual(l);
                 RefreshGeometryFields();
             }
@@ -2146,3 +2240,4 @@ public class EditorPanel : UserControl
         _main.ShowStart();
     }
 }
+
