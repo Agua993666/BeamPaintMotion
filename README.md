@@ -8,8 +8,9 @@ BeamNG.drive 动画涂装制作工具：在类似 paint.net 的编辑器里，�
 
 ## 运行环境
 
-- Windows 10 / 11。
-- .NET 6 Desktop Runtime（开发机使用 .NET SDK 6.0.428 构建）。
+- Windows 10 1809 (17763) 及以上 / Windows 11。
+- .NET 10 SDK（构建需要；开发机使用 10.0.405）。程序为未打包的自包含 x64 应用，
+  最终用户无需另行安装 .NET 或 Windows App SDK 运行时。
 - BeamNG.drive 0.41（Steam 版；首次启动会自动定位游戏并校验 Steam 库与 appmanifest）。
   自定义 mod 车辆工程不依赖官方游戏目录。
 - ffmpeg（仅 `ffmpeg.exe` 即可，不需要 ffprobe；程序依次查找 `BAPS_FFMPEG` 环境变量、
@@ -19,25 +20,30 @@ BeamNG.drive 动画涂装制作工具：在类似 paint.net 的编辑器里，�
 
 ## 构建
 
+需要 .NET 10 SDK（`net10.0-windows10.0.19041.0`）与 NuGet 上的
+`Microsoft.WindowsAppSDK` 1.8.260921001、`Microsoft.Windows.SDK.BuildTools` 10.0.26100.4654；
+开发机可用本机 SDK 或 `dotnet-install.ps1` 安装到 `.dotnet/`（已在 `.gitignore` 中忽略）。
+
 ```powershell
 $env:DOTNET_CLI_HOME="$PWD\.dotnet"
 $env:NUGET_PACKAGES="$PWD\.nuget"
 $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE="1"
 $env:MSBUILDDISABLENODEREUSE="1"
-dotnet build .\src\BeamAnimationPaintStudio\BeamAnimationPaintStudio.csproj -c Release -m:1 -nodeReuse:false
+dotnet build .\src\BeamAnimationPaintStudio\BeamAnimationPaintStudio.csproj -c Release -p:Platform=x64 -m:1 -nodeReuse:false
 ```
 
-不依赖 NuGet 网络包，全部为 WPF（.NET 6）自带组件。**构建前先关闭正在运行的程序**，
-否则会因 `bin\Release\net6.0-windows\BeamAnimationPaintStudio.dll` 被占用而构建失败。
+界面层使用 WinUI 3（Windows App SDK 1.8 + .NET 10），未打包（`WindowsPackageType=None`）且自包含
+（`WindowsAppSDKSelfContained=true`、`SelfContained=true`、x64）。**构建前先关闭正在运行的程序**，
+否则会因输出目录中的 `BeamAnimationPaintStudio.dll` 被占用而构建失败。
 
 ## 运行
 
 ```powershell
-dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPaintStudio.dll
+.\src\BeamAnimationPaintStudio\bin\x64\Release\net10.0-windows10.0.19041.0\win-x64\BeamAnimationPaintStudio.exe
 ```
 
-直接运行 `BeamAnimationPaintStudio.exe` 也等价；exe 未签名，首次可能遇到 SmartScreen
-提示，选择“更多信息 → 仍要运行”即可。
+程序为未打包的自包含 x64 应用，直接运行 exe 即可（不需要另装 .NET 运行时或 Windows App SDK）。
+exe 未签名，首次可能遇到 SmartScreen 提示，选择“更多信息 → 仍要运行”即可。
 
 ## 使用流程
 
@@ -64,8 +70,8 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
      **实时预览**：画布按当前预览时间直接显示各图层（视频/GIF 由 ffmpeg 抽成 12 fps 低分辨率帧并缓存
      到 `preview_frames\<图层ID>\`，最多前 180 秒）；时间轴上方的“上一帧 / 播放·暂停 / 下一帧”
      按钮与“预览时间”滑块控制动画（单帧步进 = 1/导出帧率）；编辑操作（移动/缩放/旋转/镜像/显隐/
-     透明度）即时反映在画布上，无需导出。镜像直接按像素翻转预览帧位图（静态图、视频/GIF 帧都适用），
-     不依赖负缩放变换，因此镜像后的视频/GIF 图层在实时预览中仍正常显示。
+     透明度）即时反映在画布上，无需导出。镜像通过图层内图像的负缩放变换翻转预览（静态图、视频/GIF 帧都适用），
+     图层边框与缩放手柄保持不翻转，镜像后的图层仍可正常拖动与缩放。
    - **图层**：右侧列表从上到下对应画面前后顺序。支持 上移 / 下移 / 复制 / 移除 / 重新指定素材；
      每层可设 名称、X/Y/宽/高（画布百分比）、起始时间（秒）、长度（秒，必须 >0）、裁剪起点（秒）、
      倍速、不透明度（0–100%）、旋转角度（°）、水平/垂直镜像、动画播放（循环播放 / 播完停在
@@ -143,9 +149,7 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
 
 已知差异与限制：
 
-- 界面使用 **WPF（.NET 6）** 实现，而非需求中期望的 WinUI 3。构建环境没有 Windows SDK、
-  Windows App SDK、NuGet 源且无网络，无法离线安装 WinUI 3 所需包；WPF 是当前可离线构建的
-  功能等价替代。功能完善后计划再迁移到 WinUI 3。
+- 界面使用 **WinUI 3（Windows App SDK 1.8 + .NET 10）** 实现（未打包、自包含 x64）。
 - 官方车体之外的材质（玻璃、内饰、灯光、轮胎、extra 等）不生成；只做车身主材质及已确认
   的可选变体（如货箱）。
 - 自定义车辆的车身材质键与皮肤 part 名按约定生成（`<JBeam>_skin_<skin>`）；不同 mod 的
@@ -163,14 +167,14 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
 自定义车辆 zip/文件夹包导出与材质生成。
 
 ```powershell
-# 在工作区根目录
-dotnet build .\_probe\FullTest\FullTest.csproj -c Release -m:1 -nodeReuse:false
-.\_probe\FullTest\bin\Release\net6.0-windows\FullTest.exe
+# 在工作区根目录（需要 .NET 10 SDK，同上面的构建环境）
+dotnet build .\_probe\FullTest\FullTest.csproj -c Release -p:Platform=x64 -m:1 -nodeReuse:false
+.\_probe\FullTest\bin\x64\Release\net10.0-windows10.0.19041.0\win-x64\FullTest.exe
 # 末行应输出 ALL TESTS PASSED
 ```
 
 `_probe\check_keys.ps1` 可检查源码中 `L.T/L.F` 用到的文案是否都已在
-`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 391 个使用、457 条字典、缺失 0。
+`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 391 个使用、454 条字典、缺失 0。
 
 ## 数据与测试资料
 
@@ -190,7 +194,7 @@ dotnet build .\_probe\FullTest\FullTest.csproj -c Release -m:1 -nodeReuse:false
 
 ```text
 BeamAnimationPaintStudio/
-├─ src/BeamAnimationPaintStudio/             应用源码与工程文件（WPF .NET 6）
+├─ src/BeamAnimationPaintStudio/             应用源码与工程文件（WinUI 3 / .NET 10）
 │  ├─ *.cs / BeamAnimationPaintStudio.csproj
 │  └─ data/                                  运行期数据（车型目录、材质映射、HTML/Lua 模板）
 ├─ official-uv/                              UV 提取脚本与元数据（图片不入库）

@@ -1,13 +1,24 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
+using System;
+using System.Runtime.InteropServices;
+using Microsoft.UI;
+using Microsoft.UI.Input;
+using Microsoft.UI.Text;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.Graphics;
+using Windows.System;
+using Windows.UI;
+using Windows.UI.Core;
+using WinRT.Interop;
 
 namespace Baps;
 
 public static class UiKit
 {
-    public static readonly FontFamily Font = new("Microsoft YaHei UI, Segoe UI");
+    public static readonly FontFamily Font = new FontFamily("Microsoft YaHei UI, Segoe UI");
+
     public static readonly SolidColorBrush Ink = Brush("#1F2430");
     public static readonly SolidColorBrush Muted = Brush("#6B7280");
     public static readonly SolidColorBrush Accent = Brush("#2F6FED");
@@ -21,23 +32,100 @@ public static class UiKit
 
     public static SolidColorBrush Brush(string hex)
     {
-        return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        if (string.IsNullOrWhiteSpace(hex)) return new SolidColorBrush(Colors.Black);
+        string s = hex.Trim().TrimStart('#');
+        byte r = 0, g = 0, b = 0;
+        if (s.Length >= 6)
+        {
+            r = Convert.ToByte(s.Substring(0, 2), 16);
+            g = Convert.ToByte(s.Substring(2, 2), 16);
+            b = Convert.ToByte(s.Substring(4, 2), 16);
+        }
+        return new SolidColorBrush(Color.FromArgb(255, r, g, b));
     }
+
+    public static SolidColorBrush Copy(SolidColorBrush b) =>
+        new SolidColorBrush(b != null ? b.Color : Colors.Black);
+
+    // ---------- window helpers ----------
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
 
     public static void StyleWindow(Window w, string title)
     {
         w.Title = title;
-        w.FontFamily = Font;
-        w.Background = PanelBg;
-        w.Foreground = Ink;
-        w.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        if (w.Content is FrameworkElement fe)
+        {
+            fe.RequestedTheme = ElementTheme.Light;
+        }
+        if (w.Content is Control c)
+        {
+            c.FontFamily = Font;
+        }
     }
 
+    /// <summary>以 DIP 为单位设置窗口大小并按当前 DPI 居中，同时设置最小尺寸。</summary>
+    public static void SizeWindow(Window w, double width, double height, double minWidth, double minHeight)
+    {
+        IntPtr hwnd = WindowNative.GetWindowHandle(w);
+        double scale = 1.0;
+        try
+        {
+            uint dpi = GetDpiForWindow(hwnd);
+            if (dpi > 0) scale = dpi / 96.0;
+        }
+        catch { }
+        AppWindow aw = w.AppWindow;
+        try
+        {
+            if (aw.Presenter is OverlappedPresenter op)
+            {
+                op.PreferredMinimumWidth = (int)Math.Round(minWidth * scale);
+                op.PreferredMinimumHeight = (int)Math.Round(minHeight * scale);
+            }
+        }
+        catch { }
+        aw.Resize(new SizeInt32((int)Math.Round(width * scale), (int)Math.Round(height * scale)));
+        CenterWindow(w);
+    }
+
+    public static void CenterWindow(Window w)
+    {
+        try
+        {
+            AppWindow aw = w.AppWindow;
+            DisplayArea area = DisplayArea.GetFromWindowId(aw.Id, DisplayAreaFallback.Primary);
+            RectInt32 wa = area.WorkArea;
+            SizeInt32 sz = aw.Size;
+            int x = wa.X + Math.Max(0, (wa.Width - sz.Width) / 2);
+            int y = wa.Y + Math.Max(0, (wa.Height - sz.Height) / 2);
+            aw.Move(new PointInt32(x, y));
+        }
+        catch { }
+    }
+
+    // ---------- inputs ----------
+    public static bool CtrlDown => IsDown(VirtualKey.Control);
+    public static bool ShiftDown => IsDown(VirtualKey.Shift);
+    public static bool AltDown => IsDown(VirtualKey.Menu);
+
+    private static bool IsDown(VirtualKey key)
+    {
+        try
+        {
+            CoreVirtualKeyStates state = InputKeyboardSource.GetKeyStateForCurrentThread(key);
+            return (state & CoreVirtualKeyStates.Down) != 0;
+        }
+        catch { return false; }
+    }
+
+    // ---------- controls ----------
     public static TextBlock Text(string text, double size = 13, bool bold = false, Brush color = null, bool wrap = false)
     {
         return new TextBlock
         {
-            Text = text,
+            Text = text ?? "",
+            FontFamily = Font,
             FontSize = size,
             FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
             Foreground = color ?? Ink,
@@ -53,15 +141,16 @@ public static class UiKit
     {
         var b = new Button
         {
-            Content = text,
+            Content = text ?? "",
+            FontFamily = Font,
             FontSize = 13,
             Padding = new Thickness(14, 6, 14, 6),
             MinHeight = 32,
-            Cursor = Cursors.Hand,
             BorderThickness = new Thickness(1),
             Background = primary ? Accent : CardBg,
-            Foreground = primary ? Brushes.White : Ink,
+            Foreground = primary ? new SolidColorBrush(Colors.White) : Ink,
             BorderBrush = primary ? Accent : Line,
+            CornerRadius = new CornerRadius(4),
         };
         if (onClick != null) b.Click += (_, __) => onClick();
         return b;
@@ -69,16 +158,17 @@ public static class UiKit
 
     public static TextBox Input(string text = "", double width = double.NaN)
     {
-        var tb = new TextBox
+        var t = new TextBox
         {
             Text = text ?? "",
+            FontFamily = Font,
             FontSize = 13,
             Padding = new Thickness(6, 4, 6, 4),
             MinHeight = 30,
             VerticalContentAlignment = VerticalAlignment.Center,
         };
-        if (!double.IsNaN(width)) tb.Width = width;
-        return tb;
+        if (!double.IsNaN(width) && width > 0) t.Width = width;
+        return t;
     }
 
     public static ComboBox Combo(double width = 280)
@@ -87,6 +177,7 @@ public static class UiKit
         {
             Width = width,
             MinHeight = 30,
+            FontFamily = Font,
             FontSize = 13,
             VerticalContentAlignment = VerticalAlignment.Center,
         };
@@ -108,39 +199,137 @@ public static class UiKit
     public static StackPanel VStack(params UIElement[] children)
     {
         var sp = new StackPanel { Orientation = Orientation.Vertical };
-        foreach (var c in children) sp.Children.Add(c);
+        foreach (var c in children) if (c != null) sp.Children.Add(c);
         return sp;
     }
 
     public static StackPanel HStack(params UIElement[] children)
     {
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var c in children) sp.Children.Add(c);
+        foreach (var c in children) if (c != null) sp.Children.Add(c);
         return sp;
     }
 
-    public static FrameworkElement FormRow(string label, UIElement control, double labelWidth = 118)
+    public static Grid FormRow(string label, UIElement control, double labelWidth = 118)
     {
         var g = new Grid { Margin = new Thickness(0, 0, 0, 10) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelWidth) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var lbl = Text(label, 13, false, Ink);
+        var lbl = Text(label, 13);
         lbl.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(lbl, 0);
         g.Children.Add(lbl);
+        control.SetValue(Grid.ColumnProperty, 1);
         if (control is FrameworkElement fe) fe.HorizontalAlignment = HorizontalAlignment.Left;
-        Grid.SetColumn(control, 1);
         g.Children.Add(control);
         return g;
     }
 
+    public static void Tip(DependencyObject el, object tip)
+    {
+        if (el == null) return;
+        ToolTipService.SetToolTip(el, tip);
+    }
+
+    // ---------- scrolling helpers ----------
+    public static void ScrollToEnd(TextBox tb)
+    {
+        try
+        {
+            if (tb == null) return;
+            var sv = FindChild<ScrollViewer>(tb);
+            if (sv != null) sv.ChangeView(null, sv.ScrollableHeight, null, true);
+        }
+        catch { }
+    }
+
+    public static T FindChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        if (parent == null) return null;
+        int n = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < n; i++)
+        {
+            var c = VisualTreeHelper.GetChild(parent, i);
+            if (c is T t) return t;
+            var r = FindChild<T>(c);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    // ---------- message boxes ----------
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    private static IntPtr HwndOf(Window owner)
+    {
+        try
+        {
+            if (owner != null) return WindowNative.GetWindowHandle(owner);
+            if (App.MainWindowInstance != null) return WindowNative.GetWindowHandle(App.MainWindowInstance);
+        }
+        catch { }
+        return IntPtr.Zero;
+    }
+
     public static void ShowError(Window owner, string title, string message)
     {
-        MessageBox.Show(owner, message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        MessageBoxW(HwndOf(owner), message ?? "", title ?? "", 0x10 /* MB_ICONERROR */ | 0x10000 /* MB_SETFOREGROUND */);
     }
 
     public static void ShowInfo(Window owner, string title, string message)
     {
-        MessageBox.Show(owner, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBoxW(HwndOf(owner), message ?? "", title ?? "", 0x40 /* MB_ICONINFORMATION */ | 0x10000);
+    }
+}
+
+/// <summary>极简的水平换行面板（WinUI 没有 WPF 的 WrapPanel）。</summary>
+public class WrapPanel : Panel
+{
+    public double ItemSpacing { get; set; } = 0;
+    public double LineSpacing { get; set; } = 0;
+
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size availableSize)
+    {
+        double maxWidth = double.IsInfinity(availableSize.Width) ? 100000 : availableSize.Width;
+        double x = 0, y = 0, lineH = 0, maxX = 0;
+        foreach (UIElement child in Children)
+        {
+            child.Measure(new Windows.Foundation.Size(maxWidth, double.PositiveInfinity));
+            double cw = child.DesiredSize.Width;
+            double ch = child.DesiredSize.Height;
+            if (x > 0 && x + cw > maxWidth)
+            {
+                y += lineH + LineSpacing;
+                x = 0;
+                lineH = 0;
+            }
+            x += cw + ItemSpacing;
+            maxX = Math.Max(maxX, x);
+            lineH = Math.Max(lineH, ch);
+        }
+        if (x > 0) maxX -= ItemSpacing;
+        return new Windows.Foundation.Size(Math.Max(0, maxX), y + lineH);
+    }
+
+    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size finalSize)
+    {
+        double maxWidth = finalSize.Width;
+        double x = 0, y = 0, lineH = 0;
+        foreach (UIElement child in Children)
+        {
+            double cw = child.DesiredSize.Width;
+            double ch = child.DesiredSize.Height;
+            if (x > 0 && x + cw > maxWidth)
+            {
+                y += lineH + LineSpacing;
+                x = 0;
+                lineH = 0;
+            }
+            child.Arrange(new Windows.Foundation.Rect(x, y, cw, ch));
+            x += cw + ItemSpacing;
+            lineH = Math.Max(lineH, ch);
+        }
+        return finalSize;
     }
 }

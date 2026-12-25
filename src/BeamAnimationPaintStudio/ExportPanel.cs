@@ -1,9 +1,12 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace Baps;
 
@@ -19,22 +22,7 @@ public class ExportPanel : UserControl
     private readonly TextBox _resHBox = UiKit.Input("", 100);
     private readonly CheckBox _debugCheck = new();
     private readonly TextBox _outDirBox = UiKit.Input("", 560);
-    private readonly TextBox _logBox = new()
-    {
-        IsReadOnly = true,
-        AcceptsReturn = true,
-        FontFamily = new FontFamily("Consolas, Microsoft YaHei UI"),
-        FontSize = 12,
-        Background = UiKit.Brush("#FAFBFC"),
-        BorderBrush = UiKit.Line,
-        Foreground = UiKit.Ink,
-        TextWrapping = TextWrapping.NoWrap,
-        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-        MinHeight = 200,
-        MaxHeight = 280,
-        Padding = new Thickness(8),
-    };
+    private readonly TextBox _logBox;
     private readonly TextBlock _adviceText = UiKit.Text("", 12, false, UiKit.Muted, true);
     private readonly TextBlock _warnText = UiKit.Text("", 12, false, UiKit.Amber, true);
     private readonly TextBlock _resultText = UiKit.Text("", 12, false, UiKit.Muted, true);
@@ -56,6 +44,23 @@ public class ExportPanel : UserControl
             return;
         }
         if (_p.Export == null) _p.Export = new ExportSettings();
+
+        _logBox = new TextBox
+        {
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            FontFamily = new FontFamily("Consolas, Microsoft YaHei UI"),
+            FontSize = 12,
+            Background = UiKit.Brush("#FAFBFC"),
+            BorderBrush = UiKit.Line,
+            Foreground = UiKit.Ink,
+            TextWrapping = TextWrapping.NoWrap,
+            MinHeight = 200,
+            MaxHeight = 280,
+            Padding = new Thickness(8),
+        };
+        ScrollViewer.SetVerticalScrollBarVisibility(_logBox, ScrollBarVisibility.Auto);
+        ScrollViewer.SetHorizontalScrollBarVisibility(_logBox, ScrollBarVisibility.Auto);
 
         _btnExport = UiKit.Btn(L.T("开始导出"), true, OnExport);
         _btnBack = UiKit.Btn(L.T("返回编辑器"), false, OnBack);
@@ -222,8 +227,8 @@ public class ExportPanel : UserControl
 
     private void RunOnUi(Action action)
     {
-        if (Dispatcher.CheckAccess()) action();
-        else Dispatcher.BeginInvoke(action);
+        if (DispatcherQueue.HasThreadAccess) action();
+        else DispatcherQueue.TryEnqueue(() => action());
     }
 
     private void AppendLog(string line)
@@ -231,8 +236,8 @@ public class ExportPanel : UserControl
         if (line == null) return;
         RunOnUi(() =>
         {
-            _logBox.AppendText(line + "\n");
-            _logBox.ScrollToEnd();
+            _logBox.Text += line + "\n";
+            UiKit.ScrollToEnd(_logBox);
         });
     }
 
@@ -307,7 +312,7 @@ public class ExportPanel : UserControl
         _lastZip = "";
         _btnOpenOutput.IsEnabled = false;
         SetBusy(true);
-        _logBox.Clear();
+        _logBox.Text = "";
         _resultText.Text = "";
         AppendLog(L.T("开始导出：") + _p.Name + "（" + _p.VehicleId + " / " + _p.VariantLabel + "）");
         AppendLog(L.T("输出目录：") + outDir);
@@ -321,7 +326,7 @@ public class ExportPanel : UserControl
         try
         {
             res = await Task.Run(() => ModBuilder.Export(project, projectDir, gameDir, outDir,
-                s => Dispatcher.BeginInvoke((Action)(() => AppendLog(s)))));
+                s => DispatcherQueue.TryEnqueue(() => AppendLog(s))));
         }
         catch (Exception ex)
         {

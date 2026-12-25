@@ -1,9 +1,10 @@
-using System.ComponentModel;
+using System;
 using System.IO;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.System;
 
 namespace Baps;
 
@@ -12,19 +13,26 @@ public class MainWindow : Window
     private readonly ContentControl _content = new();
     private readonly TextBlock _gamePath = new();
     private readonly TextBlock _projectInfo = new();
-    private TextBlock _status = new();
-    private TextBlock _subtitle = null!;
-    private Button _btnNew = null!, _btnOpen = null!, _btnSwitch = null!, _btnLang = null!, _btnHelp = null!;
+    private readonly TextBlock _status;
+    private readonly TextBlock _subtitle;
+    private readonly Button _btnNew, _btnOpen, _btnSwitch, _btnLang, _btnHelp;
+    private readonly Grid _root;
+    private bool _dialogOpen;
 
     public string GameDir => AppState.Config?.GameDir ?? "";
+
+    /// <summary>Root element used to hook the editor's global PreviewKeyDown.</summary>
+    public UIElement ShellRoot => _root;
 
     public MainWindow()
     {
         UiKit.StyleWindow(this, AppState.AppTitle);
-        Width = 1280;
-        Height = 840;
-        MinWidth = 1000;
-        MinHeight = 680;
+        _root = new Grid();
+        _root.RequestedTheme = ElementTheme.Light;
+        _root.Background = UiKit.PanelBg;
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var title = UiKit.Text("BeamAnimationPaintStudio", 17, true);
         _subtitle = UiKit.Text(L.T("BeamNG.drive 动画涂装制作工具"), 11, false, UiKit.Muted);
@@ -51,7 +59,7 @@ public class MainWindow : Window
         _btnOpen = UiKit.Btn(L.T("打开工程"), false, OnOpenProject);
         _btnSwitch = UiKit.Btn(L.T("切换游戏目录"), false, OnSwitchGameDir);
         _btnHelp = UiKit.Btn(L.T("快捷键…"), false, ShowShortcuts);
-        _btnHelp.ToolTip = "F1";
+        UiKit.Tip(_btnHelp, "F1");
         _btnLang = UiKit.Btn(L.IsEn ? "中文" : "English", false, OnToggleLanguage);
         foreach (var b in new[] { _btnNew, _btnOpen, _btnSwitch, _btnHelp, _btnLang })
         {
@@ -72,7 +80,7 @@ public class MainWindow : Window
 
         var header = new Border
         {
-            Background = Brushes.White,
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255)),
             BorderBrush = UiKit.Line,
             BorderThickness = new Thickness(0, 0, 0, 1),
             Child = headerGrid,
@@ -88,23 +96,24 @@ public class MainWindow : Window
             Child = _status,
         };
 
-        var root = new DockPanel();
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
-        DockPanel.SetDock(statusBar, Dock.Bottom);
-        root.Children.Add(statusBar);
-        _content = new ContentControl();
-        root.Children.Add(new Border
+        var body = new Border
         {
             Padding = new Thickness(16, 12, 16, 12),
             Child = _content,
-        });
-        Content = root;
+        };
+        Grid.SetRow(header, 0);
+        Grid.SetRow(body, 1);
+        Grid.SetRow(statusBar, 2);
+        _root.Children.Add(header);
+        _root.Children.Add(body);
+        _root.Children.Add(statusBar);
+        Content = _root;
 
         ApplyLanguageTexts();
-        PreviewKeyDown += OnShellKey;
-        Loaded += (_, __) => ShowStart();
-        Closing += OnClosing;
+        _root.PreviewKeyDown += OnShellKey;
+        _root.Loaded += (_, __) => ShowStart();
+        AppWindow.Closing += OnClosing;
+        UiKit.SizeWindow(this, 1280, 840, 1000, 680);
     }
 
     /// <summary>Refresh texts of the shell after a language change.</summary>
@@ -119,44 +128,35 @@ public class MainWindow : Window
         SetStatus(L.T("就绪。"));
     }
 
-    private void OnShellKey(object sender, KeyEventArgs e)
+    private void OnShellKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         if (e.Handled) return;
-        if (e.Key == Key.F1)
+        if (_dialogOpen) return;
+        if (e.Key == VirtualKey.F1)
         {
             e.Handled = true;
             ShowShortcuts();
             return;
         }
-        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-        bool alt = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+        bool ctrl = UiKit.CtrlDown;
+        bool alt = UiKit.AltDown;
         if (!ctrl || alt) return;
-        if (e.Key == Key.N)
+        if (e.Key == VirtualKey.N)
         {
             e.Handled = true;
             OnNewProject();
         }
-        else if (e.Key == Key.O)
+        else if (e.Key == VirtualKey.O)
         {
             e.Handled = true;
             OnOpenProject();
         }
     }
 
-    public void ShowShortcuts()
+    public async void ShowShortcuts()
     {
-        var win = new Window
-        {
-            Owner = this,
-            ShowInTaskbar = false,
-            MinWidth = 460,
-            MinHeight = 380,
-        };
-        UiKit.StyleWindow(win, L.T("快捷键"));
-        win.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        win.Width = 620;
-        win.Height = 640;
-        var panel = new StackPanel { Margin = new Thickness(18, 14, 18, 14) };
+        if (_dialogOpen) return;
+        var panel = new StackPanel { Margin = new Thickness(18, 14, 18, 14), Width = 540 };
         void AddSection(string title, string[] lines)
         {
             var h = UiKit.H2(title);
@@ -198,25 +198,25 @@ public class MainWindow : Window
             L.T("Ctrl+O：打开工程"),
             L.T("F1：打开快捷键说明"),
         });
-        var close = UiKit.Btn(L.T("关闭"), true, () => win.Close());
-        close.HorizontalAlignment = HorizontalAlignment.Right;
-        close.Margin = new Thickness(0, 10, 0, 0);
-        panel.Children.Add(close);
-        win.Content = new ScrollViewer
+        var sv = new ScrollViewer
         {
+            MaxHeight = 520,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = panel,
         };
-        win.PreviewKeyDown += (_, ev) =>
+        var dlg = new ContentDialog
         {
-            if (ev.Key == Key.Escape || ev.Key == Key.F1)
-            {
-                ev.Handled = true;
-                win.Close();
-            }
+            Title = L.T("快捷键"),
+            Content = sv,
+            CloseButtonText = L.T("关闭"),
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = _root.XamlRoot,
         };
-        win.ShowDialog();
+        _dialogOpen = true;
+        try { await dlg.ShowAsync(); }
+        catch { }
+        finally { _dialogOpen = false; }
     }
 
     private void OnToggleLanguage()
@@ -363,13 +363,13 @@ public class MainWindow : Window
             UiKit.ShowError(this, L.T("目录校验失败"), lookup.Error);
             return;
         }
-        BapsApp.SaveLookup(lookup);
+        App.SaveLookup(lookup);
         RefreshHeader();
         ShowStart();
         SetStatus(L.T("已切换游戏目录：") + lookup.GameDir);
     }
 
-    private void OnClosing(object sender, CancelEventArgs e)
+    private void OnClosing(AppWindow sender, AppWindowClosingEventArgs e)
     {
         try
         {

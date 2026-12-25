@@ -586,7 +586,7 @@ public static class ModBuilder
                 .Append(":flags=lanczos,setsar=1,fps=").Append(fps.ToString(Inv)).Append(",format=rgba");
             if (layer.FlipH) sb.Append(",hflip");
             if (layer.FlipV) sb.Append(",vflip");
-            // FFmpeg 的 rotate 正角度为顺时针，与编辑器 WPF RotateTransform 的方向一致。
+            // FFmpeg 的 rotate 正角度为顺时针，与编辑器 RotateTransform 的方向一致。
             if (Math.Abs(rotation) > 0.0001)
             {
                 rotW = Math.Max(2, (int)Math.Ceiling(Math.Abs(lw * Math.Cos(rad)) + Math.Abs(lh * Math.Sin(rad))));

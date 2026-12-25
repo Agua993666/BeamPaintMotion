@@ -1,6 +1,7 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace Baps;
 
@@ -9,31 +10,44 @@ public class GameSetupWindow : Window
     private SteamLookup _lookup;
     private string _kind = "auto"; // auto | manual
     private string _state = "";    // "" (checking) | ok | fail
+    private Grid _root;
+
+    public bool Accepted { get; private set; }
 
     public GameSetupWindow(SteamLookup initial)
     {
         _lookup = initial;
-        Width = 700;
-        Height = 420;
-        MinWidth = 620;
-        ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         BuildUi();
 
         if (initial == null)
         {
             _state = "";
-            Loaded += (_, __) => RetryAuto();
+            _root.Loaded += (_, __) => RetryAuto();
         }
         else
         {
             _state = initial.Ok ? "ok" : "fail";
         }
+        UiKit.SizeWindow(this, 700, 420, 620, 420);
+        try
+        {
+            if (AppWindow.Presenter is OverlappedPresenter op)
+            {
+                op.IsResizable = false;
+                op.IsMaximizable = false;
+                op.IsMinimizable = true;
+            }
+        }
+        catch { }
     }
 
     private void BuildUi()
     {
         UiKit.StyleWindow(this, AppState.AppTitle + " — " + L.T("游戏目录"));
+
+        _root = new Grid();
+        _root.RequestedTheme = ElementTheme.Light;
+        _root.Background = UiKit.PanelBg;
 
         var title = UiKit.H1(L.T("首次启动：寻找 BeamNG.drive"));
         var lang = UiKit.Btn(L.IsEn ? "中文" : "English", false, () =>
@@ -43,10 +57,13 @@ public class GameSetupWindow : Window
             ConfigService.Save(AppState.Config);
             BuildUi();
         });
-        var head = new DockPanel();
-        DockPanel.SetDock(lang, Dock.Right);
-        head.Children.Add(lang);
+        var head = new Grid();
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(title, 0);
+        Grid.SetColumn(lang, 1);
         head.Children.Add(title);
+        head.Children.Add(lang);
 
         var desc = UiKit.Hint(L.T(
             "程序会通过 Steam 库寻找已完整安装的 BeamNG.drive（AppID 284160）。" +
@@ -57,6 +74,9 @@ public class GameSetupWindow : Window
 
         var status = UiKit.Text(StatusText(), 13, wrap: true);
         var build = UiKit.Hint(BuildText());
+        var statusStack = new StackPanel();
+        statusStack.Children.Add(status);
+        statusStack.Children.Add(build);
         var statusBox = new Border
         {
             Background = UiKit.CardBg,
@@ -64,7 +84,7 @@ public class GameSetupWindow : Window
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(12),
-            Child = new StackPanel { Children = { status, build } },
+            Child = statusStack,
         };
         statusBox.Margin = new Thickness(0, 0, 0, 16);
 
@@ -72,7 +92,7 @@ public class GameSetupWindow : Window
         use.IsEnabled = _lookup != null && _lookup.Ok;
         var retry = UiKit.Btn(L.T("重试自动检测"), false, RetryAuto);
         var manual = UiKit.Btn(L.T("手动选择目录…"), false, PickManual);
-        var exit = UiKit.Btn(L.T("退出"), false, () => DialogResult = false);
+        var exit = UiKit.Btn(L.T("退出"), false, () => Close());
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -89,7 +109,8 @@ public class GameSetupWindow : Window
         panel.Children.Add(desc);
         panel.Children.Add(statusBox);
         panel.Children.Add(buttons);
-        Content = new Border { Padding = new Thickness(24), Child = panel };
+        _root.Children.Add(new Border { Padding = new Thickness(24), Child = panel });
+        Content = _root;
     }
 
     private string StatusText()
@@ -114,14 +135,18 @@ public class GameSetupWindow : Window
     private void RetryAuto()
     {
         _kind = "auto";
-        Mouse.OverrideCursor = Cursors.Wait;
         try
         {
             _lookup = SteamLocator.AutoLocate();
             _state = _lookup.Ok ? "ok" : "fail";
             BuildUi();
         }
-        finally { Mouse.OverrideCursor = null; }
+        catch (System.Exception ex)
+        {
+            _lookup = new SteamLookup { Ok = false, Error = ex.Message };
+            _state = "fail";
+            BuildUi();
+        }
     }
 
     private void PickManual()
@@ -143,7 +168,8 @@ public class GameSetupWindow : Window
             UiKit.ShowError(this, L.T("无法继续"), L.T("还没有通过校验的游戏目录。"));
             return;
         }
-        BapsApp.SaveLookup(_lookup);
-        DialogResult = true;
+        App.SaveLookup(_lookup);
+        Accepted = true;
+        Close();
     }
 }

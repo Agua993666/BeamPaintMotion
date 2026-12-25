@@ -1,7 +1,10 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace Baps;
 
@@ -15,8 +18,8 @@ public class SetupPanel : UserControl
     private readonly StackPanel _variantBlock = new();
     private readonly StackPanel _officialBlock = new();
     private readonly StackPanel _customBlock = new();
-    private readonly RadioButton _modeOfficial = new() { Content = L.T("官方车辆（从游戏目录读取）"), IsChecked = true, Margin = new Thickness(0, 0, 18, 0), VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly RadioButton _modeCustom = new() { Content = L.T("自定义 mod 车辆"), VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly RadioButton _modeOfficial = new() { Content = L.T("官方车辆（从游戏目录读取）"), IsChecked = true, Margin = new Thickness(0, 0, 18, 0), VerticalContentAlignment = VerticalAlignment.Center, GroupName = "setupMode" };
+    private readonly RadioButton _modeCustom = new() { Content = L.T("自定义 mod 车辆"), VerticalContentAlignment = VerticalAlignment.Center, GroupName = "setupMode" };
     private readonly TextBox _customId = UiKit.Input("", 240);
     private readonly TextBox _customName = UiKit.Input("", 320);
     private readonly TextBox _customPackage = UiKit.Input("", 420);
