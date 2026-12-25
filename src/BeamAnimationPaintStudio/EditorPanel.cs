@@ -43,6 +43,18 @@ public class EditorPanel : UserControl
     private TextBlock _zoomLabel = null!;
     private readonly Dictionary<string, LayerMedia> _medias = new();
 
+    // Symmetry tool
+    private Border _symCard = null!;
+    private RadioButton _symHorizRadio = null!, _symVertRadio = null!;
+    private TextBox _symPosBox = null!;
+    private Button _symApplyBtn = null!, _symDeleteBtn = null!;
+    private ComboBox _symModeCombo = null!;
+    private WrapPanel _symLayerPanel = null!;
+    private TextBlock _symHint = null!;
+    private Line _symLine;
+    private readonly List<SymmetryVisual> _symVisuals = new();
+    private bool _symSync;
+
     // Right panel
     private readonly ListBox _layerList = new() { Height = 170, FontSize = 12 };
     private readonly StackPanel _propsPanel = new();
@@ -126,12 +138,18 @@ public class EditorPanel : UserControl
         public double SourceDuration;
         public BitmapSource StaticImage;
         public bool StaticLoaded;
-        public BitmapSource StaticFlipped;
-        public string StaticFlipKey = "";
         public BitmapSource PosterImage;
         public bool PosterLoaded;
-        public BitmapSource PosterFlipped;
-        public string PosterFlipKey = "";
+        // 翻转后的位图按 4 种翻转组合分别缓存：映射模式下本体与镜像图层共享同一份 LayerMedia。
+        public readonly Dictionary<string, BitmapSource> StaticFlips = new();
+        public readonly Dictionary<string, BitmapSource> PosterFlips = new();
+    }
+
+    private sealed class SymmetryVisual
+    {
+        public Layer Source;
+        public Layer Mirrored;
+        public LayerVisual Visual;
     }
 
     private sealed class LayerVisual
@@ -386,6 +404,8 @@ public class EditorPanel : UserControl
         AddBtn(L.T("保存"), false, OnSave).ToolTip = "Ctrl+S";
         AddBtn(L.T("导出并打包…"), false, OnExport).ToolTip = "Ctrl+E";
         AddBtn(L.T("返回首页"), false, OnBack);
+        var symBtn = AddBtn(L.T("对称工具"), false, OnToggleSymmetryPanel);
+        symBtn.ToolTip = L.T("显示/隐藏对称线工具");
         var helpBtn = AddBtn(L.T("快捷键…"), false, () => _main.ShowShortcuts());
         helpBtn.ToolTip = "F1";
 
@@ -420,6 +440,9 @@ public class EditorPanel : UserControl
         var fitBtn = ZoomBtn(L.T("适应窗口"), SetFitMode);
         fitBtn.ToolTip = "Ctrl+0";
         viewRow.Children.Add(fitBtn);
+
+        // Symmetry panel (hidden until the 对称工具 button is pressed)
+        _symCard = BuildSymmetryCard();
 
         // Canvas host
         _stage.MouseDown += OnStageMouseDown;
@@ -554,12 +577,14 @@ public class EditorPanel : UserControl
         var leftGrid = new Grid();
         leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         leftGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(toolbar, 0); leftGrid.Children.Add(toolbar);
         Grid.SetRow(viewRow, 1); leftGrid.Children.Add(viewRow);
-        Grid.SetRow(canvasHost, 2); leftGrid.Children.Add(canvasHost);
-        Grid.SetRow(timelineCard, 3); leftGrid.Children.Add(timelineCard);
+        Grid.SetRow(_symCard, 2); leftGrid.Children.Add(_symCard);
+        Grid.SetRow(canvasHost, 3); leftGrid.Children.Add(canvasHost);
+        Grid.SetRow(timelineCard, 4); leftGrid.Children.Add(timelineCard);
         leftGrid.Margin = new Thickness(0, 0, 12, 0);
 
         // Right panel
@@ -665,6 +690,307 @@ public class EditorPanel : UserControl
         Grid.SetColumn(leftGrid, 0); root.Children.Add(leftGrid);
         Grid.SetColumn(rightCard, 1); root.Children.Add(rightCard);
         Content = root;
+    }
+
+    private Border BuildSymmetryCard()
+    {
+        _symHorizRadio = new RadioButton
+        {
+            Content = L.T("水平居中（上下对称）"),
+            GroupName = "symAxis",
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 2, 0),
+            FontSize = 12,
+        };
+        _symVertRadio = new RadioButton
+        {
+            Content = L.T("垂直居中（左右对称）"),
+            GroupName = "symAxis",
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(6, 0, 2, 0),
+            FontSize = 12,
+            IsChecked = true,
+        };
+        _symPosBox = UiKit.Input("50", 52);
+        _symPosBox.Width = 56;
+        _symPosBox.VerticalAlignment = VerticalAlignment.Center;
+
+        _symApplyBtn = UiKit.Btn(L.T("创建对称线"), true, OnApplySymmetry);
+        _symApplyBtn.Padding = new Thickness(10, 3, 10, 3);
+        _symApplyBtn.MinHeight = 28;
+        _symApplyBtn.FontSize = 12;
+        _symApplyBtn.Margin = new Thickness(0, 0, 5, 0);
+        _symDeleteBtn = UiKit.Btn(L.T("删除对称线"), false, OnDeleteSymmetry);
+        _symDeleteBtn.Padding = new Thickness(10, 3, 10, 3);
+        _symDeleteBtn.MinHeight = 28;
+        _symDeleteBtn.FontSize = 12;
+        _symDeleteBtn.Margin = new Thickness(0, 0, 5, 0);
+
+        _symModeCombo = UiKit.Combo(140);
+        _symModeCombo.Items.Add(L.T("映射模式"));
+        _symModeCombo.Items.Add(L.T("克隆模式"));
+        _symModeCombo.SelectedIndex = 0;
+        _symModeCombo.VerticalAlignment = VerticalAlignment.Center;
+        _symModeCombo.SelectionChanged += (_, __) => OnSymmetryModeChanged();
+
+        _symHint = UiKit.Hint("");
+        _symHint.Margin = new Thickness(0, 2, 0, 2);
+
+        _symLayerPanel = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 2, 0, 2),
+        };
+
+        var lineRow = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 2) };
+        var lineLbl = UiKit.Text(L.T("对称线"), 12, true, UiKit.Ink);
+        lineLbl.VerticalAlignment = VerticalAlignment.Center;
+        lineRow.Children.Add(lineLbl);
+        lineRow.Children.Add(_symHorizRadio);
+        lineRow.Children.Add(_symVertRadio);
+        var posLbl = UiKit.Text(L.T("位置(%)"), 12, false, UiKit.Muted);
+        posLbl.VerticalAlignment = VerticalAlignment.Center;
+        posLbl.Margin = new Thickness(8, 0, 4, 0);
+        lineRow.Children.Add(posLbl);
+        lineRow.Children.Add(_symPosBox);
+        var gap = new Border { Width = 8 };
+        lineRow.Children.Add(gap);
+        lineRow.Children.Add(_symApplyBtn);
+        lineRow.Children.Add(_symDeleteBtn);
+
+        var modeRow = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 2) };
+        var modeLbl = UiKit.Text(L.T("模式"), 12, false, UiKit.Muted);
+        modeLbl.VerticalAlignment = VerticalAlignment.Center;
+        modeLbl.Margin = new Thickness(0, 0, 5, 0);
+        modeRow.Children.Add(modeLbl);
+        modeRow.Children.Add(_symModeCombo);
+
+        var layerScroll = new ScrollViewer
+        {
+            MaxHeight = 72,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = _symLayerPanel,
+        };
+
+        var stack = new StackPanel();
+        stack.Children.Add(lineRow);
+        stack.Children.Add(modeRow);
+        stack.Children.Add(_symHint);
+        stack.Children.Add(layerScroll);
+
+        _symHorizRadio.Checked += (_, __) => UpdateSymmetryHint();
+        _symVertRadio.Checked += (_, __) => UpdateSymmetryHint();
+
+        return new Border
+        {
+            Background = UiKit.CardBg,
+            BorderBrush = UiKit.Line,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10, 6, 10, 6),
+            Margin = new Thickness(0, 0, 0, 8),
+            Child = stack,
+            Visibility = Visibility.Collapsed,
+        };
+    }
+
+    private void OnToggleSymmetryPanel()
+    {
+        if (_symCard == null) return;
+        bool show = _symCard.Visibility != Visibility.Visible;
+        _symCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show) RefreshSymmetryUi();
+        SetStatus(show ? L.T("已打开对称工具。") : L.T("已关闭对称工具。"));
+    }
+
+    private void UpdateSymmetryHint()
+    {
+        if (_symHint == null || _symModeCombo == null || _symVertRadio == null) return;
+        bool horizontal = _symVertRadio.IsChecked != true;
+        string pos = horizontal ? L.T("位置：0=顶部，100=底部。") : L.T("位置：0=左边，100=右边。");
+        string mode = _symModeCombo.SelectedIndex == 1
+            ? L.T("克隆模式：勾选后自动创建独立的对称图层。")
+            : L.T("映射模式：对称结果跟随本体，不能单独调整。");
+        _symHint.Text = pos + " " + mode;
+    }
+
+    private void RefreshSymmetryUi()
+    {
+        if (_p == null || _symCard == null) return;
+        _p.Symmetry ??= new SymmetrySettings();
+        var s = SymmetryUtil.Normalize(_p.Symmetry);
+        _symSync = true;
+        try
+        {
+            bool horizontal = s.Axis == SymmetryUtil.AxisHorizontal;
+            _symHorizRadio.IsChecked = horizontal;
+            _symVertRadio.IsChecked = !horizontal;
+            _symPosBox.Text = (s.Position * 100.0).ToString("0.##", CultureInfo.InvariantCulture);
+            _symModeCombo.SelectedIndex = s.Mode == SymmetryUtil.ModeClone ? 1 : 0;
+            _symApplyBtn.Content = L.T(s.Enabled ? "更新对称线" : "创建对称线");
+            _symDeleteBtn.IsEnabled = s.Enabled;
+            _symModeCombo.IsEnabled = s.Enabled;
+            _symLayerPanel.Children.Clear();
+            if (!s.Enabled)
+            {
+                _symLayerPanel.Children.Add(UiKit.Hint(L.T("请先创建对称线，再选择要对称的元素。")));
+            }
+            else
+            {
+                string want = s.Mode == SymmetryUtil.ModeClone ? SymmetryUtil.ModeClone : SymmetryUtil.ModeMap;
+                var lbl = UiKit.Text(L.T("对称元素："), 12, false, UiKit.Muted);
+                lbl.VerticalAlignment = VerticalAlignment.Center;
+                _symLayerPanel.Children.Add(lbl);
+                for (int i = _p.Layers.Count - 1; i >= 0; i--)
+                {
+                    var l = _p.Layers[i];
+                    if (l == null) continue;
+                    var layer = l;
+                    var cb = new CheckBox
+                    {
+                        Content = l.Name ?? "",
+                        IsChecked = l.Symmetry == want,
+                        FontSize = 12,
+                        Margin = new Thickness(6, 1, 8, 1),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        ToolTip = want == SymmetryUtil.ModeClone
+                            ? L.T("勾选后创建独立的对称克隆图层")
+                            : L.T("勾选后映射到对称位置（跟随本体）"),
+                    };
+                    cb.Click += (_, __) => OnSymmetryLayerToggled(layer, cb.IsChecked == true);
+                    _symLayerPanel.Children.Add(cb);
+                }
+            }
+            UpdateSymmetryHint();
+        }
+        finally
+        {
+            _symSync = false;
+        }
+    }
+
+    private void OnApplySymmetry()
+    {
+        if (_p == null) return;
+        if (!TryParseNum(_symPosBox, L.T("位置(%)"), out var v)) return;
+        if (v < 0 || v > 100)
+        {
+            UiKit.ShowError(_main, L.T("输入无效"), L.T("位置(%) 必须在 0 到 100 之间。"));
+            return;
+        }
+        var s = _p.Symmetry ??= new SymmetrySettings();
+        string axis = _symVertRadio.IsChecked == true ? SymmetryUtil.AxisVertical : SymmetryUtil.AxisHorizontal;
+        double pos = Math.Clamp(v / 100.0, 0, 1);
+        if (s.Enabled && s.Axis == axis && Math.Abs(s.Position - pos) < 1e-9)
+        {
+            SetStatus(L.T("对称线未变化。"));
+            return;
+        }
+        PushHistory();
+        s.Enabled = true;
+        s.Axis = axis;
+        s.Position = pos;
+        RebuildCanvas();
+        RefreshSymmetryUi();
+        SetStatus(L.T("已应用对称线。"));
+    }
+
+    private void OnDeleteSymmetry()
+    {
+        if (_p == null) return;
+        var s = _p.Symmetry;
+        if (s == null || !s.Enabled) return;
+        PushHistory();
+        s.Enabled = false;
+        foreach (var l in _p.Layers)
+            if (l != null) l.Symmetry = "";
+        RebuildAll();
+        RefreshSymmetryUi();
+        SetStatus(L.T("已删除对称线。"));
+    }
+
+    private void OnSymmetryModeChanged()
+    {
+        if (_symSync || _p == null || _symModeCombo == null) return;
+        var s = _p.Symmetry ??= new SymmetrySettings();
+        if (!s.Enabled)
+        {
+            UpdateSymmetryHint();
+            return;
+        }
+        string mode = _symModeCombo.SelectedIndex == 1 ? SymmetryUtil.ModeClone : SymmetryUtil.ModeMap;
+        if (s.Mode == mode)
+        {
+            UpdateSymmetryHint();
+            return;
+        }
+        PushHistory();
+        s.Mode = mode;
+        RebuildCanvas();
+        RefreshSymmetryUi();
+        SetStatus(L.T("已切换对称模式。"));
+    }
+
+    private void OnSymmetryLayerToggled(Layer l, bool on)
+    {
+        if (_symSync || _p == null || l == null) return;
+        var s = _p.Symmetry ??= new SymmetrySettings();
+        if (!s.Enabled)
+        {
+            RefreshSymmetryUi();
+            return;
+        }
+        string mode = s.Mode == SymmetryUtil.ModeClone ? SymmetryUtil.ModeClone : SymmetryUtil.ModeMap;
+        if (mode == SymmetryUtil.ModeMap)
+        {
+            string next = on ? SymmetryUtil.ModeMap : (l.Symmetry == SymmetryUtil.ModeMap ? "" : l.Symmetry);
+            if (l.Symmetry == next)
+            {
+                RefreshSymmetryUi();
+                return;
+            }
+            PushHistory();
+            l.Symmetry = next;
+            RebuildCanvas();
+            RefreshSymmetryUi();
+            SetStatus(on ? L.T("已把图层映射到对称位置。") : L.T("已取消对称映射。"));
+            return;
+        }
+
+        if (on)
+        {
+            if (l.Symmetry == SymmetryUtil.ModeClone)
+            {
+                RefreshSymmetryUi();
+                return;
+            }
+            var copy = SymmetryUtil.MirroredLayer(l, s, keepId: false);
+            if (copy == null) return;
+            PushHistory();
+            string baseName = string.IsNullOrWhiteSpace(l.Name) ? L.T("图层") : l.Name;
+            copy.Name = baseName + " " + L.T("对称副本");
+            l.Symmetry = SymmetryUtil.ModeClone;
+            int idx = _p.Layers.IndexOf(l);
+            if (idx < 0) _p.Layers.Add(copy);
+            else _p.Layers.Insert(idx + 1, copy);
+            _selected = copy;
+            RebuildAll();
+            RefreshSymmetryUi();
+            SetStatus(L.T("已创建对称克隆图层。"));
+        }
+        else
+        {
+            if (l.Symmetry != SymmetryUtil.ModeClone)
+            {
+                RefreshSymmetryUi();
+                return;
+            }
+            PushHistory();
+            l.Symmetry = "";
+            RefreshSymmetryUi();
+            SetStatus(L.T("已取消对称克隆标记（克隆图层保留，可单独删除）。"));
+        }
     }
 
     private void OnFileDrop(object sender, DragEventArgs e)
@@ -847,6 +1173,7 @@ public class EditorPanel : UserControl
             _uvImage.Height = _stageH;
         }
         foreach (var l in _p.Layers) UpdateLayerVisual(l);
+        UpdateSymmetryLineGeometry();
         ApplyTimeToAll();
     }
 
@@ -874,6 +1201,7 @@ public class EditorPanel : UserControl
         UpdateTotalInfo();
         SyncTimeUi();
         UpdatePlayheadUI();
+        RefreshSymmetryUi();
     }
 
     private void UpdateTotalInfo()
@@ -886,6 +1214,8 @@ public class EditorPanel : UserControl
         ComputeStageSize();
         _stage.Children.Clear();
         _layerVisuals.Clear();
+        _symVisuals.Clear();
+        _symLine = null;
 
         _bgRect = new Rectangle { Width = _stageW, Height = _stageH, Fill = Brushes.Black };
         Canvas.SetLeft(_bgRect, 0); Canvas.SetTop(_bgRect, 0);
@@ -908,13 +1238,26 @@ public class EditorPanel : UserControl
         foreach (var key in _medias.Keys.ToList())
             if (!live.Contains(key)) _medias.Remove(key);
 
-        foreach (var l in _p.Layers) AddLayerVisual(l);
+        foreach (var l in _p.Layers)
+        {
+            AddLayerVisual(l);
+            AddSymmetryVisualIfNeeded(l);
+        }
+        AddSymmetryLineVisual();
         ApplyTimeToAll();
     }
 
     private void AddLayerVisual(Layer l)
     {
         if (l == null) return;
+        var visual = CreateLayerVisual(l);
+        _layerVisuals[l.Id] = visual;
+        UpdateLayerVisual(l);
+    }
+
+    private LayerVisual CreateLayerVisual(Layer l)
+    {
+        if (l == null) return null;
         var grid = new Grid
         {
             Width = Math.Max(2, l.Width * _stageW),
@@ -979,8 +1322,76 @@ public class EditorPanel : UserControl
         visual.Rotate = rotate;
 
         _stage.Children.Add(grid);
-        _layerVisuals[l.Id] = visual;
-        UpdateLayerVisual(l);
+        return visual;
+    }
+
+    private void AddSymmetryVisualIfNeeded(Layer source)
+    {
+        if (source == null || _p?.Symmetry == null) return;
+        if (!SymmetryUtil.IsMapActive(_p)) return;
+        if (SymmetryUtil.NormalizeMode(source.Symmetry) != SymmetryUtil.ModeMap) return;
+        var mirrored = SymmetryUtil.MirroredLayer(source, _p.Symmetry, keepId: true);
+        if (mirrored == null) return;
+        mirrored.Symmetry = "";
+        var v = CreateLayerVisual(mirrored);
+        if (v == null) return;
+        ApplyVisualGeometry(mirrored, v);
+        _symVisuals.Add(new SymmetryVisual { Source = source, Mirrored = mirrored, Visual = v });
+    }
+
+    private void AddSymmetryLineVisual()
+    {
+        _symLine = null;
+        if (_p?.Symmetry == null || !_p.Symmetry.Enabled) return;
+        var line = new Line
+        {
+            Stroke = new SolidColorBrush(Color.FromRgb(0xFF, 0x6A, 0x00)),
+            StrokeThickness = 1.5,
+            StrokeDashArray = new DoubleCollection { 6, 4 },
+            IsHitTestVisible = false,
+        };
+        _symLine = line;
+        UpdateSymmetryLineGeometry();
+        _stage.Children.Add(line);
+    }
+
+    private void UpdateSymmetryLineGeometry()
+    {
+        if (_symLine == null || _p?.Symmetry == null) return;
+        var s = SymmetryUtil.Normalize(_p.Symmetry);
+        if (s.Axis == SymmetryUtil.AxisHorizontal)
+        {
+            double y = s.Position * _stageH;
+            _symLine.X1 = 0; _symLine.X2 = _stageW;
+            _symLine.Y1 = y; _symLine.Y2 = y;
+        }
+        else
+        {
+            double x = s.Position * _stageW;
+            _symLine.X1 = x; _symLine.X2 = x;
+            _symLine.Y1 = 0; _symLine.Y2 = _stageH;
+        }
+    }
+
+    private void UpdateMirrorVisualsFor(Layer source)
+    {
+        if (source == null || _symVisuals.Count == 0) return;
+        foreach (var sv in _symVisuals)
+        {
+            if (!ReferenceEquals(sv.Source, source)) continue;
+            var mirrored = SymmetryUtil.MirroredLayer(source, _p.Symmetry, keepId: true);
+            if (mirrored == null) continue;
+            mirrored.Symmetry = "";
+            sv.Mirrored = mirrored;
+            ApplyVisualGeometry(mirrored, sv.Visual);
+        }
+    }
+
+    private void ApplyMirrorVisualsFor(Layer source)
+    {
+        if (source == null || _symVisuals.Count == 0) return;
+        foreach (var sv in _symVisuals)
+            if (ReferenceEquals(sv.Source, source)) ApplyVisual(sv.Mirrored, sv.Visual, true);
     }
 
     private LayerMedia GetOrCreateMedia(Layer l)
@@ -1035,7 +1446,10 @@ public class EditorPanel : UserControl
                 try { m.VideoFrames = Directory.GetFiles(dir, "*.jpg").OrderBy(x => x, StringComparer.Ordinal).ToArray(); }
                 catch { m.Failed = true; return; }
                 if (_p != null && _p.Layers.Contains(l) && _medias.TryGetValue(id, out var cur) && ReferenceEquals(cur, m))
+                {
                     ApplyTimeToLayer(l);
+                    ApplyMirrorVisualsFor(l);
+                }
             }));
         });
     }
@@ -1049,6 +1463,7 @@ public class EditorPanel : UserControl
     {
         if (_p == null) return;
         foreach (var l in _p.Layers) ApplyTimeToLayer(l);
+        foreach (var sv in _symVisuals) ApplyVisual(sv.Mirrored, sv.Visual, true);
         UpdatePlayheadUI();
     }
 
@@ -1148,16 +1563,21 @@ public class EditorPanel : UserControl
     private void ApplyTimeToLayer(Layer l)
     {
         if (l == null || !_layerVisuals.TryGetValue(l.Id, out var v)) return;
+        ApplyVisual(l, v, false);
+    }
+
+    private void ApplyVisual(Layer l, LayerVisual v, bool mirror)
+    {
         double t = _currentTime;
         double start = Math.Max(0, l.Start);
         double end = Timing.End(l);
         bool inWindow = t >= start - 1e-9 && t <= end + 1e-9;
-        bool selectedForEdit = !_playing && ReferenceEquals(l, _selected);
+        bool selectedForEdit = !mirror && !_playing && ReferenceEquals(l, _selected);
         bool show = l.Visible && (inWindow || selectedForEdit);
         v.Root.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show)
         {
-            UpdateSelectionVisual(l, v);
+            if (!mirror) UpdateSelectionVisual(l, v);
             return;
         }
 
@@ -1165,7 +1585,7 @@ public class EditorPanel : UserControl
         if (l.Missing || string.IsNullOrWhiteSpace(source) || !File.Exists(source))
         {
             SetVisualPlaceholder(v, L.T("⚠ 素材缺失"));
-            UpdateSelectionVisual(l, v);
+            if (!mirror) UpdateSelectionVisual(l, v);
             return;
         }
 
@@ -1186,12 +1606,12 @@ public class EditorPanel : UserControl
             if (m.StaticImage == null) SetVisualPlaceholder(v, L.T("⚠ 素材无法预览"));
             else
             {
-                if (m.StaticFlipKey != flipSuffix)
+                if (!m.StaticFlips.TryGetValue(flipSuffix, out var flipped))
                 {
-                    m.StaticFlipKey = flipSuffix;
-                    m.StaticFlipped = FlipForPreview(m.StaticImage, l.FlipH, l.FlipV);
+                    flipped = FlipForPreview(m.StaticImage, l.FlipH, l.FlipV);
+                    m.StaticFlips[flipSuffix] = flipped;
                 }
-                SetVisualImage(v, m.StaticFlipped, "static:" + flipSuffix);
+                SetVisualImage(v, flipped, "static:" + flipSuffix);
             }
         }
         else if (m.IsVideo)
@@ -1222,12 +1642,12 @@ public class EditorPanel : UserControl
                 var poster = GetPoster(l, m);
                 if (poster != null)
                 {
-                    if (m.PosterFlipKey != flipSuffix)
+                    if (!m.PosterFlips.TryGetValue(flipSuffix, out var pflip))
                     {
-                        m.PosterFlipKey = flipSuffix;
-                        m.PosterFlipped = FlipForPreview(poster, l.FlipH, l.FlipV);
+                        pflip = FlipForPreview(poster, l.FlipH, l.FlipV);
+                        m.PosterFlips[flipSuffix] = pflip;
                     }
-                    SetVisualImage(v, m.PosterFlipped, "poster:" + flipSuffix);
+                    SetVisualImage(v, pflip, "poster:" + flipSuffix);
                 }
                 else if (m.Failed) SetVisualPlaceholder(v, L.T("▶ 视频（无预览）"));
                 else SetVisualPlaceholder(v, L.T("▶ 视频（正在准备预览…）"));
@@ -1237,7 +1657,7 @@ public class EditorPanel : UserControl
         {
             SetVisualPlaceholder(v, L.T("⚠ 素材无法预览"));
         }
-        UpdateSelectionVisual(l, v);
+        if (!mirror) UpdateSelectionVisual(l, v);
     }
 
     private void UpdateSelectionVisual(Layer l, LayerVisual v)
@@ -1264,9 +1684,8 @@ public class EditorPanel : UserControl
         };
     }
 
-    private void UpdateLayerVisual(Layer l)
+    private void ApplyVisualGeometry(Layer l, LayerVisual v)
     {
-        if (l == null || !_layerVisuals.TryGetValue(l.Id, out var v)) return;
         Canvas.SetLeft(v.Root, l.X * _stageW);
         Canvas.SetTop(v.Root, l.Y * _stageH);
         v.Root.Width = Math.Max(2, l.Width * _stageW);
@@ -1274,7 +1693,14 @@ public class EditorPanel : UserControl
         v.Root.Opacity = Clamp(l.Opacity, 0, 1);
         // FlipH/FlipV are rendered into the preview bitmap; the grid only rotates.
         v.Rotate.Angle = l.Rotation;
+    }
+
+    private void UpdateLayerVisual(Layer l)
+    {
+        if (l == null || !_layerVisuals.TryGetValue(l.Id, out var v)) return;
+        ApplyVisualGeometry(l, v);
         UpdateSelectionVisual(l, v);
+        UpdateMirrorVisualsFor(l);
     }
 
     private void UpdateAllVisuals()
@@ -1634,6 +2060,7 @@ public class EditorPanel : UserControl
         copy.Id = Guid.NewGuid().ToString("N");
         copy.Name = (src.Name ?? "") + " " + L.T("副本");
         copy.Missing = false;
+        copy.Symmetry = "";
         int idx = _p.Layers.IndexOf(src);
         _p.Layers.Insert(idx + 1, copy);
         _selected = copy;

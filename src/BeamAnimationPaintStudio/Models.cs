@@ -81,7 +81,21 @@ public class Layer
     public bool Visible { get; set; } = true;
     public bool Locked { get; set; } = false;
     public string PreviewPath { get; set; } = "";
+    /// <summary>对称选择标记：""=不参与对称；"map"=映射模式选中；"clone"=克隆模式选中（已生成独立克隆图层）。</summary>
+    public string Symmetry { get; set; } = "";
     [JsonIgnore] public bool Missing { get; set; }
+}
+
+public class SymmetrySettings
+{
+    /// <summary>是否已创建对称线（映射模式仅在此时生效）。</summary>
+    public bool Enabled { get; set; } = false;
+    /// <summary>"vertical"=垂直对称线（左右镜像，位置为画布 X 比例）；"horizontal"=水平对称线（上下镜像，位置为画布 Y 比例）。</summary>
+    public string Axis { get; set; } = "vertical";
+    /// <summary>对称线位置，0..1（沿法线方向的画布比例）。</summary>
+    public double Position { get; set; } = 0.5;
+    /// <summary>"map"=映射模式；"clone"=克隆模式。</summary>
+    public string Mode { get; set; } = "map";
 }
 
 public class ExportSettings
@@ -115,6 +129,8 @@ public class Project
     public double TimelineDuration { get; set; } = 0.0;
     public List<Layer> Layers { get; set; } = new();
     public ExportSettings Export { get; set; } = new();
+    /// <summary>对称线设置（对称工具）。</summary>
+    public SymmetrySettings Symmetry { get; set; } = new();
 }
 
 public class RecentProject
