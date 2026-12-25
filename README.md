@@ -15,8 +15,7 @@ BeamNG.drive 动画涂装制作工具：在类似 paint.net 的编辑器里，�
 - ffmpeg（仅 `ffmpeg.exe` 即可，不需要 ffprobe；程序依次查找 `BAPS_FFMPEG` 环境变量、
   程序目录、`C:\Program Files\TRCCCAP\`、`C:\Program Files (x86)\TRCCCAP\`、
   `C:\ffmpeg\bin\`、`C:\Program Files\ffmpeg\bin\` 和 PATH）。
-  本机实际路径为 `C:\Program Files\TRCCCAP\ffmpeg.exe`，需要 libvpx-vp9 编码器
-  （`预览动画` 另需要 libx264 编码器）。
+  本机实际路径为 `C:\Program Files\TRCCCAP\ffmpeg.exe`，需要 libvpx-vp9 编码器。
 
 ## 构建
 
@@ -79,10 +78,13 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
      等比例缩放（窗口拖动/最大化时自动适应）。缩放范围 5%–500%。
    - **绘制系统已移除**：按要求去掉了整块绘图功能（绘画图层与各种绘制工具不再存在）。
      旧工程中已有的绘画图层 PNG 仍会作为普通图片图层正常加载、显示与导出。
-   - **历史与快捷键**：撤销（Ctrl+Z）、重做（Ctrl+Y 或 Ctrl+Shift+Z），最多保留最近 40 步；
-     Ctrl+S 保存，Ctrl+D 复制图层，Delete 删除选中图层（输入框聚焦时组合快捷键不生效）。
-   - **预览动画**：生成 `preview\preview.mp4`（H.264，宽 720，最长 300 秒、最长 5 分钟生成超时）
-     并用系统默认播放器打开。
+   - **历史与快捷键**：撤销（Ctrl+Z）、重做（Ctrl+Y 或 Ctrl+Shift+Z），最多保留最近 40 步。
+     常用快捷键：Ctrl+S 保存、Ctrl+D 复制选中图层、Delete 删除选中图层、Ctrl+E 导出并打包、
+     Ctrl+↑/↓ 调整图层顺序、空格 播放/暂停、Ctrl+←/→ 上一帧/下一帧、Enter 应用属性、Esc 暂停、
+     Ctrl+加号/减号 缩放画布、Ctrl+0 适应窗口、Ctrl+1 缩放 100%；点击画布后方向键微调选中图层位置
+     （Shift 为 0.1%）、Home/End 跳到时间轴开头/结尾；全局 Ctrl+N 新建工程、Ctrl+O 打开工程、
+     F1 打开快捷键说明（也可点工具栏“快捷键…”）。输入框聚焦时组合快捷键不生效。
+     界面内实时预览已取代单独的“预览动画”按钮。
    - **保存**：写入工程文件 `<工程目录>\project.baps`；工程引用素材源文件本身，不复制素材。
 4. **导出并打包**：设置帧率（1–120，默认 30）、码率（0.2–200 Mbps，默认 4）、输出宽高
    （0=自动：都 0 用 UV 画布尺寸，只填一个按画布比例推导）、调试开关、输出目录。
@@ -120,7 +122,7 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
 - 图片/视频/GIF 图层、拖放导入、画布拖动缩放/旋转/水平垂直镜像、图层显隐/锁定/排序/复制/
   不透明度、每层显式起始/长度/裁剪/倍速、动画播放方式（循环/停末帧）、时间轴拖拽、
   时间轴上方 上一帧/播放·暂停/下一帧 控制、画布缩放与随窗口自适应、界面内实时动画预览与
-  播放/暂停、单独生成预览 MP4；
+  播放/暂停；完整快捷键与 F1 快捷键说明窗口；
 - 撤销/重做（40 步）；按反馈移除整个绘图系统（不再提供绘画图层与绘制工具，旧工程中的绘画层 PNG
   仍按普通图片层加载）；
 - 中英双语实时切换（界面与服务层提示均本地化）；
@@ -143,9 +145,9 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
 ## 无头测试
 
 `_probe\FullTest` 是一套针对核心功能的无头测试（不入库，位于本地被忽略的 `_probe\` 下），
-覆盖：黑色画布 PNG 生成、本地化（含多行与回退）、Timing、官方 etk800 全量导出
-（含 Opacity/TrimStart/Speed/Start/长度覆盖/不可见层）、导出产物检查、预览 MP4、错误本地化、
-自定义车辆 zip/文件夹包导出与材质生成。
+覆盖：黑色画布 PNG 生成、本地化（含多行与回退）、Timing 与旧工程迁移、官方 etk800 全量导出
+（含 Opacity/TrimStart/Speed/Start/长度覆盖/不可见层）、导出产物检查、预览帧抽取与 RenderPreview、
+导出命名、旋转/镜像滤镜与镜像像素、错误本地化、自定义车辆 zip/文件夹包导出与材质生成。
 
 ```powershell
 # 在工作区根目录
@@ -155,7 +157,7 @@ dotnet build .\_probe\FullTest\FullTest.csproj -c Release -m:1 -nodeReuse:false
 ```
 
 `_probe\check_keys.ps1` 可检查源码中 `L.T/L.F` 用到的文案是否都已在
-`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 354 个使用、391 条字典、缺失 0。
+`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 380 个使用、418 条字典、缺失 0。
 
 ## 数据与测试资料
 

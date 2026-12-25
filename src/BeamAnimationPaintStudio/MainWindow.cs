@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace Baps;
@@ -13,7 +14,7 @@ public class MainWindow : Window
     private readonly TextBlock _projectInfo = new();
     private TextBlock _status = new();
     private TextBlock _subtitle = null!;
-    private Button _btnNew = null!, _btnOpen = null!, _btnSwitch = null!, _btnLang = null!;
+    private Button _btnNew = null!, _btnOpen = null!, _btnSwitch = null!, _btnLang = null!, _btnHelp = null!;
 
     public string GameDir => AppState.Config?.GameDir ?? "";
 
@@ -49,8 +50,10 @@ public class MainWindow : Window
         _btnNew = UiKit.Btn(L.T("新建工程"), false, OnNewProject);
         _btnOpen = UiKit.Btn(L.T("打开工程"), false, OnOpenProject);
         _btnSwitch = UiKit.Btn(L.T("切换游戏目录"), false, OnSwitchGameDir);
+        _btnHelp = UiKit.Btn(L.T("快捷键…"), false, ShowShortcuts);
+        _btnHelp.ToolTip = "F1";
         _btnLang = UiKit.Btn(L.IsEn ? "中文" : "English", false, OnToggleLanguage);
-        foreach (var b in new[] { _btnNew, _btnOpen, _btnSwitch, _btnLang })
+        foreach (var b in new[] { _btnNew, _btnOpen, _btnSwitch, _btnHelp, _btnLang })
         {
             b.Margin = new Thickness(8, 0, 0, 0);
             actions.Children.Add(b);
@@ -99,6 +102,7 @@ public class MainWindow : Window
         Content = root;
 
         ApplyLanguageTexts();
+        PreviewKeyDown += OnShellKey;
         Loaded += (_, __) => ShowStart();
         Closing += OnClosing;
     }
@@ -110,8 +114,108 @@ public class MainWindow : Window
         _btnNew.Content = L.T("新建工程");
         _btnOpen.Content = L.T("打开工程");
         _btnSwitch.Content = L.T("切换游戏目录");
+        _btnHelp.Content = L.T("快捷键…");
         _btnLang.Content = L.IsEn ? "中文" : "English";
         SetStatus(L.T("就绪。"));
+    }
+
+    private void OnShellKey(object sender, KeyEventArgs e)
+    {
+        if (e.Handled) return;
+        if (e.Key == Key.F1)
+        {
+            e.Handled = true;
+            ShowShortcuts();
+            return;
+        }
+        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        bool alt = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+        if (!ctrl || alt) return;
+        if (e.Key == Key.N)
+        {
+            e.Handled = true;
+            OnNewProject();
+        }
+        else if (e.Key == Key.O)
+        {
+            e.Handled = true;
+            OnOpenProject();
+        }
+    }
+
+    public void ShowShortcuts()
+    {
+        var win = new Window
+        {
+            Owner = this,
+            ShowInTaskbar = false,
+            MinWidth = 460,
+            MinHeight = 380,
+        };
+        UiKit.StyleWindow(win, L.T("快捷键"));
+        win.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        win.Width = 620;
+        win.Height = 640;
+        var panel = new StackPanel { Margin = new Thickness(18, 14, 18, 14) };
+        void AddSection(string title, string[] lines)
+        {
+            var h = UiKit.H2(title);
+            h.Margin = new Thickness(0, 10, 0, 6);
+            panel.Children.Add(h);
+            foreach (var line in lines)
+            {
+                var t = UiKit.Text(line, 12.5, wrap: true);
+                t.Margin = new Thickness(0, 0, 0, 4);
+                panel.Children.Add(t);
+            }
+        }
+        AddSection(L.T("编辑器"), new[]
+        {
+            L.T("Ctrl+S：保存工程"),
+            L.T("Ctrl+Z：撤销"),
+            L.T("Ctrl+Y 或 Ctrl+Shift+Z：重做"),
+            L.T("Ctrl+D：复制选中图层"),
+            L.T("Delete：删除选中图层"),
+            L.T("Ctrl+E：导出并打包"),
+            L.T("Ctrl+↑ / Ctrl+↓：图层上移 / 下移"),
+            L.T("空格：播放 / 暂停"),
+            L.T("Ctrl+← / Ctrl+→：上一帧 / 下一帧"),
+            L.T("Enter：在属性输入框中应用修改"),
+            L.T("Esc：暂停播放"),
+            L.T("Ctrl+加号 / Ctrl+减号：放大 / 缩小画布"),
+            L.T("Ctrl+0：适应窗口；Ctrl+1：缩放 100%"),
+            L.T("Ctrl+滚轮：放大 / 缩小画布"),
+        });
+        AddSection(L.T("点击画布后"), new[]
+        {
+            L.T("方向键：微调选中图层位置 1%（Shift 为 0.1%）"),
+            L.T("Home / End：跳到时间轴开头 / 结尾"),
+        });
+        AddSection(L.T("全局"), new[]
+        {
+            L.T("Ctrl+N：新建工程"),
+            L.T("Ctrl+O：打开工程"),
+            L.T("F1：打开快捷键说明"),
+        });
+        var close = UiKit.Btn(L.T("关闭"), true, () => win.Close());
+        close.HorizontalAlignment = HorizontalAlignment.Right;
+        close.Margin = new Thickness(0, 10, 0, 0);
+        panel.Children.Add(close);
+        win.Content = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = panel,
+        };
+        win.PreviewKeyDown += (_, ev) =>
+        {
+            if (ev.Key == Key.Escape || ev.Key == Key.F1)
+            {
+                ev.Handled = true;
+                win.Close();
+            }
+        };
+        win.ShowDialog();
     }
 
     private void OnToggleLanguage()

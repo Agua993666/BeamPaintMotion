@@ -186,11 +186,39 @@ public class EditorPanel : UserControl
         PausePlayback();
     }
 
+    private bool IsPropertyBox(TextBox tb) =>
+        ReferenceEquals(tb, _name) || ReferenceEquals(tb, _x) || ReferenceEquals(tb, _y) ||
+        ReferenceEquals(tb, _w) || ReferenceEquals(tb, _h) || ReferenceEquals(tb, _start) ||
+        ReferenceEquals(tb, _length) || ReferenceEquals(tb, _trim) || ReferenceEquals(tb, _speed) ||
+        ReferenceEquals(tb, _opacity) || ReferenceEquals(tb, _rotation);
+
     private void OnWindowKey(object sender, KeyEventArgs e)
     {
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-        bool inText = Keyboard.FocusedElement is TextBox;
+        bool alt = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+        var focused = Keyboard.FocusedElement;
+        bool inText = focused is TextBox;
+        bool inCombo = focused is ComboBox;
+        bool onStage = _stage.IsKeyboardFocusWithin;
+
+        if (e.Key == Key.Enter && focused is TextBox tb && !ctrl && !alt)
+        {
+            if (ReferenceEquals(tb, _tlDurationBox))
+            {
+                OnApplyTimeline();
+                _stage.Focus();
+                e.Handled = true;
+                return;
+            }
+            if (IsPropertyBox(tb))
+            {
+                OnApplyFields();
+                if (_selected != null) _stage.Focus();
+                e.Handled = true;
+                return;
+            }
+        }
 
         if (ctrl && e.Key == Key.S)
         {
@@ -216,12 +244,116 @@ public class EditorPanel : UserControl
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Delete && !inText)
+        if (e.Key == Key.Delete && !inText && !inCombo)
         {
             OnRemoveLayer();
             e.Handled = true;
             return;
         }
+        if (e.Key == Key.Escape)
+        {
+            if (_playing)
+            {
+                PausePlayback();
+                e.Handled = true;
+            }
+            return;
+        }
+        if (ctrl && !alt)
+        {
+            if (e.Key == Key.E && !inText && !inCombo)
+            {
+                OnExport();
+                e.Handled = true;
+                return;
+            }
+            if ((e.Key == Key.Left || e.Key == Key.Right) && !inText && !inCombo)
+            {
+                StepFrame(e.Key == Key.Right ? 1 : -1);
+                e.Handled = true;
+                return;
+            }
+            if ((e.Key == Key.Up || e.Key == Key.Down) && !inText && !inCombo)
+            {
+                OnMoveLayer(e.Key == Key.Up ? 1 : -1);
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.OemPlus || e.Key == Key.Add)
+            {
+                ZoomBy(1.25);
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.OemMinus || e.Key == Key.Subtract)
+            {
+                ZoomBy(1 / 1.25);
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.D0 || e.Key == Key.NumPad0)
+            {
+                SetFitMode();
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.D1 || e.Key == Key.NumPad1)
+            {
+                _fitMode = false;
+                _scale = 1.0;
+                UpdateStageLayout();
+                e.Handled = true;
+                return;
+            }
+        }
+        if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && !inText && !inCombo &&
+            focused is not System.Windows.Controls.Primitives.ButtonBase)
+        {
+            OnPlayPause();
+            e.Handled = true;
+            return;
+        }
+        if (onStage && !ctrl && !alt)
+        {
+            if (e.Key == Key.Left || e.Key == Key.Right || e.Key == Key.Up || e.Key == Key.Down)
+            {
+                double step = shift ? 0.001 : 0.01;
+                if (e.Key == Key.Left) NudgeSelectedLayer(-step, 0);
+                else if (e.Key == Key.Right) NudgeSelectedLayer(step, 0);
+                else if (e.Key == Key.Up) NudgeSelectedLayer(0, -step);
+                else NudgeSelectedLayer(0, step);
+                e.Handled = true;
+                return;
+            }
+            if (shift) return;
+            if (e.Key == Key.Home)
+            {
+                SetCurrentTime(0);
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.End)
+            {
+                SetCurrentTime(Math.Max(0.05, Timing.Total(_p)));
+                e.Handled = true;
+                return;
+            }
+        }
+    }
+
+    private void NudgeSelectedLayer(double dx, double dy)
+    {
+        if (_selected == null || _selected.Locked) return;
+        var l = _selected;
+        double nx = Clamp(l.X + dx, 0, Math.Max(0, 1 - l.Width));
+        double ny = Clamp(l.Y + dy, 0, Math.Max(0, 1 - l.Height));
+        if (Math.Abs(nx - l.X) < 1e-9 && Math.Abs(ny - l.Y) < 1e-9) return;
+        PushHistory();
+        l.X = nx;
+        l.Y = ny;
+        UpdateLayerVisual(l);
+        RefreshGeometryFields();
+        SetStatus(L.T("已微调图层位置。"));
     }
 
     // ---------------------------------------------------------------- UI
@@ -242,10 +374,14 @@ public class EditorPanel : UserControl
         }
         AddBtn(L.T("导入素材…"), true, OnImport);
         _undoBtn = AddBtn(L.T("撤销"), false, OnUndo);
+        _undoBtn.ToolTip = "Ctrl+Z";
         _redoBtn = AddBtn(L.T("重做"), false, OnRedo);
-        AddBtn(L.T("保存"), false, OnSave);
-        AddBtn(L.T("导出并打包…"), false, OnExport);
+        _redoBtn.ToolTip = "Ctrl+Y / Ctrl+Shift+Z";
+        AddBtn(L.T("保存"), false, OnSave).ToolTip = "Ctrl+S";
+        AddBtn(L.T("导出并打包…"), false, OnExport).ToolTip = "Ctrl+E";
         AddBtn(L.T("返回首页"), false, OnBack);
+        var helpBtn = AddBtn(L.T("快捷键…"), false, () => _main.ShowShortcuts());
+        helpBtn.ToolTip = "F1";
 
         // Canvas zoom row
         var viewRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 8), VerticalAlignment = VerticalAlignment.Center };
@@ -275,7 +411,9 @@ public class EditorPanel : UserControl
         _zoomLabel.TextAlignment = TextAlignment.Right;
         viewRow.Children.Add(_zoomLabel);
         viewRow.Children.Add(ZoomBtn("+", () => ZoomBy(1.25)));
-        viewRow.Children.Add(ZoomBtn(L.T("适应窗口"), SetFitMode));
+        var fitBtn = ZoomBtn(L.T("适应窗口"), SetFitMode);
+        fitBtn.ToolTip = "Ctrl+0";
+        viewRow.Children.Add(fitBtn);
 
         // Canvas host
         _stage.MouseDown += OnStageMouseDown;
@@ -346,9 +484,12 @@ public class EditorPanel : UserControl
             tlTransport.Children.Add(b);
             return b;
         }
-        TransportBtn(L.T("上一帧"), () => StepFrame(-1));
+        var prevBtn = TransportBtn(L.T("上一帧"), () => StepFrame(-1));
+        prevBtn.ToolTip = "Ctrl+Left";
         _playBtn = TransportBtn(L.T("播放"), OnPlayPause);
-        TransportBtn(L.T("下一帧"), () => StepFrame(1));
+        _playBtn.ToolTip = L.T("空格");
+        var nextBtn = TransportBtn(L.T("下一帧"), () => StepFrame(1));
+        nextBtn.ToolTip = "Ctrl+Right";
 
         var tlControls = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center };
         var tlTimeLbl = UiKit.Text(L.T("预览时间"), 11, false, UiKit.Muted);
@@ -437,10 +578,10 @@ public class EditorPanel : UserControl
             orderBtns.Children.Add(b);
             return b;
         }
-        AddListBtn(L.T("上移"), () => OnMoveLayer(1));
-        AddListBtn(L.T("下移"), () => OnMoveLayer(-1));
-        AddListBtn(L.T("复制"), OnDuplicateLayer);
-        AddListBtn(L.T("移除"), OnRemoveLayer);
+        AddListBtn(L.T("上移"), () => OnMoveLayer(1)).ToolTip = "Ctrl+Up";
+        AddListBtn(L.T("下移"), () => OnMoveLayer(-1)).ToolTip = "Ctrl+Down";
+        AddListBtn(L.T("复制"), OnDuplicateLayer).ToolTip = "Ctrl+D";
+        AddListBtn(L.T("移除"), OnRemoveLayer).ToolTip = "Delete";
         AddListBtn(L.T("重新指定素材…"), OnRelocate);
 
         // Fields
@@ -482,6 +623,7 @@ public class EditorPanel : UserControl
         _chkLocked.Click += (_, __) => OnToggleFlag(false);
 
         var apply = UiKit.Btn(L.T("应用属性"), true, OnApplyFields);
+        apply.ToolTip = "Enter";
         _propsPanel.Children.Add(apply);
         var hint = UiKit.Hint(L.T(
             "位置/大小用画布百分比；X/Y 为左上角；旋转角度顺时针为正，镜像按图层中心翻转。\n" +
@@ -1479,6 +1621,7 @@ public class EditorPanel : UserControl
     private void OnStageMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left) return;
+        _stage.Focus();
         var pos = e.GetPosition(_stage);
         PausePlayback();
 
