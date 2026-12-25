@@ -1,0 +1,109 @@
+{
+  "vehicles": {
+    "atv": { "base": [ { "source": "vehicle", "prefix": "atv_body.skin", "dynamic": true } ] },
+    "autobello": {
+      "base": [ { "source": "vehicle", "prefix": "autobello.skin", "dynamic": true } ],
+      "buggy": [ { "source": "vehicle", "prefix": "autobuggy_main.skin", "dynamic": true } ]
+    },
+    "barstow": { "base": [ { "source": "vehicle", "prefix": "barstow.skin", "dynamic": true } ] },
+    "bastion": { "base": [ { "source": "vehicle", "prefix": "bastion.skin", "dynamic": true } ] },
+    "bluebuck": { "base": [ { "source": "vehicle", "prefix": "bluebuck.skin", "dynamic": true } ] },
+    "bolide": { "base": [ { "source": "vehicle", "prefix": "bolide_main.skin", "dynamic": true } ] },
+    "burnside": { "base": [ { "source": "vehicle", "prefix": "burnside.skin", "dynamic": true } ] },
+    "bx": { "base": [ { "source": "vehicle", "prefix": "bx_main.skin", "dynamic": true } ] },
+    "citybus": { "base": [ { "source": "vehicle", "prefix": "citybus.skin", "dynamic": true } ] },
+    "covet": { "base": [ { "source": "vehicle", "prefix": "covet.skin", "dynamic": true } ] },
+    "dumptruck": { "base": [
+      { "source": "vehicle", "prefix": "dumptruck_body.skin", "dynamic": true },
+      { "source": "vehicle", "prefix": "dumptruck_cab.skin", "dynamic": true }
+    ] },
+    "etk800": {
+      "wagon": [ { "source": "vehicle", "prefix": "etk800.skin", "dynamic": true } ],
+      "sedan": [ { "source": "vehicle", "prefix": "etk800.skin", "dynamic": true } ]
+    },
+    "etkc": { "base": [ { "source": "vehicle", "prefix": "etkc.skin", "dynamic": true } ] },
+    "etki": { "base": [ { "source": "vehicle", "prefix": "etki.skin", "dynamic": true } ] },
+    "fullsize": {
+      "base": [ { "source": "vehicle", "prefix": "fullsize.skin_sedan", "dynamic": true } ],
+      "limo": [
+        { "source": "vehicle", "prefix": "fullsize.skin_limo", "dynamic": true },
+        { "source": "vehicle", "prefix": "fullsize_limo.skin_limo", "dynamic": true }
+      ]
+    },
+    "hopper": { "base": [ { "source": "vehicle", "prefix": "hopper.skin", "dynamic": true } ] },
+    "lansdale": { "base": [ { "source": "vehicle", "prefix": "lansdale_main.skin", "dynamic": true } ] },
+    "legran": { "base": [ { "source": "vehicle", "prefix": "legran.skin", "dynamic": true } ] },
+    "md_series": {
+      "base": [
+        { "source": "vehicle", "prefix": "md_series_main.skin", "dynamic": true },
+        { "source": "vehicle", "prefix": "md_series_main_alt.skin", "dynamic": true }
+      ],
+      "schoolbus": [
+        { "source": "vehicle", "prefix": "md_series_main.skin_schoolbus", "dynamic": true },
+        { "source": "vehicle", "prefix": "md_series_main_alt.skin_schoolbus", "dynamic": true },
+        { "source": "vehicle", "prefix": "md_series_schoolbus_main.skin_schoolbus", "dynamic": true }
+      ],
+      "armored": [
+        { "source": "vehicle", "prefix": "md_series_armored_main.skin_armored", "dynamic": true },
+        { "source": "vehicle", "prefix": "md_series_main.skin_armored", "dynamic": true },
+        { "source": "vehicle", "prefix": "md_series_main_alt.skin_armored", "dynamic": true }
+      ]
+    },
+    "midsize": { "base": [ { "source": "vehicle", "prefix": "midsize_body.skin", "dynamic": true } ] },
+    "midtruck": {
+      "base": [ { "source": "vehicle", "prefix": "midtruck_main.skin", "dynamic": true } ],
+      "shelter": [
+        { "source": "vehicle", "prefix": "midtruck_main.skin", "dynamic": true },
+        { "source": "vehicle", "prefix": "midtruck_shelter.skin", "dynamic": true }
+      ]
+    },
+    "miramar": {
+      "base": [ { "source": "vehicle", "prefix": "miramar.skin", "dynamic": true } ],
+      "ute": [
+        { "source": "vehicle", "prefix": "miramar.skin", "dynamic": true },
+        { "source": "vehicle", "prefix": "miramar_ute.skin", "dynamic": true }
+      ]
+    },
+    "moonhawk": { "base": [ { "source": "vehicle", "prefix": "moonhawk.skin", "dynamic": true } ] },
+    "nine": { "base": [ { "source": "vehicle", "prefix": "nine_main.skin_body", "dynamic": true } ] },
+    "percheron": { "base": [
+      { "source": "vehicle", "prefix": "percheron_body.skin", "dynamic": true },
+      { "source": "vehicle", "prefix": "percheron_body_paint.skin", "dynamic": true }
+    ] },
+    "pessima": { "base": [ { "source": "vehicle", "prefix": "pessima.skin", "dynamic": true } ] },
+    "pickup": { "base": [ { "source": "vehicle", "prefix": "pickup.skin", "dynamic": true } ] },
+    "pigeon": { "base": [ { "source": "vehicle", "prefix": "pigeon.skin", "dynamic": true } ] },
+    "racetruck": { "base": [ { "source": "vehicle", "prefix": "tt_body.skin", "dynamic": true } ] },
+    "roamer": { "base": [ { "source": "vehicle", "prefix": "roamer.skin", "dynamic": true } ] },
+    "rockbouncer": { "base": [ { "source": "vehicle", "prefix": "rockbouncer_main.skin", "dynamic": true } ] },
+    "sbr": { "base": [ { "source": "vehicle", "prefix": "sbr.skin", "dynamic": true } ] },
+    "scintilla": { "base": [ { "source": "vehicle", "prefix": "scintilla_main.skin", "dynamic": true } ] },
+    "starlander": { "base": [
+      { "source": "vehicle", "prefix": "starlander_main.skin_body", "dynamic": true },
+      { "source": "vehicle", "prefix": "starlander_secondary.skin_body", "dynamic": true }
+    ] },
+    "sunburst2": { "base": [ { "source": "vehicle", "prefix": "sunburst2_main.skin", "dynamic": true } ] },
+    "us_semi": {
+      "conventional": [ { "source": "vehicle", "prefix": "longnose_main.skin", "dynamic": true } ],
+      "cabover": [ { "source": "vehicle", "prefix": "cabover_main.skin", "dynamic": true } ]
+    },
+    "utv": { "base": [ { "source": "vehicle", "prefix": "utv_main.skin", "dynamic": true } ] },
+    "van": {
+      "base": [ { "source": "vehicle", "prefix": "van.skin", "dynamic": true } ],
+      "cargobox": [
+        { "source": "common", "prefix": "cargobox.skin_van_cargobox", "dynamic": true },
+        { "source": "vehicle", "prefix": "van.skin", "dynamic": false }
+      ]
+    },
+    "vivace": {
+      "base": [ { "source": "vehicle", "prefix": "vivace.skin", "dynamic": true } ],
+      "ardente": [ { "source": "vehicle", "prefix": "ardente_main.skin", "dynamic": true } ]
+    },
+    "wendover": { "base": [ { "source": "vehicle", "prefix": "wendover.skin", "dynamic": true } ] },
+    "wigeon": { "base": [ { "source": "vehicle", "prefix": "wigeon.skin", "dynamic": true } ] },
+    "wl40": { "base": [
+      { "source": "vehicle", "prefix": "wl40_body.skin", "dynamic": true },
+      { "source": "vehicle", "prefix": "wl40_cab.skin", "dynamic": true }
+    ] }
+  }
+}

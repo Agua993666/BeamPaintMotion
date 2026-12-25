@@ -1,0 +1,24 @@
+# ---- Build output ----
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# ---- Local tooling / environments ----
+.dotnet/
+.nuget/
+.dsh-vision-router/
+
+# ---- Local research, prototypes and test artifacts ----
+# These folders are kept on disk for development reference only.
+_probe/
+sessions/
+exports/
+
+# ---- Official game UV images extracted for development ----
+# Copyrighted BeamNG assets: never commit or redistribute them.
+# (The extraction scripts, manifest and catalog metadata stay tracked.)
+official-uv/**/*.png
+official-uv/**/*.jpg
+official-uv/**/*.jpeg

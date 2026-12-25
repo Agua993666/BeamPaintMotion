@@ -1,0 +1,11 @@
+# Normalize text files on commit; binary assets stay byte-identical.
+* text=auto
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webm binary
+*.mp4 binary
+*.zip binary
+*.dll binary
+*.exe binary

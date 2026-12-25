@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>__TITLE__</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+  #video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: fill; z-index: 0; }
+  #canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; }
+</style>
+</head>
+<body>
+<video id="video" muted loop autoplay playsinline preload="auto">
+  <source src="__VIDEO__" type="video/webm">
+</video>
+<canvas id="canvas" width="__W__" height="__H__"></canvas>
+<script>
+(function () {
+  var DEBUG = __DEBUG__;
+
+  var video = document.getElementById("video");
+  var canvas = document.getElementById("canvas");
+  var ctx = canvas.getContext("2d");
+  var status = "loading";
+  var statusDetail = "";
+  var frames = 0;
+  var lastDraw = 0;
+  var rafCount = 0;
+  var rvfcCount = 0;
+  var fallbackDraws = 0;
+  var videoDraws = 0;
+  var holdDraws = 0;
+
+  function log() {
+    if (!DEBUG) return;
+    try { console.log.apply(console, arguments); } catch (e) {}
+  }
+
+  window.__vtMode = video.requestVideoFrameCallback ? 1 : 0;
+  window.setMode = function (m) {
+    window.__vtMode = m;
+    log("[BAPS] mode " + m);
+  };
+
+  function report(msg) {
+    status = msg;
+    statusDetail = "";
+    log("[BAPS] " + msg);
+  }
+
+  function reportError(msg, err) {
+    status = msg;
+    statusDetail = err ? (err.name ? (err.name + ": " + (err.message || "")) : String(err)) : "";
+    log("[BAPS] " + msg + " " + statusDetail);
+  }
+
+  function tryPlay() {
+    var p = video.play();
+    if (p && p.catch) {
+      p.catch(function (e) { reportError("play() rejected", e); });
+    }
+  }
+
+  video.addEventListener("loadeddata", function () {
+    report("loadeddata " + video.videoWidth + "x" + video.videoHeight);
+    tryPlay();
+  });
+  video.addEventListener("playing", function () { report("playing"); });
+  video.addEventListener("pause", function () { report("paused"); });
+  video.addEventListener("waiting", function () { report("waiting for data"); });
+  video.addEventListener("stalled", function () { report("stalled"); });
+  video.addEventListener("error", function () {
+    var e = video.error;
+    reportError("video error code=" + (e ? e.code : "?"), e ? (e.message || ("code " + e.code)) : "no error object");
+  });
+
+  video.addEventListener("error", function (ev) {
+    if (ev.target && ev.target.tagName === "SOURCE") {
+      report("source failed: " + ev.target.src);
+    }
+  }, true);
+
+  function drawFallback(now) {
+    var w = canvas.width, h = canvas.height;
+    ctx.fillStyle = "#181818";
+    ctx.fillRect(0, 0, w, h);
+
+    var barW = 128;
+    var shift = Math.floor((now * 0.12) % (barW * 2));
+    for (var x = -barW * 2; x < w + barW * 2; x += barW * 2) {
+      ctx.fillStyle = "#ff4d00";
+      ctx.fillRect(x + shift, 0, barW, h);
+      ctx.fillStyle = "#0090ff";
+      ctx.fillRect(x + shift + barW, 0, barW, h);
+    }
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 64px sans-serif";
+    ctx.fillText("NO VIDEO FRAME", 60, Math.round(h * 0.55));
+
+    ctx.font = "26px sans-serif";
+    ctx.fillText(status, 60, Math.round(h * 0.62));
+    if (statusDetail) ctx.fillText(statusDetail, 60, Math.round(h * 0.67));
+  }
+
+  function drawDebug() {
+    var lines = [
+      "frame " + frames,
+      "readyState=" + video.readyState + " size=" + video.videoWidth + "x" + video.videoHeight +
+        " t=" + video.currentTime.toFixed(2) + " paused=" + video.paused,
+      "status: " + status,
+      "src: " + (video.currentSrc || "(none)")
+    ];
+    if (statusDetail) lines.push("detail: " + statusDetail);
+    ctx.font = "22px monospace";
+    ctx.textBaseline = "top";
+    var y = 10;
+    for (var i = 0; i < lines.length; i++) {
+      var m = ctx.measureText(lines[i]);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.62)";
+      ctx.fillRect(10, y - 2, m.width + 16, 28);
+      ctx.fillStyle = "#00ff66";
+      ctx.fillText(lines[i], 18, y);
+      y += 30;
+    }
+  }
+
+  if (video.requestVideoFrameCallback) {
+    var onVideoFrame = function () {
+      rvfcCount++;
+      if (window.__vtMode === 1) drawFrame(performance.now());
+      video.requestVideoFrameCallback(onVideoFrame);
+    };
+    video.requestVideoFrameCallback(onVideoFrame);
+  }
+
+  var statsPrev = { t: performance.now(), frames: 0, raf: 0, rvfc: 0 };
+  setInterval(function () {
+    if (!DEBUG) return;
+    var now = performance.now();
+    var dt = Math.max(0.001, (now - statsPrev.t) / 1000);
+    var q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
+    log("[VTStats] dt=" + dt.toFixed(2) +
+      " rafFps=" + ((rafCount - statsPrev.raf) / dt).toFixed(1) +
+      " drawFps=" + ((frames - statsPrev.frames) / dt).toFixed(1) +
+      " rvfcFps=" + ((rvfcCount - statsPrev.rvfc) / dt).toFixed(1) +
+      " videoT=" + video.currentTime.toFixed(2) +
+      " qualityDropped=" + (q ? q.droppedVideoFrames : "?") +
+      " paused=" + video.paused +
+      " ready=" + video.readyState +
+      " frames=" + frames +
+      " fb=" + fallbackDraws +
+      " vdraw=" + videoDraws +
+      " hold=" + holdDraws);
+    statsPrev = { t: now, frames: frames, raf: rafCount, rvfc: rvfcCount };
+  }, 1000);
+
+  function drawFrame(now) {
+    frames++;
+    if (video.readyState >= 2 && !video.error) {
+      videoDraws++;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    } else if (video.error) {
+      fallbackDraws++;
+      drawFallback(now);
+    } else {
+      holdDraws++;
+    }
+    if (DEBUG) drawDebug();
+  }
+
+  function loop(now) {
+    rafCount++;
+    requestAnimationFrame(loop);
+    lastDraw = now;
+    var mode = window.__vtMode;
+    if (mode === 0) {
+      drawFrame(now);
+    } else if (mode === 3) {
+      frames++;
+      drawFallback(now);
+      if (DEBUG) drawDebug();
+    }
+  }
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

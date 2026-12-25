@@ -1,0 +1,741 @@
+{
+  "generated": "2026-12-25T23:38:09",
+  "game_vehicles": "I:\\SteamLibrary\\steamapps\\common\\BeamNG.drive\\content\\vehicles",
+  "rule": "drivable vehicle zips only (Car / Truck / Heavy Machinery); image png/jpg whose file name contains 'uv' (excluding 'suv') under vehicles/",
+  "total_files": 52,
+  "groups": [
+    {
+      "zip": "atv",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "autobello",
+      "category": "Car",
+      "count": 2
+    },
+    {
+      "zip": "barstow",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "bastion",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "bluebuck",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "bolide",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "burnside",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "bx",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "citybus",
+      "category": "Truck",
+      "count": 1
+    },
+    {
+      "zip": "covet",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "dumptruck",
+      "category": "Heavy Machinery",
+      "count": 1
+    },
+    {
+      "zip": "etk800",
+      "category": "Car",
+      "count": 2
+    },
+    {
+      "zip": "etkc",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "etki",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "fullsize",
+      "category": "Car",
+      "count": 2
+    },
+    {
+      "zip": "hopper",
+      "category": "Truck",
+      "count": 1
+    },
+    {
+      "zip": "lansdale",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "legran",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "md_series",
+      "category": "Truck",
+      "count": 3
+    },
+    {
+      "zip": "midsize",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "midtruck",
+      "category": "Truck",
+      "count": 2
+    },
+    {
+      "zip": "miramar",
+      "category": "Car",
+      "count": 2
+    },
+    {
+      "zip": "moonhawk",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "nine",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "percheron",
+      "category": "Truck",
+      "count": 1
+    },
+    {
+      "zip": "pessima",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "pickup",
+      "category": "Truck",
+      "count": 1
+    },
+    {
+      "zip": "pigeon",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "racetruck",
+      "category": "Truck",
+      "count": 1
+    },
+    {
+      "zip": "roamer",
+      "category": "Truck",
+      "count": 1
+    },
+    {
+      "zip": "rockbouncer",
+      "category": "Truck",
+      "count": 1
+    },
+    {
+      "zip": "sbr",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "scintilla",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "starlander",
+      "category": "Truck",
+      "count": 1
+    },
+    {
+      "zip": "sunburst2",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "us_semi",
+      "category": "Truck",
+      "count": 2
+    },
+    {
+      "zip": "utv",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "van",
+      "category": "Truck",
+      "count": 2
+    },
+    {
+      "zip": "vivace",
+      "category": "Car",
+      "count": 2
+    },
+    {
+      "zip": "wendover",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "wigeon",
+      "category": "Car",
+      "count": 1
+    },
+    {
+      "zip": "wl40",
+      "category": "Heavy Machinery",
+      "count": 1
+    }
+  ],
+  "missing_uv_vehicles": [],
+  "items": [
+    {
+      "zip": "atv",
+      "category": "Car",
+      "file": "atv_body_skin_UV.png",
+      "source_entry": "vehicles/atv/atv_body_skin_UV.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 303917
+    },
+    {
+      "zip": "autobello",
+      "category": "Car",
+      "file": "autobuggy/autobuggy_skin_uvs.png",
+      "source_entry": "vehicles/autobello/autobuggy/autobuggy_skin_uvs.png",
+      "width": 2048,
+      "height": 2048,
+      "aspect": 1.0,
+      "bytes": 1099182
+    },
+    {
+      "zip": "autobello",
+      "category": "Car",
+      "file": "autobello_skin_UVs.png",
+      "source_entry": "vehicles/autobello/autobello_skin_UVs.png",
+      "width": 2048,
+      "height": 2048,
+      "aspect": 1.0,
+      "bytes": 580361
+    },
+    {
+      "zip": "barstow",
+      "category": "Car",
+      "file": "barstow_skin_UVs.png",
+      "source_entry": "vehicles/barstow/barstow_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 1115354
+    },
+    {
+      "zip": "bastion",
+      "category": "Car",
+      "file": "bastion_skinuvs.png",
+      "source_entry": "vehicles/bastion/bastion_skinuvs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 2358298
+    },
+    {
+      "zip": "bluebuck",
+      "category": "Car",
+      "file": "bluebuck_skin_UVs.png",
+      "source_entry": "vehicles/bluebuck/bluebuck_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 1464824
+    },
+    {
+      "zip": "bolide",
+      "category": "Car",
+      "file": "bolide_skin_UV.png",
+      "source_entry": "vehicles/bolide/bolide_skin_UV.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 3599517
+    },
+    {
+      "zip": "burnside",
+      "category": "Car",
+      "file": "burnside_skin_UVs.png",
+      "source_entry": "vehicles/burnside/burnside_skin_UVs.png",
+      "width": 2048,
+      "height": 1024,
+      "aspect": 2.0,
+      "bytes": 473254
+    },
+    {
+      "zip": "bx",
+      "category": "Car",
+      "file": "bx_skinuv.png",
+      "source_entry": "vehicles/bx/bx_skinuv.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 2352407
+    },
+    {
+      "zip": "citybus",
+      "category": "Truck",
+      "file": "citybus_skin_UVs.png",
+      "source_entry": "vehicles/citybus/citybus_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 799525
+    },
+    {
+      "zip": "covet",
+      "category": "Car",
+      "file": "covet_skin_UVs.png",
+      "source_entry": "vehicles/covet/covet_skin_UVs.png",
+      "width": 2048,
+      "height": 2048,
+      "aspect": 1.0,
+      "bytes": 663008
+    },
+    {
+      "zip": "dumptruck",
+      "category": "Heavy Machinery",
+      "file": "dumptruck_skin_UV.png",
+      "source_entry": "vehicles/dumptruck/dumptruck_skin_UV.png",
+      "width": 4096,
+      "height": 4096,
+      "aspect": 1.0,
+      "bytes": 2892137
+    },
+    {
+      "zip": "etk800",
+      "category": "Car",
+      "file": "etk800_skin_UVs.png",
+      "source_entry": "vehicles/etk800/etk800_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 2173924
+    },
+    {
+      "zip": "etk800",
+      "category": "Car",
+      "file": "etk800_skin_UVs_sedan.png",
+      "source_entry": "vehicles/etk800/etk800_skin_UVs_sedan.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 2481883
+    },
+    {
+      "zip": "etkc",
+      "category": "Car",
+      "file": "etkc_skin_UVs.png",
+      "source_entry": "vehicles/etkc/etkc_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 256502
+    },
+    {
+      "zip": "etki",
+      "category": "Car",
+      "file": "etki_skin_UVs.png",
+      "source_entry": "vehicles/etki/etki_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 1978235
+    },
+    {
+      "zip": "fullsize",
+      "category": "Car",
+      "file": "limo/fullsize_limo_skin_UVs.png",
+      "source_entry": "vehicles/fullsize/limo/fullsize_limo_skin_UVs.png",
+      "width": 2048,
+      "height": 2048,
+      "aspect": 1.0,
+      "bytes": 182759
+    },
+    {
+      "zip": "fullsize",
+      "category": "Car",
+      "file": "fullsize_skin_UVs.png",
+      "source_entry": "vehicles/fullsize/fullsize_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 354217
+    },
+    {
+      "zip": "hopper",
+      "category": "Truck",
+      "file": "hopper_skin_UVs.png",
+      "source_entry": "vehicles/hopper/hopper_skin_UVs.png",
+      "width": 2048,
+      "height": 1024,
+      "aspect": 2.0,
+      "bytes": 528448
+    },
+    {
+      "zip": "lansdale",
+      "category": "Car",
+      "file": "lansdale_uvmap.png",
+      "source_entry": "vehicles/lansdale/lansdale_uvmap.png",
+      "width": 8192,
+      "height": 4096,
+      "aspect": 2.0,
+      "bytes": 621868
+    },
+    {
+      "zip": "legran",
+      "category": "Car",
+      "file": "legran_skin_UVs.png",
+      "source_entry": "vehicles/legran/legran_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 1307554
+    },
+    {
+      "zip": "md_series",
+      "category": "Truck",
+      "file": "armored/md_series_armored_UV_layout.png",
+      "source_entry": "vehicles/md_series/armored/md_series_armored_UV_layout.png",
+      "width": 2048,
+      "height": 2048,
+      "aspect": 1.0,
+      "bytes": 302158
+    },
+    {
+      "zip": "md_series",
+      "category": "Truck",
+      "file": "schoolbus/schoolbus_skin_UV.png",
+      "source_entry": "vehicles/md_series/schoolbus/schoolbus_skin_UV.png",
+      "width": 4096,
+      "height": 4096,
+      "aspect": 1.0,
+      "bytes": 1859075
+    },
+    {
+      "zip": "md_series",
+      "category": "Truck",
+      "file": "md_series_skin_UVs.png",
+      "source_entry": "vehicles/md_series/md_series_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 178023
+    },
+    {
+      "zip": "midsize",
+      "category": "Car",
+      "file": "midsize_UV.png",
+      "source_entry": "vehicles/midsize/midsize_UV.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 303582
+    },
+    {
+      "zip": "midtruck",
+      "category": "Truck",
+      "file": "midtruck_main_skin_uv.png",
+      "source_entry": "vehicles/midtruck/midtruck_main_skin_uv.png",
+      "width": 4096,
+      "height": 4096,
+      "aspect": 1.0,
+      "bytes": 1273911
+    },
+    {
+      "zip": "midtruck",
+      "category": "Truck",
+      "file": "midtruck_shelter_skin_uvs.png",
+      "source_entry": "vehicles/midtruck/midtruck_shelter_skin_uvs.png",
+      "width": 4096,
+      "height": 4096,
+      "aspect": 1.0,
+      "bytes": 521769
+    },
+    {
+      "zip": "miramar",
+      "category": "Car",
+      "file": "miramar_skin_ute_UVs.png",
+      "source_entry": "vehicles/miramar/miramar_skin_ute_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 271624
+    },
+    {
+      "zip": "miramar",
+      "category": "Car",
+      "file": "miramar_skin_UVs.png",
+      "source_entry": "vehicles/miramar/miramar_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 278837
+    },
+    {
+      "zip": "moonhawk",
+      "category": "Car",
+      "file": "moonhawk_skin_UVs.png",
+      "source_entry": "vehicles/moonhawk/moonhawk_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 320368
+    },
+    {
+      "zip": "nine",
+      "category": "Car",
+      "file": "nine_uv1_layout.png",
+      "source_entry": "vehicles/nine/nine_uv1_layout.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 2548966
+    },
+    {
+      "zip": "percheron",
+      "category": "Truck",
+      "file": "percheron_skin_uv.png",
+      "source_entry": "vehicles/percheron/percheron_skin_uv.png",
+      "width": 4096,
+      "height": 4096,
+      "aspect": 1.0,
+      "bytes": 102878
+    },
+    {
+      "zip": "pessima",
+      "category": "Car",
+      "file": "pessima_skin_UVs.png",
+      "source_entry": "vehicles/pessima/pessima_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 243103
+    },
+    {
+      "zip": "pickup",
+      "category": "Truck",
+      "file": "pickup_skin_UVs.png",
+      "source_entry": "vehicles/pickup/pickup_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 215139
+    },
+    {
+      "zip": "pigeon",
+      "category": "Car",
+      "file": "pigeon_skin_UVs.png",
+      "source_entry": "vehicles/pigeon/pigeon_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 540567
+    },
+    {
+      "zip": "racetruck",
+      "category": "Truck",
+      "file": "racetruck_skin_UVs.png",
+      "source_entry": "vehicles/racetruck/racetruck_skin_UVs.png",
+      "width": 2048,
+      "height": 2048,
+      "aspect": 1.0,
+      "bytes": 1021628
+    },
+    {
+      "zip": "roamer",
+      "category": "Truck",
+      "file": "roamer_skin_UVs.png",
+      "source_entry": "vehicles/roamer/roamer_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 389234
+    },
+    {
+      "zip": "rockbouncer",
+      "category": "Truck",
+      "file": "rockbouncer_main_skin_UV.png",
+      "source_entry": "vehicles/rockbouncer/rockbouncer_main_skin_UV.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 173589
+    },
+    {
+      "zip": "sbr",
+      "category": "Car",
+      "file": "sbr_skin_UVs.png",
+      "source_entry": "vehicles/sbr/sbr_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 403092
+    },
+    {
+      "zip": "scintilla",
+      "category": "Car",
+      "file": "scintilla_UV.png",
+      "source_entry": "vehicles/scintilla/scintilla_UV.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 1608258
+    },
+    {
+      "zip": "starlander",
+      "category": "Truck",
+      "file": "starlander_uvlayout.png",
+      "source_entry": "vehicles/starlander/starlander_uvlayout.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 160624
+    },
+    {
+      "zip": "sunburst2",
+      "category": "Car",
+      "file": "sunburst2_skin_UVs.png",
+      "source_entry": "vehicles/sunburst2/sunburst2_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 3088523
+    },
+    {
+      "zip": "us_semi",
+      "category": "Truck",
+      "file": "cabover_skin_UV.png",
+      "source_entry": "vehicles/us_semi/cabover_skin_UV.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 153617
+    },
+    {
+      "zip": "us_semi",
+      "category": "Truck",
+      "file": "conventional_skin_UV.png",
+      "source_entry": "vehicles/us_semi/conventional_skin_UV.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 923852
+    },
+    {
+      "zip": "utv",
+      "category": "Car",
+      "file": "utv_uvmap.png",
+      "source_entry": "vehicles/utv/utv_uvmap.png",
+      "width": 4096,
+      "height": 4096,
+      "aspect": 1.0,
+      "bytes": 3191254
+    },
+    {
+      "zip": "van",
+      "category": "Truck",
+      "file": "van_cargobox_skin_UVs.png",
+      "source_entry": "vehicles/van/van_cargobox_skin_UVs.png",
+      "width": 2048,
+      "height": 2048,
+      "aspect": 1.0,
+      "bytes": 34996
+    },
+    {
+      "zip": "van",
+      "category": "Truck",
+      "file": "van_skin_UVs.png",
+      "source_entry": "vehicles/van/van_skin_UVs.png",
+      "width": 2048,
+      "height": 2048,
+      "aspect": 1.0,
+      "bytes": 1125752
+    },
+    {
+      "zip": "vivace",
+      "category": "Car",
+      "file": "ardente/ardente_skin_uv_wire.png",
+      "source_entry": "vehicles/vivace/ardente/ardente_skin_uv_wire.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 383719
+    },
+    {
+      "zip": "vivace",
+      "category": "Car",
+      "file": "skin_uvs.png",
+      "source_entry": "vehicles/vivace/skin_uvs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 487605
+    },
+    {
+      "zip": "wendover",
+      "category": "Car",
+      "file": "wendover_skin_UVs.png",
+      "source_entry": "vehicles/wendover/wendover_skin_UVs.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 1228354
+    },
+    {
+      "zip": "wigeon",
+      "category": "Car",
+      "file": "wigeon_skin_UV.png",
+      "source_entry": "vehicles/wigeon/wigeon_skin_UV.png",
+      "width": 4096,
+      "height": 2048,
+      "aspect": 2.0,
+      "bytes": 1056070
+    },
+    {
+      "zip": "wl40",
+      "category": "Heavy Machinery",
+      "file": "wl40_skin_UV.jpg",
+      "source_entry": "vehicles/wl40/wl40_skin_UV.jpg",
+      "width": 4096,
+      "height": 4096,
+      "aspect": 1.0,
+      "bytes": 1752920
+    }
+  ]
+}

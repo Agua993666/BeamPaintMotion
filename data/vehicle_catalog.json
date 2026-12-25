@@ -1,0 +1,750 @@
+{
+  "generated": "2026-12-25T23:38:09",
+  "game": "BeamNG.drive 0.41.0.0 (build 332972)",
+  "note": "UV images are not bundled; each variant.uv is an entry path inside content/vehicles/<id>.zip",
+  "two_level_selection": "level 1 = vehicle; level 2 appears only when multi_uv is true",
+  "vehicles": [
+    {
+      "id": "atv",
+      "name": "Wydra",
+      "category": "Car",
+      "default_pc": "base",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Wydra",
+          "uv": "atv_body_skin_UV.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "autobello",
+      "name": "Piccolina",
+      "category": "Car",
+      "default_pc": "110_m",
+      "multi_uv": true,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Piccolina",
+          "uv": "autobello_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        },
+        {
+          "id": "buggy",
+          "label": "Piccolina Buggy",
+          "uv": "autobuggy/autobuggy_skin_uvs.png",
+          "default": false,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "barstow",
+      "name": "Barstow",
+      "category": "Car",
+      "default_pc": "291m_sport",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Barstow",
+          "uv": "barstow_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "bastion",
+      "name": "Bastion",
+      "category": "Car",
+      "default_pc": "base_v6_A",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Bastion",
+          "uv": "bastion_skinuvs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "bluebuck",
+      "name": "Bluebuck",
+      "category": "Car",
+      "default_pc": "423a_2door_hardtop",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Bluebuck",
+          "uv": "bluebuck_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "bolide",
+      "name": "Bolide",
+      "category": "Car",
+      "default_pc": "350",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Bolide",
+          "uv": "bolide_skin_UV.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "burnside",
+      "name": "Special",
+      "category": "Car",
+      "default_pc": "4door_late_v8_3A_luxe",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Special",
+          "uv": "burnside_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "bx",
+      "name": "BX-Series",
+      "category": "Car",
+      "default_pc": "200bx_type_l_M",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "BX-Series",
+          "uv": "bx_skinuv.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "citybus",
+      "name": "DT40L",
+      "category": "Truck",
+      "default_pc": "city",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "DT40L",
+          "uv": "citybus_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "covet",
+      "name": "Covet",
+      "category": "Car",
+      "default_pc": "DXi_M",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Covet",
+          "uv": "covet_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "dumptruck",
+      "name": "HT-55",
+      "category": "Heavy Machinery",
+      "default_pc": "standard",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "HT-55",
+          "uv": "dumptruck_skin_UV.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "etk800",
+      "name": "800-Series",
+      "category": "Car",
+      "default_pc": "854_190d_A",
+      "multi_uv": true,
+      "variants": [
+        {
+          "id": "wagon",
+          "label": "800-Series Wagon",
+          "uv": "etk800_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        },
+        {
+          "id": "sedan",
+          "label": "800-Series Sedan",
+          "uv": "etk800_skin_UVs_sedan.png",
+          "default": false,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "etkc",
+      "name": "K-Series",
+      "category": "Car",
+      "default_pc": "kc6x_360_A",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "K-Series",
+          "uv": "etkc_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "etki",
+      "name": "I-Series",
+      "category": "Car",
+      "default_pc": "2400i_M",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "I-Series",
+          "uv": "etki_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "fullsize",
+      "name": "Grand Marshal",
+      "category": "Car",
+      "default_pc": "stock",
+      "multi_uv": true,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Grand Marshal",
+          "uv": "fullsize_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        },
+        {
+          "id": "limo",
+          "label": "Grand Marshal Limo",
+          "uv": "limo/fullsize_limo_skin_UVs.png",
+          "default": false,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "hopper",
+      "name": "Hopper",
+      "category": "Truck",
+      "default_pc": "lxt6_M",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Hopper",
+          "uv": "hopper_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "lansdale",
+      "name": "Lansdale",
+      "category": "Car",
+      "default_pc": "25_base_A",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Lansdale",
+          "uv": "lansdale_uvmap.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "legran",
+      "name": "LeGran",
+      "category": "Car",
+      "default_pc": "s_v6_A",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "LeGran",
+          "uv": "legran_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "md_series",
+      "name": "MD-Series",
+      "category": "Truck",
+      "default_pc": "md_70_dump",
+      "multi_uv": true,
+      "variants": [
+        {
+          "id": "base",
+          "label": "MD-Series",
+          "uv": "md_series_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        },
+        {
+          "id": "schoolbus",
+          "label": "MD-Series School Bus",
+          "uv": "schoolbus/schoolbus_skin_UV.png",
+          "default": false,
+          "kind": "body"
+        },
+        {
+          "id": "armored",
+          "label": "MD-Series Armored",
+          "uv": "armored/md_series_armored_UV_layout.png",
+          "default": false,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "midsize",
+      "name": "Pessima",
+      "category": "Car",
+      "default_pc": "LX_V6_A",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Pessima",
+          "uv": "midsize_UV.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "midtruck",
+      "name": "Stambecco",
+      "category": "Truck",
+      "default_pc": "4x4_van_petrol",
+      "multi_uv": true,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Stambecco",
+          "uv": "midtruck_main_skin_uv.png",
+          "default": true,
+          "kind": "body"
+        },
+        {
+          "id": "shelter",
+          "label": "Stambecco Shelter",
+          "uv": "midtruck_shelter_skin_uvs.png",
+          "default": false,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "miramar",
+      "name": "Miramar",
+      "category": "Car",
+      "default_pc": "base_M",
+      "multi_uv": true,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Miramar",
+          "uv": "miramar_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        },
+        {
+          "id": "ute",
+          "label": "Miramar Ute",
+          "uv": "miramar_skin_ute_UVs.png",
+          "default": false,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "moonhawk",
+      "name": "Moonhawk",
+      "category": "Car",
+      "default_pc": "v8a_luxe_alt",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Moonhawk",
+          "uv": "moonhawk_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "nine",
+      "name": "Nine",
+      "category": "Car",
+      "default_pc": "nine_coupe_luxe",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Nine",
+          "uv": "nine_uv1_layout.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "percheron",
+      "name": "Percheron",
+      "category": "Truck",
+      "default_pc": "xl500_6x4_fifthwheel_m",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Percheron",
+          "uv": "percheron_skin_uv.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "pessima",
+      "name": "Pessima",
+      "category": "Car",
+      "default_pc": "LX_M",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Pessima",
+          "uv": "pessima_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "pickup",
+      "name": "D-Series",
+      "category": "Truck",
+      "default_pc": "d15_4wd_A",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "D-Series",
+          "uv": "pickup_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "pigeon",
+      "name": "Pigeon",
+      "category": "Car",
+      "default_pc": "base",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Pigeon",
+          "uv": "pigeon_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "racetruck",
+      "name": "Dunekicker",
+      "category": "Truck",
+      "default_pc": "tt2_spec",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Dunekicker",
+          "uv": "racetruck_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "roamer",
+      "name": "Roamer",
+      "category": "Truck",
+      "default_pc": "v8_4wd_xt",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Roamer",
+          "uv": "roamer_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "rockbouncer",
+      "name": "Rockbasher",
+      "category": "Truck",
+      "default_pc": "rock_racer",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Rockbasher",
+          "uv": "rockbouncer_main_skin_UV.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "sbr",
+      "name": "SBR4",
+      "category": "Car",
+      "default_pc": "TT_AWD_S2_DCT",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "SBR4",
+          "uv": "sbr_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "scintilla",
+      "name": "Scintilla",
+      "category": "Car",
+      "default_pc": "gts",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Scintilla",
+          "uv": "scintilla_UV.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "starlander",
+      "name": "Starlander",
+      "category": "Truck",
+      "default_pc": "wagon_hardtop_base",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Starlander",
+          "uv": "starlander_uvlayout.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "sunburst2",
+      "name": "Sunburst",
+      "category": "Car",
+      "default_pc": "sport_RS_wagon_DCT",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Sunburst",
+          "uv": "sunburst2_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "us_semi",
+      "name": "T-Series",
+      "category": "Truck",
+      "default_pc": "t83_sleeper",
+      "multi_uv": true,
+      "variants": [
+        {
+          "id": "conventional",
+          "label": "T-Series Conventional",
+          "uv": "conventional_skin_UV.png",
+          "default": true,
+          "kind": "body"
+        },
+        {
+          "id": "cabover",
+          "label": "T-Series Cabover",
+          "uv": "cabover_skin_UV.png",
+          "default": false,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "utv",
+      "name": "Aurata",
+      "category": "Car",
+      "default_pc": "turbo",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Aurata",
+          "uv": "utv_uvmap.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "van",
+      "name": "H-Series",
+      "category": "Truck",
+      "default_pc": "h15_vanster",
+      "multi_uv": true,
+      "variants": [
+        {
+          "id": "base",
+          "label": "H-Series",
+          "uv": "van_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        },
+        {
+          "id": "cargobox",
+          "label": "H-Series Cargo Box",
+          "uv": "van_cargobox_skin_UVs.png",
+          "default": false,
+          "kind": "attachment"
+        }
+      ]
+    },
+    {
+      "id": "vivace",
+      "name": "FCV",
+      "category": "Car",
+      "default_pc": "vivace_S_410q_DCT",
+      "multi_uv": true,
+      "variants": [
+        {
+          "id": "base",
+          "label": "FCV",
+          "uv": "skin_uvs.png",
+          "default": true,
+          "kind": "body"
+        },
+        {
+          "id": "ardente",
+          "label": "FCV Ardente",
+          "uv": "ardente/ardente_skin_uv_wire.png",
+          "default": false,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "wendover",
+      "name": "Wendover",
+      "category": "Car",
+      "default_pc": "s_v6_A",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Wendover",
+          "uv": "wendover_skin_UVs.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "wigeon",
+      "name": "Wigeon",
+      "category": "Car",
+      "default_pc": "base",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "Wigeon",
+          "uv": "wigeon_skin_UV.png",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    },
+    {
+      "id": "wl40",
+      "name": "WL-40",
+      "category": "Heavy Machinery",
+      "default_pc": "arm_bucket",
+      "multi_uv": false,
+      "variants": [
+        {
+          "id": "base",
+          "label": "WL-40",
+          "uv": "wl40_skin_UV.jpg",
+          "default": true,
+          "kind": "body"
+        }
+      ]
+    }
+  ]
+}
