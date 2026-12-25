@@ -190,6 +190,7 @@ public class MainWindow : Window
         {
             L.T("方向键：微调选中图层位置 1%（Shift 为 0.1%）"),
             L.T("Home / End：跳到时间轴开头 / 结尾"),
+            L.T("按住 Shift 拖动右下角手柄：按原比例缩放图层"),
         });
         AddSection(L.T("全局"), new[]
         {

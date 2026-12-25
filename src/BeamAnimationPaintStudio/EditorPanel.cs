@@ -669,7 +669,8 @@ public class EditorPanel : UserControl
             "位置/大小用画布百分比；X/Y 为左上角；旋转角度顺时针为正，镜像按图层中心翻转。\n" +
             "每层长度必须大于 0 秒；工程时间轴上方设置工程总时长。\n" +
             "动画素材可选择循环播放，或播完后停在最后一帧。不透明度为 0–100%。\n" +
-            "锁定的图层不能在画布上拖动或缩放。"));
+            "锁定的图层不能在画布上拖动或缩放。\n" +
+            "拖动右下角手柄缩放时按住 Shift 可按原比例缩放。"));
         hint.Margin = new Thickness(0, 10, 0, 0);
         _propsPanel.Children.Add(hint);
 
@@ -1968,8 +1969,28 @@ public class EditorPanel : UserControl
             double cos = Math.Cos(rad), sin = Math.Sin(rad);
             double localDx = dx * cos - dy * sin;
             double localDy = dx * sin + dy * cos;
-            double nw = Clamp(_dragInitW + localDx / _stageW, 0.02, 1.0);
-            double nh = Clamp(_dragInitH + localDy / _stageH, 0.02, 1.0);
+            double nw, nh;
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+            {
+                // Hold Shift to keep the layer's proportions: the pixel aspect ratio
+                // at the start of the drag is preserved. Use the axis the mouse moved
+                // more along so the box follows the handle in either direction.
+                double initWpx = Math.Max(1e-9, _dragInitW * _stageW);
+                double initHpx = Math.Max(1e-9, _dragInitH * _stageH);
+                double sw = (initWpx + localDx) / initWpx;
+                double sh = (initHpx + localDy) / initHpx;
+                double s = Math.Abs(localDx) >= Math.Abs(localDy) ? sw : sh;
+                double minS = Math.Max(0.02 / _dragInitW, 0.02 / _dragInitH);
+                double maxS = Math.Min(1.0 / _dragInitW, 1.0 / _dragInitH);
+                s = Clamp(s, minS, maxS);
+                nw = Clamp(_dragInitW * s, 0.02, 1.0);
+                nh = Clamp(_dragInitH * s, 0.02, 1.0);
+            }
+            else
+            {
+                nw = Clamp(_dragInitW + localDx / _stageW, 0.02, 1.0);
+                nh = Clamp(_dragInitH + localDy / _stageH, 0.02, 1.0);
+            }
             // Keep the opposite (top-left) corner fixed in stage space so rotated
             // layers resize under the cursor instead of drifting.
             double th = l.Rotation * Math.PI / 180.0;
