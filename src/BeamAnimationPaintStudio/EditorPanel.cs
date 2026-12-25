@@ -24,9 +24,6 @@ public class EditorPanel : UserControl
 
     private static readonly string[] ImageExts = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" };
     private static readonly string[] VideoExts = { ".webm", ".mp4", ".mov", ".mkv", ".avi", ".m4v", ".ogv" };
-    private static readonly string[] Tools = { "select", "eraser", "line", "rect", "ellipse", "fill", "text" };
-    private static readonly string[] Palette = { "#FFFFFF", "#000000", "#E53935", "#FB8C00", "#FDD835", "#43A047", "#00ACC1", "#1E88E5", "#8E24AA", "#D81B60" };
-
     // Canvas
     private readonly Canvas _stage = new()
     {
@@ -38,7 +35,6 @@ public class EditorPanel : UserControl
     private double _stageW = 640;
     private double _stageH = 480;
     private readonly Dictionary<string, LayerVisual> _layerVisuals = new();
-    private readonly List<UIElement> _previewEls = new();
     private ScrollViewer _canvasScroll = null!;
     private Rectangle _bgRect;
     private Image _uvImage;
@@ -78,14 +74,6 @@ public class EditorPanel : UserControl
     private Button _playBtn = null!;
     private bool _seekSync;
 
-    // Toolbar / paint
-    private ComboBox _toolCombo = null!;
-    private ComboBox _colorCombo = null!;
-    private readonly TextBox _thicknessBox = UiKit.Input("8", 50);
-    private readonly TextBox _fontBox = UiKit.Input("64", 50);
-    private string _tool = "select";
-    private Color _color = Colors.White;
-
     // Timeline
     private readonly StackPanel _tlRows = new();
     private readonly TextBox _tlDurationBox = UiKit.Input("", 60);
@@ -105,7 +93,6 @@ public class EditorPanel : UserControl
     private sealed class Snapshot
     {
         public string Json = "";
-        public Dictionary<string, byte[]> Files = new();
     }
     private readonly List<Snapshot> _undoList = new();
     private readonly List<Snapshot> _redoList = new();
@@ -125,13 +112,6 @@ public class EditorPanel : UserControl
     private Point _dragStart;
     private double _dragInitX, _dragInitY, _dragInitW, _dragInitH;
     private bool _dragPushed;
-
-    private bool _painting;
-    private Layer _paintLayer;
-    private Point _paintStartPx;
-    private readonly List<Point> _paintPoints = new();
-    private Polyline _previewStroke;
-    private Shape _previewShape;
 
     private enum DragMode { None, Move, Resize }
 
@@ -242,12 +222,6 @@ public class EditorPanel : UserControl
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Escape)
-        {
-            _tool = "select";
-            _toolCombo.SelectedIndex = 0;
-            e.Handled = false;
-        }
     }
 
     // ---------------------------------------------------------------- UI
@@ -256,8 +230,6 @@ public class EditorPanel : UserControl
     {
         // Top toolbar
         var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-        _undoBtn = UiKit.Btn(L.T("撤销"), false, OnUndo);
-        _redoBtn = UiKit.Btn(L.T("重做"), false, OnRedo);
         Button AddBtn(string text, bool primary, Action act)
         {
             var b = UiKit.Btn(text, primary, act);
@@ -269,74 +241,21 @@ public class EditorPanel : UserControl
             return b;
         }
         AddBtn(L.T("导入素材…"), true, OnImport);
-        AddBtn(L.T("绘制图层"), false, OnAddPaintLayer);
-        AddBtn(L.T("撤销"), false, OnUndo);
-        AddBtn(L.T("重做"), false, OnRedo);
-        _playBtn = AddBtn(L.T("播放"), false, OnPlayPause);
+        _undoBtn = AddBtn(L.T("撤销"), false, OnUndo);
+        _redoBtn = AddBtn(L.T("重做"), false, OnRedo);
         AddBtn(L.T("保存"), false, OnSave);
         AddBtn(L.T("导出并打包…"), false, OnExport);
         AddBtn(L.T("返回首页"), false, OnBack);
-        _undoBtn = (Button)toolbar.Children[2];
-        _redoBtn = (Button)toolbar.Children[3];
 
-        // Paint options row
-        _toolCombo = UiKit.Combo(120);
-        foreach (var s in new[]
-        {
-            L.T("选择/移动"), L.T("橡皮"), L.T("直线"), L.T("矩形"), L.T("椭圆"), L.T("填充"), L.T("文字")
-        }) _toolCombo.Items.Add(s);
-        _toolCombo.SelectedIndex = 0;
-        _toolCombo.SelectionChanged += (_, __) =>
-        {
-            if (_toolCombo.SelectedIndex >= 0 && _toolCombo.SelectedIndex < Tools.Length)
-                _tool = Tools[_toolCombo.SelectedIndex];
-            if (_tool != "select") PausePlayback();
-            UpdateAllVisuals();
-            _stage.Cursor = _tool == "select" ? Cursors.Arrow : Cursors.Cross;
-        };
-
-        _colorCombo = UiKit.Combo(120);
-        foreach (var hex in Palette)
-        {
-            var swatch = new Border
-            {
-                Width = 14, Height = 14,
-                Background = UiKit.Brush(hex),
-                BorderBrush = UiKit.Line,
-                BorderThickness = new Thickness(1),
-                Margin = new Thickness(0, 0, 6, 0),
-            };
-            var sp = new StackPanel { Orientation = Orientation.Horizontal };
-            sp.Children.Add(swatch);
-            sp.Children.Add(UiKit.Text(hex, 12));
-            _colorCombo.Items.Add(new ComboBoxItem { Content = sp, Tag = hex });
-        }
-        _colorCombo.SelectedIndex = 0;
-        _colorCombo.SelectionChanged += (_, __) =>
-        {
-            if (_colorCombo.SelectedItem is ComboBoxItem it && it.Tag is string hex)
-            {
-                try { _color = (Color)ColorConverter.ConvertFromString(hex); } catch { _color = Colors.White; }
-            }
-        };
-
-        var _toolRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 8), VerticalAlignment = VerticalAlignment.Center };
-        void AddToolLabel(string s)
+        // Canvas zoom row
+        var viewRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 8), VerticalAlignment = VerticalAlignment.Center };
+        void AddViewLabel(string s)
         {
             var t = UiKit.Text(s, 12, false, UiKit.Muted);
             t.VerticalAlignment = VerticalAlignment.Center;
             t.Margin = new Thickness(10, 0, 5, 0);
-            _toolRow.Children.Add(t);
+            viewRow.Children.Add(t);
         }
-
-        _toolRow.Children.Add(UiKit.Text(L.T("工具"), 12, false, UiKit.Muted));
-        _toolRow.Children.Add(_toolCombo);
-        AddToolLabel(L.T("颜色"));
-        _toolRow.Children.Add(_colorCombo);
-        AddToolLabel(L.T("粗细(px)"));
-        _toolRow.Children.Add(_thicknessBox);
-        AddToolLabel(L.T("字号(px)"));
-        _toolRow.Children.Add(_fontBox);
 
         Button ZoomBtn(string text, Action act)
         {
@@ -347,22 +266,21 @@ public class EditorPanel : UserControl
             b.Margin = new Thickness(0, 0, 4, 0);
             return b;
         }
-        AddToolLabel(L.T("缩放"));
-        _toolRow.Children.Add(ZoomBtn("−", () => ZoomBy(1 / 1.25)));
+        AddViewLabel(L.T("缩放"));
+        viewRow.Children.Add(ZoomBtn("−", () => ZoomBy(1 / 1.25)));
         _zoomLabel = UiKit.Text("100%", 12, false, UiKit.Muted);
         _zoomLabel.VerticalAlignment = VerticalAlignment.Center;
         _zoomLabel.Margin = new Thickness(0, 0, 4, 0);
         _zoomLabel.MinWidth = 38;
         _zoomLabel.TextAlignment = TextAlignment.Right;
-        _toolRow.Children.Add(_zoomLabel);
-        _toolRow.Children.Add(ZoomBtn("+", () => ZoomBy(1.25)));
-        _toolRow.Children.Add(ZoomBtn(L.T("适应窗口"), SetFitMode));
+        viewRow.Children.Add(_zoomLabel);
+        viewRow.Children.Add(ZoomBtn("+", () => ZoomBy(1.25)));
+        viewRow.Children.Add(ZoomBtn(L.T("适应窗口"), SetFitMode));
 
         // Canvas host
         _stage.MouseDown += OnStageMouseDown;
         _stage.MouseMove += OnStageMouseMove;
         _stage.MouseUp += OnStageMouseUp;
-        _stage.MouseLeave += (_, __) => { if (!_painting) UpdateCursor(); };
         _stage.DragOver += (_, e) =>
         {
             if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effects = DragDropEffects.Copy;
@@ -417,6 +335,21 @@ public class EditorPanel : UserControl
         tlHint.Margin = new Thickness(10, 0, 0, 0);
         tlHead.Children.Add(tlHint);
 
+        var tlTransport = new WrapPanel { Margin = new Thickness(0, 2, 0, 4), VerticalAlignment = VerticalAlignment.Center };
+        Button TransportBtn(string text, Action act)
+        {
+            var b = UiKit.Btn(text, false, act);
+            b.Padding = new Thickness(10, 3, 10, 3);
+            b.MinHeight = 28;
+            b.FontSize = 12;
+            b.Margin = new Thickness(0, 0, 6, 0);
+            tlTransport.Children.Add(b);
+            return b;
+        }
+        TransportBtn(L.T("上一帧"), () => StepFrame(-1));
+        _playBtn = TransportBtn(L.T("播放"), OnPlayPause);
+        TransportBtn(L.T("下一帧"), () => StepFrame(1));
+
         var tlControls = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center };
         var tlTimeLbl = UiKit.Text(L.T("预览时间"), 11, false, UiKit.Muted);
         tlTimeLbl.VerticalAlignment = VerticalAlignment.Center;
@@ -468,7 +401,7 @@ public class EditorPanel : UserControl
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(10, 6, 10, 6),
             Margin = new Thickness(0, 8, 0, 0),
-            Child = new StackPanel { Children = { tlHead, tlControls, tlScroll } },
+            Child = new StackPanel { Children = { tlHead, tlTransport, tlControls, tlScroll } },
         };
 
         var leftGrid = new Grid();
@@ -477,7 +410,7 @@ public class EditorPanel : UserControl
         leftGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(toolbar, 0); leftGrid.Children.Add(toolbar);
-        Grid.SetRow(_toolRow, 1); leftGrid.Children.Add(_toolRow);
+        Grid.SetRow(viewRow, 1); leftGrid.Children.Add(viewRow);
         Grid.SetRow(canvasHost, 2); leftGrid.Children.Add(canvasHost);
         Grid.SetRow(timelineCard, 3); leftGrid.Children.Add(timelineCard);
         leftGrid.Margin = new Thickness(0, 0, 12, 0);
@@ -554,7 +487,7 @@ public class EditorPanel : UserControl
             "位置/大小用画布百分比；X/Y 为左上角；旋转角度顺时针为正，镜像按图层中心翻转。\n" +
             "每层长度必须大于 0 秒；工程时间轴上方设置工程总时长。\n" +
             "动画素材可选择循环播放，或播完后停在最后一帧。不透明度为 0–100%。\n" +
-            "锁定的图层不能在画布上拖动或绘制。"));
+            "锁定的图层不能在画布上拖动或缩放。"));
         hint.Margin = new Thickness(0, 10, 0, 0);
         _propsPanel.Children.Add(hint);
 
@@ -626,6 +559,16 @@ public class EditorPanel : UserControl
     {
         if (_playing) PausePlayback();
         else StartPlayback();
+    }
+
+    private void StepFrame(int dir)
+    {
+        if (_p == null) return;
+        if (_playing) PausePlayback();
+        double fps = _p.Export != null && _p.Export.Fps > 0 ? _p.Export.Fps : 30;
+        fps = Math.Clamp(fps, 1, 240);
+        double total = Math.Max(0.05, Timing.Total(_p));
+        SetCurrentTime(Clamp(_currentTime + dir / fps, 0, total));
     }
 
     private void StartPlayback()
@@ -784,7 +727,6 @@ public class EditorPanel : UserControl
     private void RebuildCanvas()
     {
         ComputeStageSize();
-        ClearPreview();
         _stage.Children.Clear();
         _layerVisuals.Clear();
 
@@ -1082,7 +1024,7 @@ public class EditorPanel : UserControl
         v.Frame.Visibility = selected && shown ? Visibility.Visible : Visibility.Collapsed;
         v.Frame.BorderBrush = l.Locked ? UiKit.Muted : UiKit.Accent;
         v.Handle.Background = l.Locked ? UiKit.Muted : UiKit.Accent;
-        v.Handle.Visibility = selected && shown && !l.Locked && _tool == "select" ? Visibility.Visible : Visibility.Collapsed;
+        v.Handle.Visibility = selected && shown && !l.Locked ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static TextBlock MakePlaceholder(string text)
@@ -1166,7 +1108,6 @@ public class EditorPanel : UserControl
         };
 
         string name = l.Name ?? "";
-        if (l.IsPaint) name += " ✏";
         if (l.Locked) name += " 🔒";
         if (l.Missing) name += " ⚠";
         var tb = new TextBlock
@@ -1269,18 +1210,7 @@ public class EditorPanel : UserControl
 
     // ---------------------------------------------------------------- History
 
-    private Snapshot Capture()
-    {
-        var s = new Snapshot { Json = JsonSerializer.Serialize(_p) };
-        foreach (var l in _p.Layers)
-        {
-            if (l.IsPaint && !string.IsNullOrEmpty(l.SourcePath) && File.Exists(l.SourcePath))
-            {
-                try { s.Files[l.SourcePath] = File.ReadAllBytes(l.SourcePath); } catch { }
-            }
-        }
-        return s;
-    }
+    private Snapshot Capture() => new Snapshot { Json = JsonSerializer.Serialize(_p) };
 
     private void PushHistory()
     {
@@ -1311,17 +1241,6 @@ public class EditorPanel : UserControl
         p.Export ??= new ExportSettings();
         foreach (var l in p.Layers)
             l.Missing = !File.Exists(l.SourcePath ?? "");
-        foreach (var kv in s.Files)
-        {
-            try
-            {
-                var dir = Path.GetDirectoryName(kv.Key);
-                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                File.WriteAllBytes(kv.Key, kv.Value);
-            }
-            catch { }
-        }
-        foreach (var pl in p.Layers.Where(x => x.IsPaint)) _medias.Remove(pl.Id);
         AppState.Project = p;
         _p = p;
         _selected = p.Layers.FirstOrDefault(l => l.Id == oldId)
@@ -1493,23 +1412,6 @@ public class EditorPanel : UserControl
         copy.Id = Guid.NewGuid().ToString("N");
         copy.Name = (src.Name ?? "") + " " + L.T("副本");
         copy.Missing = false;
-        if (copy.IsPaint)
-        {
-            string rel = "paint/" + copy.Id + ".png";
-            string full = Path.Combine(AppState.ProjectDir, rel);
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-                if (File.Exists(copy.SourcePath)) File.Copy(copy.SourcePath, full, true);
-                else PaintEngine.CreateCanvasFile(_p.CanvasWidth, _p.CanvasHeight, full, false);
-                copy.SourcePath = full;
-            }
-            catch (Exception ex)
-            {
-                UiKit.ShowError(_main, L.T("复制图层失败"), ex.Message);
-                return;
-            }
-        }
         int idx = _p.Layers.IndexOf(src);
         _p.Layers.Insert(idx + 1, copy);
         _selected = copy;
@@ -1530,76 +1432,7 @@ public class EditorPanel : UserControl
         RebuildTimeline();
     }
 
-    private void OnAddPaintLayer()
-    {
-        PushHistory();
-        var l = CreatePaintLayerNoHistory();
-        _selected = l;
-        RebuildAll();
-        SetStatus(L.T("已新建绘制图层。选择绘制工具后在画布上绘制。"));
-    }
-
-    private Layer CreatePaintLayerNoHistory()
-    {
-        string id = Guid.NewGuid().ToString("N");
-        string rel = "paint/" + id + ".png";
-        string full = Path.Combine(AppState.ProjectDir, rel);
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-            PaintEngine.CreateCanvasFile(_p.CanvasWidth, _p.CanvasHeight, full, false);
-        }
-        catch { }
-        int n = _p.Layers.Count(x => x.IsPaint) + 1;
-        var l = new Layer
-        {
-            Id = id,
-            Name = L.F("绘制图层 {0}", n),
-            SourcePath = full,
-            X = 0, Y = 0, Width = 1, Height = 1,
-            Start = 0, Speed = 1,
-            Length = Math.Clamp(_p.TimelineDuration > 0 ? _p.TimelineDuration : Timing.Total(_p), 0.05, 1800),
-            TrimStart = 0, Opacity = 1, Loop = true,
-            Visible = true, Locked = false, IsPaint = true,
-        };
-        _p.Layers.Add(l);
-        return l;
-    }
-
-    private Layer EnsurePaintLayer()
-    {
-        if (_selected != null && _selected.IsPaint && !_selected.Locked && _selected.Visible)
-            return _selected;
-        var existing = _p.Layers.LastOrDefault(l => l.IsPaint && !l.Locked && l.Visible);
-        if (existing != null)
-        {
-            _selected = existing;
-            RebuildLayersList();
-            RefreshFields();
-            UpdateAllVisuals();
-            return existing;
-        }
-        var l = CreatePaintLayerNoHistory();
-        _selected = l;
-        RebuildCanvas();
-        RebuildLayersList();
-        RefreshFields();
-        return l;
-    }
-
     // ---------------------------------------------------------------- Canvas interaction
-
-    private Point ToPx(Point p)
-    {
-        return new Point(
-            Clamp(p.X / _stageW, 0, 1) * _p.CanvasWidth,
-            Clamp(p.Y / _stageH, 0, 1) * _p.CanvasHeight);
-    }
-
-    private Point ToStage(Point px)
-    {
-        return new Point(px.X / _p.CanvasWidth * _stageW, px.Y / _p.CanvasHeight * _stageH);
-    }
 
     private Layer HitTest(Point p)
     {
@@ -1643,23 +1476,11 @@ public class EditorPanel : UserControl
         return Math.Abs(stagePos.X - hp.X) <= 20 && Math.Abs(stagePos.Y - hp.Y) <= 20;
     }
 
-    private void UpdateCursor()
-    {
-        if (_tool != "select") return;
-        _stage.Cursor = Cursors.Arrow;
-    }
-
     private void OnStageMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left) return;
         var pos = e.GetPosition(_stage);
         PausePlayback();
-
-        if (_tool != "select")
-        {
-            BeginPaint(pos, e);
-            return;
-        }
 
         var hit = HitTest(pos);
         if (hit == null) return;
@@ -1679,20 +1500,12 @@ public class EditorPanel : UserControl
     private void OnStageMouseMove(object sender, MouseEventArgs e)
     {
         var pos = e.GetPosition(_stage);
-        if (_painting)
-        {
-            PaintMove(pos, e);
-            return;
-        }
         if (_dragLayer == null)
         {
-            if (_tool == "select")
-            {
-                // Resize cursor feedback near the selected layer's bottom-right corner.
-                if (_selected != null && _selected.Visible && !_selected.Locked && NearHandle(_selected, pos))
-                    _stage.Cursor = Cursors.SizeNWSE;
-                else _stage.Cursor = Cursors.Arrow;
-            }
+            // Resize cursor feedback near the selected layer's bottom-right corner.
+            if (_selected != null && _selected.Visible && !_selected.Locked && NearHandle(_selected, pos))
+                _stage.Cursor = Cursors.SizeNWSE;
+            else _stage.Cursor = Cursors.Arrow;
             return;
         }
         if (e.LeftButton != MouseButtonState.Pressed) { EndDrag(null); return; }
@@ -1733,11 +1546,6 @@ public class EditorPanel : UserControl
 
     private void OnStageMouseUp(object sender, MouseButtonEventArgs e)
     {
-        if (_painting)
-        {
-            FinishPaint(e.GetPosition(_stage), true);
-            return;
-        }
         EndDrag(e.GetPosition(_stage));
     }
 
@@ -1755,207 +1563,6 @@ public class EditorPanel : UserControl
             RefreshFields();
             SetStatus(L.T("已调整图层。"));
         }
-    }
-
-    // ---------------------------------------------------------------- Painting
-
-    private double CanvasThickness()
-    {
-        return double.TryParse((_thicknessBox.Text ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
-            ? Clamp(v, 1, 2000) : 8;
-    }
-
-    private double CanvasFontSize()
-    {
-        return double.TryParse((_fontBox.Text ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
-            ? Clamp(v, 4, 2000) : 64;
-    }
-
-    private void ClearPreview()
-    {
-        foreach (var el in _previewEls)
-            if (el != null && _stage.Children.Contains(el)) _stage.Children.Remove(el);
-        _previewEls.Clear();
-        _previewStroke = null;
-        _previewShape = null;
-    }
-
-    private void BeginPaint(Point pos, MouseButtonEventArgs e)
-    {
-        var px = ToPx(pos);
-        bool isText = _tool == "text";
-        string text = null;
-        if (isText)
-        {
-            text = PromptText("");
-            if (string.IsNullOrEmpty(text)) return;
-        }
-
-        PushHistory();
-        _paintLayer = EnsurePaintLayer();
-        if (_paintLayer == null) return;
-        _paintStartPx = px;
-        _paintPoints.Clear();
-        _paintPoints.Add(px);
-        ClearPreview();
-
-        if (_tool == "fill")
-        {
-            PaintEngine.FillFile(_paintLayer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, px.X, px.Y);
-            AfterPaintCommit();
-            return;
-        }
-        if (isText)
-        {
-            PaintEngine.TextFile(_paintLayer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, CanvasFontSize(), px, text);
-            AfterPaintCommit();
-            return;
-        }
-
-        _painting = true;
-        _stage.CaptureMouse();
-        double scale = _stageW / Math.Max(1, _p.CanvasWidth);
-        double thick = Math.Max(1, CanvasThickness() * scale);
-        if (_tool == "eraser")
-        {
-            _previewStroke = new Polyline
-            {
-                Stroke = UiKit.Brush("#FF8A00"),
-                StrokeThickness = thick,
-                StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round,
-                StrokeLineJoin = PenLineJoin.Round,
-                IsHitTestVisible = false,
-                Opacity = 0.6,
-            };
-            _previewStroke.Points.Add(pos);
-            _previewEls.Add(_previewStroke);
-            _stage.Children.Add(_previewStroke);
-        }
-        else if (_tool == "line")
-        {
-            var ln = new Line
-            {
-                X1 = pos.X, Y1 = pos.Y, X2 = pos.X, Y2 = pos.Y,
-                Stroke = new SolidColorBrush(_color), StrokeThickness = thick,
-                IsHitTestVisible = false,
-            };
-            _previewShape = ln;
-            _previewEls.Add(ln);
-            _stage.Children.Add(ln);
-        }
-        else
-        {
-            Shape sh = _tool == "rect"
-                ? new Rectangle { Stroke = new SolidColorBrush(_color), StrokeThickness = thick, Fill = Brushes.Transparent }
-                : new Ellipse { Stroke = new SolidColorBrush(_color), StrokeThickness = thick, Fill = Brushes.Transparent };
-            _previewShape = sh;
-            _previewEls.Add(sh);
-            _stage.Children.Add(sh);
-        }
-        e.Handled = true;
-        Mouse.OverrideCursor = Cursors.Cross;
-    }
-
-    private void PaintMove(Point pos, MouseEventArgs e)
-    {
-        if (!_painting || _paintLayer == null) return;
-        if (_tool == "eraser")
-        {
-            if (_previewStroke != null)
-            {
-                var last = _previewStroke.Points.Count > 0 ? _previewStroke.Points[^1] : pos;
-                if (Math.Abs(last.X - pos.X) < 0.7 && Math.Abs(last.Y - pos.Y) < 0.7) return;
-                _previewStroke.Points.Add(pos);
-            }
-            _paintPoints.Add(ToPx(pos));
-        }
-        else if (_tool == "line" && _previewShape is Line ln)
-        {
-            ln.X2 = pos.X; ln.Y2 = pos.Y;
-        }
-        else if ((_tool == "rect" || _tool == "ellipse") && _previewShape != null)
-        {
-            var a = ToStage(_paintStartPx);
-            Canvas.SetLeft(_previewShape, Math.Min(a.X, pos.X));
-            Canvas.SetTop(_previewShape, Math.Min(a.Y, pos.Y));
-            _previewShape.Width = Math.Abs(pos.X - a.X);
-            _previewShape.Height = Math.Abs(pos.Y - a.Y);
-        }
-    }
-
-    private void FinishPaint(Point pos, bool commit)
-    {
-        _painting = false;
-        Mouse.OverrideCursor = null;
-        if (_stage.IsMouseCaptured) _stage.ReleaseMouseCapture();
-        ClearPreview();
-        var layer = _paintLayer;
-        _paintLayer = null;
-        if (!commit || layer == null) return;
-
-        var px = ToPx(pos);
-        bool ok = true;
-        switch (_tool)
-        {
-            case "eraser":
-                _paintPoints.Add(px);
-                ok = PaintEngine.StrokeFile(layer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, CanvasThickness(), _paintPoints, true);
-                break;
-            case "line":
-                ok = PaintEngine.LineFile(layer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, CanvasThickness(), _paintStartPx, px);
-                break;
-            case "rect":
-                ok = PaintEngine.RectFile(layer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, CanvasThickness(), _paintStartPx, px);
-                break;
-            case "ellipse":
-                ok = PaintEngine.EllipseFile(layer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, CanvasThickness(), _paintStartPx, px);
-                break;
-        }
-        _paintPoints.Clear();
-        if (ok) AfterPaintCommit();
-        else UiKit.ShowError(_main, L.T("绘制失败"), L.T("无法写入绘制图层文件。请检查工程文件夹是否可写。"));
-    }
-
-    private void AfterPaintCommit()
-    {
-        foreach (var pl in _p.Layers.Where(x => x.IsPaint)) _medias.Remove(pl.Id);
-        RebuildCanvas();
-        UpdateTotalInfo();
-        SetStatus(L.T("已绘制。"));
-    }
-
-    private string PromptText(string initial)
-    {
-        var dlg = new Window
-        {
-            Width = 420,
-            SizeToContent = SizeToContent.Height,
-            ResizeMode = ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Owner = Window.GetWindow(this),
-        };
-        UiKit.StyleWindow(dlg, L.T("输入文字"));
-        var tb = UiKit.Input(initial, double.NaN);
-        tb.AcceptsReturn = true;
-        tb.TextWrapping = TextWrapping.Wrap;
-        tb.Height = 80;
-        var ok = UiKit.Btn(L.T("确定"), true, () => { dlg.DialogResult = true; });
-        var cancel = UiKit.Btn(L.T("取消"), false, () => { dlg.DialogResult = false; });
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-        ok.Margin = new Thickness(0, 0, 8, 0);
-        buttons.Children.Add(ok);
-        buttons.Children.Add(cancel);
-        var sp = new StackPanel { Margin = new Thickness(16) };
-        var lbl = UiKit.Hint(L.T("输入要绘制的文字。文字绘制在当前选中的绘制图层上。"));
-        lbl.Margin = new Thickness(0, 0, 0, 6);
-        sp.Children.Add(lbl);
-        sp.Children.Add(tb);
-        sp.Children.Add(buttons);
-        dlg.Content = sp;
-        tb.Loaded += (_, __) => { tb.Focus(); tb.SelectAll(); };
-        bool? r = dlg.ShowDialog();
-        return r == true ? tb.Text : null;
     }
 
     // ---------------------------------------------------------------- Timeline
@@ -2005,7 +1612,7 @@ public class EditorPanel : UserControl
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var name = new TextBlock
             {
-                Text = (l.IsPaint ? "✏ " : "") + (l.Name ?? ""),
+                Text = l.Name ?? "",
                 FontSize = 11,
                 Foreground = l.Visible ? UiKit.Ink : UiKit.Muted,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -2264,7 +1871,6 @@ public class EditorPanel : UserControl
                     Opacity = 1,
                     Visible = true,
                     Locked = false,
-                    IsPaint = false,
                     PreviewPath = preview,
                 };
                 _p.Layers.Add(layer);

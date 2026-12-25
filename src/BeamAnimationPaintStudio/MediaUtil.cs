@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace Baps;
@@ -16,7 +17,7 @@ public static class MediaUtil
     {
         try
         {
-            // 用文件流解码，避免同一路径图片被覆盖后 WPF 仍返回旧缓存（命中绘制图层刷新、素材替换等场景）。
+            // 用文件流解码，避免同一路径图片被覆盖后 WPF 仍返回旧缓存（素材替换等场景）。
             using var fs = new FileStream(Path.GetFullPath(path), FileMode.Open, FileAccess.Read, FileShare.Read);
             var bmp = new BitmapImage();
             bmp.BeginInit();
@@ -40,6 +41,29 @@ public static class MediaUtil
             width = img.PixelWidth;
             height = img.PixelHeight;
             return width > 0 && height > 0;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>生成一张指定尺寸的纯黑（不透明）画布 PNG，用作自定义车辆的默认 UV。</summary>
+    public static bool CreateBlackCanvasPng(int width, int height, string path)
+    {
+        try
+        {
+            int w = Math.Max(1, width), h = Math.Max(1, height);
+            var px = new byte[w * h * 4];
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                px[i] = 0; px[i + 1] = 0; px[i + 2] = 0; px[i + 3] = 255;
+            }
+            var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, px, w * 4);
+            var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(bmp));
+            using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+            enc.Save(fs);
+            return true;
         }
         catch { return false; }
     }

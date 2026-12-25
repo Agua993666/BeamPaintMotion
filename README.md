@@ -63,8 +63,9 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
      avi/m4v/ogv），也可以把文件**拖放到画布**上导入。GIF 与视频按动画图层处理（读取时长，
      可设起始/长度/裁剪/倍速/不透明度/播放方式）；静态图片是静态图层。
      **实时预览**：画布按当前预览时间直接显示各图层（视频/GIF 由 ffmpeg 抽成 12 fps 低分辨率帧并缓存
-     到 `preview_frames\<图层ID>\`，最多前 180 秒）；工具栏“播放/暂停”播放整段动画，拖动“预览时间”
-     滑块逐帧查看；编辑操作（移动/缩放/旋转/镜像/显隐/透明度）即时反映在画布上，无需导出。
+     到 `preview_frames\<图层ID>\`，最多前 180 秒）；时间轴上方的“上一帧 / 播放·暂停 / 下一帧”
+     按钮与“预览时间”滑块控制动画（单帧步进 = 1/导出帧率）；编辑操作（移动/缩放/旋转/镜像/显隐/
+     透明度）即时反映在画布上，无需导出。
    - **图层**：右侧列表从上到下对应画面前后顺序。支持 上移 / 下移 / 复制 / 移除 / 重新指定素材；
      每层可设 名称、X/Y/宽/高（画布百分比）、起始时间（秒）、长度（秒，必须 >0）、裁剪起点（秒）、
      倍速、不透明度（0–100%）、旋转角度（°）、水平/垂直镜像、动画播放（循环播放 / 播完停在
@@ -76,12 +77,10 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
      旧版工程（没有总时长字段或长度为 0）打开时会自动换算为显式时长。
    - **画布缩放**：工具栏 − / + 调整缩放，Ctrl+滚轮缩放画布；“适应窗口”使画布随窗口大小
      等比例缩放（窗口拖动/最大化时自动适应）。缩放范围 5%–500%。
-   - **绘制工具**（“绘画图层”创建）：移动/选择、橡皮、直线、矩形、椭圆、油漆桶填充、文字
-     （画笔工具已按要求移除）。可设 10 种调色板颜色、粗细（px）、字号（px）；文字工具点击
-     画布后输入文本。绘画图层是一张与画布等尺寸的透明 PNG，保存在工程 `paint\` 子目录。
+   - **绘制系统已移除**：按要求去掉了整块绘图功能（绘画图层与各种绘制工具不再存在）。
+     旧工程中已有的绘画图层 PNG 仍会作为普通图片图层正常加载、显示与导出。
    - **历史与快捷键**：撤销（Ctrl+Z）、重做（Ctrl+Y 或 Ctrl+Shift+Z），最多保留最近 40 步；
-     Ctrl+S 保存，Ctrl+D 复制图层，Delete 删除选中图层，Esc 回到选择工具（输入框聚焦时
-     组合快捷键不生效）。
+     Ctrl+S 保存，Ctrl+D 复制图层，Delete 删除选中图层（输入框聚焦时组合快捷键不生效）。
    - **预览动画**：生成 `preview\preview.mp4`（H.264，宽 720，最长 300 秒、最长 5 分钟生成超时）
      并用系统默认播放器打开。
    - **保存**：写入工程文件 `<工程目录>\project.baps`；工程引用素材源文件本身，不复制素材。
@@ -100,7 +99,7 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
 ## 输出与工程文件
 
 - 工程文件：`<工程目录>\project.baps`（UTF-8 JSON）。请整体保留工程目录，尤其是 `uv\`、
-  `paint\`、`preview\` 子目录。
+  `preview\` 子目录（旧工程可能还有 `paint\`）。
 - 工程记录：车型/变体、UV 来源（zip 与条目路径）、扫描时的游戏版本、ModId/SkinName、
   图层列表、导出设置、自定义车辆包路径、总时长等。
 - 导出结果默认位于 `我的文档\BeamAnimationPaintStudio\exports\`。
@@ -120,8 +119,10 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
 - 首页已保存工程列表（打开/从列表移除）；
 - 图片/视频/GIF 图层、拖放导入、画布拖动缩放/旋转/水平垂直镜像、图层显隐/锁定/排序/复制/
   不透明度、每层显式起始/长度/裁剪/倍速、动画播放方式（循环/停末帧）、时间轴拖拽、
-  画布缩放与随窗口自适应、界面内实时动画预览与播放/暂停、单独生成预览 MP4；
-- 撤销/重做（40 步）、绘制工具（橡皮/直线/矩形/椭圆/填充/文字，已移除画笔）、绘画图层 PNG；
+  时间轴上方 上一帧/播放·暂停/下一帧 控制、画布缩放与随窗口自适应、界面内实时动画预览与
+  播放/暂停、单独生成预览 MP4；
+- 撤销/重做（40 步）；按反馈移除整个绘图系统（不再提供绘画图层与绘制工具，旧工程中的绘画层 PNG
+  仍按普通图片层加载）；
 - 中英双语实时切换（界面与服务层提示均本地化）；
 - 导出推荐值与警告、调试图层、`[VTStats]` 日志、VP9 WebM 视频（始终静音）；
 - 自动生成并打包 BeamNG 模组；支持官方车身材质及可选变体（含 H-Series 货箱等）。
@@ -130,7 +131,7 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
 
 - 界面使用 **WPF（.NET 6）** 实现，而非需求中期望的 WinUI 3。构建环境没有 Windows SDK、
   Windows App SDK、NuGet 源且无网络，无法离线安装 WinUI 3 所需包；WPF 是当前可离线构建的
-  功能等价替代。
+  功能等价替代。功能完善后计划再迁移到 WinUI 3。
 - 官方车体之外的材质（玻璃、内饰、灯光、轮胎、extra 等）不生成；只做车身主材质及已确认
   的可选变体（如货箱）。
 - 自定义车辆的车身材质键与皮肤 part 名按约定生成（`<JBeam>_skin_<skin>`）；不同 mod 的
@@ -142,7 +143,7 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
 ## 无头测试
 
 `_probe\FullTest` 是一套针对核心功能的无头测试（不入库，位于本地被忽略的 `_probe\` 下），
-覆盖：PaintEngine 各绘制/橡皮/填充、本地化（含多行与回退）、Timing、官方 etk800 全量导出
+覆盖：黑色画布 PNG 生成、本地化（含多行与回退）、Timing、官方 etk800 全量导出
 （含 Opacity/TrimStart/Speed/Start/长度覆盖/不可见层）、导出产物检查、预览 MP4、错误本地化、
 自定义车辆 zip/文件夹包导出与材质生成。
 
@@ -154,7 +155,7 @@ dotnet build .\_probe\FullTest\FullTest.csproj -c Release -m:1 -nodeReuse:false
 ```
 
 `_probe\check_keys.ps1` 可检查源码中 `L.T/L.F` 用到的文案是否都已在
-`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 354 个使用、356 条字典、缺失 0。
+`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 354 个使用、391 条字典、缺失 0。
 
 ## 数据与测试资料
 

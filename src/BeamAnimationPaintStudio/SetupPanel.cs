@@ -464,7 +464,7 @@ public class SetupPanel : UserControl
             cw = 2048; ch = 2048;
             uvRel = "uv/uv.png";
             uvFull = Path.Combine(target, uvRel);
-            if (!PaintEngine.CreateCanvasFile(cw, ch, uvFull, black: true))
+            if (!MediaUtil.CreateBlackCanvasPng(cw, ch, uvFull))
             {
                 UiKit.ShowError(_main, L.T("UV 底图"), L.T("无法创建黑色 UV 画布。"));
                 return;

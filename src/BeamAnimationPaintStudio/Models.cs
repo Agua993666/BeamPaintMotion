@@ -80,7 +80,6 @@ public class Layer
     public bool Loop { get; set; } = true;
     public bool Visible { get; set; } = true;
     public bool Locked { get; set; } = false;
-    public bool IsPaint { get; set; } = false;
     public string PreviewPath { get; set; } = "";
     [JsonIgnore] public bool Missing { get; set; }
 }
