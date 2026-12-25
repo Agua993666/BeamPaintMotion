@@ -22,7 +22,7 @@ $env:DOTNET_CLI_HOME="$PWD\.dotnet"
 $env:NUGET_PACKAGES="$PWD\.nuget"
 $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE="1"
 $env:MSBUILDDISABLENODEREUSE="1"
-dotnet build .\BeamAnimationPaintStudio.csproj -c Release -m:1 -nodeReuse:false
+dotnet build .\src\BeamAnimationPaintStudio\BeamAnimationPaintStudio.csproj -c Release -m:1 -nodeReuse:false
 ```
 
 不依赖 NuGet 网络包，全部为 WPF（.NET 6）自带组件。**构建前先关闭正在运行的程序**，
@@ -31,7 +31,7 @@ dotnet build .\BeamAnimationPaintStudio.csproj -c Release -m:1 -nodeReuse:false
 ## 运行
 
 ```powershell
-dotnet .\bin\Release\net6.0-windows\BeamAnimationPaintStudio.dll
+dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPaintStudio.dll
 ```
 
 直接运行 `BeamAnimationPaintStudio.exe` 也等价；exe 未签名，首次可能遇到 SmartScreen
@@ -88,10 +88,11 @@ dotnet .\bin\Release\net6.0-windows\BeamAnimationPaintStudio.dll
 
 ## 数据与测试资料
 
-- `data\vehicle_catalog.json`：42 款官方可驾驶车辆与 52 个 UV 变体的目录（名称来自游戏
-  en-US 翻译文件）。
-- `data\vehicle_materials.json`：各车型/变体的车身材质前缀与是否动态替换的映射。
-- `data\templates\`：生成的涂装 HTML 与 Lua 扩展模板。
+- `src\BeamAnimationPaintStudio\data\vehicle_catalog.json`：42 款官方可驾驶车辆与 52 个 UV
+  变体的目录（名称来自游戏 en-US 翻译文件）。
+- `src\BeamAnimationPaintStudio\data\vehicle_materials.json`：各车型/变体的车身材质前缀与
+  是否动态替换的映射。
+- `src\BeamAnimationPaintStudio\data\templates\`：生成的涂装 HTML 与 Lua 扩展模板。
 - `official-uv\`：仅用于开发阶段核对官方 UV，不随应用分发；其中提取出的官方 UV 图片
   已在 `.gitignore` 中排除，不会进入 Git 仓库。运行时不从这里取 UV。
 - `_probe\`：构建与导出验证脚本（例如 `ExportTest` 无头导出测试），不属于发行内容，
@@ -103,12 +104,13 @@ dotnet .\bin\Release\net6.0-windows\BeamAnimationPaintStudio.dll
 
 ```text
 BeamAnimationPaintStudio/
-├─ *.cs / BeamAnimationPaintStudio.csproj   应用源码（单工程，WPF .NET 6）
-├─ data/                                     运行期数据（车型目录、材质映射、HTML/Lua 模板）
+├─ src/BeamAnimationPaintStudio/             应用源码与工程文件（WPF .NET 6）
+│  ├─ *.cs / BeamAnimationPaintStudio.csproj
+│  └─ data/                                  运行期数据（车型目录、材质映射、HTML/Lua 模板）
 ├─ official-uv/                              UV 提取脚本与元数据（图片不入库）
 ├─ docs/                                     需求与技术调研文档
 ├─ README.md / .gitignore / .gitattributes
-└─ （本地但不入库）bin/ obj/ _probe/ sessions/ .dotnet/ .nuget/ .dsh-vision-router/
+└─ （本地但不入库）_probe/ sessions/ .dotnet/ .nuget/ .dsh-vision-router/
 ```
 
 克隆仓库后可直接用上面的构建命令生成程序；`_probe/`、`sessions/` 等本地目录
