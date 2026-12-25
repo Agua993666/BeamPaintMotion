@@ -23,6 +23,7 @@ public class BapsApp : Application
         AppState.Config = ConfigService.Load();
         AppState.Config.LastProject = AppState.Config.LastProject ?? "";
         L.Lang = string.Equals(AppState.Config.Language, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "zh";
+        ConfigService.RefreshRecentFromDisk(AppState.Config);
 
         if (!ConfigService.SavedPathValid(AppState.Config))
         {

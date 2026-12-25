@@ -195,4 +195,71 @@ public static class FfmpegService
         }
         catch { return false; }
     }
+
+    /// <summary>编辑器实时预览用的视频帧率。</summary>
+    public const double PreviewFps = 12;
+
+    /// <summary>
+    /// 把视频抽成低分辨率 JPEG 帧序列，供编辑器实时预览使用（最多取前 180 秒）。
+    /// 目标目录里已有帧时直接复用；成功返回帧数，失败返回 false 并给出错误。
+    /// </summary>
+    public static bool ExtractPreviewFrames(string videoPath, string outDir, out int frameCount, out string error)
+    {
+        frameCount = 0;
+        error = "";
+        if (string.IsNullOrEmpty(FfmpegPath))
+        {
+            error = L.T("未找到 FFmpeg（ffmpeg.exe），无法准备视频预览帧。");
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath))
+        {
+            error = L.F("视频文件不存在：{0}", videoPath ?? "");
+            return false;
+        }
+        try
+        {
+            if (Directory.Exists(outDir))
+            {
+                int existing = Directory.GetFiles(outDir, "*.jpg").Length;
+                if (existing > 0)
+                {
+                    frameCount = existing;
+                    return true;
+                }
+            }
+            else
+            {
+                Directory.CreateDirectory(outDir);
+            }
+            string pattern = Path.Combine(outDir, "%05d.jpg");
+            var r = Run(FfmpegPath, new[]
+            {
+                "-y", "-hide_banner", "-loglevel", "error",
+                "-i", videoPath, "-t", "180",
+                "-vf", "fps=12,scale=480:-2:flags=bicubic",
+                "-q:v", "5", "-an", pattern,
+            }, 600000);
+            int count = Directory.GetFiles(outDir, "*.jpg").Length;
+            if (r.code != 0 || count == 0)
+            {
+                try
+                {
+                    foreach (var f in Directory.GetFiles(outDir, "*.jpg")) File.Delete(f);
+                }
+                catch { }
+                string tail = (r.stderr ?? "").Trim();
+                if (tail.Length > 400) tail = tail.Substring(tail.Length - 400);
+                error = L.F("无法准备视频预览帧（FFmpeg 退出码 {0}）：{1}", r.code, tail);
+                return false;
+            }
+            frameCount = count;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = L.F("无法准备视频预览帧：{0}", ex.Message);
+            return false;
+        }
+    }
 }

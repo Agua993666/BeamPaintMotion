@@ -10,7 +10,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Path = System.IO.Path;
 
 namespace Baps;
@@ -22,7 +24,7 @@ public class EditorPanel : UserControl
 
     private static readonly string[] ImageExts = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" };
     private static readonly string[] VideoExts = { ".webm", ".mp4", ".mov", ".mkv", ".avi", ".m4v", ".ogv" };
-    private static readonly string[] Tools = { "select", "brush", "eraser", "line", "rect", "ellipse", "fill", "text" };
+    private static readonly string[] Tools = { "select", "eraser", "line", "rect", "ellipse", "fill", "text" };
     private static readonly string[] Palette = { "#FFFFFF", "#000000", "#E53935", "#FB8C00", "#FDD835", "#43A047", "#00ACC1", "#1E88E5", "#8E24AA", "#D81B60" };
 
     // Canvas
@@ -37,6 +39,13 @@ public class EditorPanel : UserControl
     private double _stageH = 480;
     private readonly Dictionary<string, LayerVisual> _layerVisuals = new();
     private readonly List<UIElement> _previewEls = new();
+    private ScrollViewer _canvasScroll = null!;
+    private Rectangle _bgRect;
+    private Image _uvImage;
+    private double _scale = 1.0;
+    private bool _fitMode = true;
+    private TextBlock _zoomLabel = null!;
+    private readonly Dictionary<string, LayerMedia> _medias = new();
 
     // Right panel
     private readonly ListBox _layerList = new() { Height = 170, FontSize = 12 };
@@ -53,6 +62,21 @@ public class EditorPanel : UserControl
     private readonly TextBox _opacity = UiKit.Input("", 62);
     private readonly CheckBox _chkVisible = new() { Content = L.T("可见"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
     private readonly CheckBox _chkLocked = new() { Content = L.T("锁定"), VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBox _rotation = UiKit.Input("", 62);
+    private readonly CheckBox _chkFlipH = new() { Content = L.T("水平镜像"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+    private readonly CheckBox _chkFlipV = new() { Content = L.T("垂直镜像"), VerticalAlignment = VerticalAlignment.Center };
+    private readonly ComboBox _loopCombo = UiKit.Combo(170);
+
+    // Playback / preview
+    private DispatcherTimer _playTimer = null!;
+    private readonly Stopwatch _playClock = new();
+    private double _playLast;
+    private bool _playing;
+    private double _currentTime;
+    private Slider _timeSlider = null!;
+    private TextBlock _timeText = null!;
+    private Button _playBtn = null!;
+    private bool _seekSync;
 
     // Toolbar / paint
     private ComboBox _toolCombo = null!;
@@ -75,6 +99,7 @@ public class EditorPanel : UserControl
     private bool _tlResize;
     private double _tlGrab;
     private bool _tlPushed;
+    private readonly List<(Canvas Canvas, Rectangle Line)> _playheadMarkers = new();
 
     // History
     private sealed class Snapshot
@@ -110,6 +135,21 @@ public class EditorPanel : UserControl
 
     private enum DragMode { None, Move, Resize }
 
+    private sealed class LayerMedia
+    {
+        public bool Animated;
+        public bool IsVideo;
+        public string SourcePath = "";
+        public string[] VideoFrames;
+        public bool Loading;
+        public bool Failed;
+        public double SourceDuration;
+        public BitmapSource StaticImage;
+        public bool StaticLoaded;
+        public BitmapSource PosterImage;
+        public bool PosterLoaded;
+    }
+
     private sealed class LayerVisual
     {
         public Grid Root;
@@ -117,6 +157,10 @@ public class EditorPanel : UserControl
         public TextBlock Placeholder;
         public Border Frame;
         public Border Handle;
+        public LayerMedia Media;
+        public ScaleTransform Scale;
+        public RotateTransform Rotate;
+        public string LastKey = "";
     }
 
     private sealed class LayerRow : Grid
@@ -137,8 +181,15 @@ public class EditorPanel : UserControl
         _p.Export ??= new ExportSettings();
         AppState.Project = _p;
 
+        _playTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
+        _playTimer.Tick += OnPlayTick;
         BuildUi();
         RebuildAll();
+        if (_selected == null && _p.Layers.Count > 0)
+        {
+            var initial = _p.Layers.LastOrDefault(x => x.Visible) ?? _p.Layers[_p.Layers.Count - 1];
+            SelectLayer(initial);
+        }
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -146,11 +197,13 @@ public class EditorPanel : UserControl
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (Window.GetWindow(this) is Window w) w.PreviewKeyDown += OnWindowKey;
+        Dispatcher.BeginInvoke(new Action(() => { if (_fitMode) UpdateStageLayout(); }), DispatcherPriority.Loaded);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         if (Window.GetWindow(this) is Window w) w.PreviewKeyDown -= OnWindowKey;
+        PausePlayback();
     }
 
     private void OnWindowKey(object sender, KeyEventArgs e)
@@ -219,7 +272,7 @@ public class EditorPanel : UserControl
         AddBtn(L.T("绘制图层"), false, OnAddPaintLayer);
         AddBtn(L.T("撤销"), false, OnUndo);
         AddBtn(L.T("重做"), false, OnRedo);
-        AddBtn(L.T("预览动画"), false, OnPreview);
+        _playBtn = AddBtn(L.T("播放"), false, OnPlayPause);
         AddBtn(L.T("保存"), false, OnSave);
         AddBtn(L.T("导出并打包…"), false, OnExport);
         AddBtn(L.T("返回首页"), false, OnBack);
@@ -230,13 +283,14 @@ public class EditorPanel : UserControl
         _toolCombo = UiKit.Combo(120);
         foreach (var s in new[]
         {
-            L.T("选择/移动"), L.T("画笔"), L.T("橡皮"), L.T("直线"), L.T("矩形"), L.T("椭圆"), L.T("填充"), L.T("文字")
+            L.T("选择/移动"), L.T("橡皮"), L.T("直线"), L.T("矩形"), L.T("椭圆"), L.T("填充"), L.T("文字")
         }) _toolCombo.Items.Add(s);
         _toolCombo.SelectedIndex = 0;
         _toolCombo.SelectionChanged += (_, __) =>
         {
             if (_toolCombo.SelectedIndex >= 0 && _toolCombo.SelectedIndex < Tools.Length)
                 _tool = Tools[_toolCombo.SelectedIndex];
+            if (_tool != "select") PausePlayback();
             UpdateAllVisuals();
             _stage.Cursor = _tool == "select" ? Cursors.Arrow : Cursors.Cross;
         };
@@ -284,6 +338,26 @@ public class EditorPanel : UserControl
         AddToolLabel(L.T("字号(px)"));
         _toolRow.Children.Add(_fontBox);
 
+        Button ZoomBtn(string text, Action act)
+        {
+            var b = UiKit.Btn(text, false, act);
+            b.Padding = new Thickness(8, 2, 8, 2);
+            b.MinHeight = 26;
+            b.FontSize = 12;
+            b.Margin = new Thickness(0, 0, 4, 0);
+            return b;
+        }
+        AddToolLabel(L.T("缩放"));
+        _toolRow.Children.Add(ZoomBtn("−", () => ZoomBy(1 / 1.25)));
+        _zoomLabel = UiKit.Text("100%", 12, false, UiKit.Muted);
+        _zoomLabel.VerticalAlignment = VerticalAlignment.Center;
+        _zoomLabel.Margin = new Thickness(0, 0, 4, 0);
+        _zoomLabel.MinWidth = 38;
+        _zoomLabel.TextAlignment = TextAlignment.Right;
+        _toolRow.Children.Add(_zoomLabel);
+        _toolRow.Children.Add(ZoomBtn("+", () => ZoomBy(1.25)));
+        _toolRow.Children.Add(ZoomBtn(L.T("适应窗口"), SetFitMode));
+
         // Canvas host
         _stage.MouseDown += OnStageMouseDown;
         _stage.MouseMove += OnStageMouseMove;
@@ -301,13 +375,39 @@ public class EditorPanel : UserControl
         canvasGrid.Children.Add(_stage);
         _stage.HorizontalAlignment = HorizontalAlignment.Center;
         _stage.VerticalAlignment = VerticalAlignment.Center;
+        _canvasScroll = new ScrollViewer
+        {
+            Background = UiKit.Brush("#2B2F36"),
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = canvasGrid,
+            Focusable = false,
+        };
+        _canvasScroll.SizeChanged += (_, __) =>
+        {
+            double vw = _canvasScroll.ActualWidth - 8;
+            double vh = _canvasScroll.ActualHeight - 8;
+            canvasGrid.MinWidth = Math.Max(0, vw);
+            canvasGrid.MinHeight = Math.Max(0, vh);
+            if (_fitMode) UpdateStageLayout();
+        };
+        _canvasScroll.PreviewMouseWheel += OnCanvasWheel;
         var canvasHost = new Border
         {
             Background = UiKit.Brush("#2B2F36"),
             CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(8),
-            Child = canvasGrid,
+            Padding = new Thickness(6),
+            Child = _canvasScroll,
+            MinHeight = 220,
+            AllowDrop = true,
         };
+        canvasHost.DragOver += (_, e) =>
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effects = DragDropEffects.Copy;
+            else e.Effects = DragDropEffects.None;
+            e.Handled = true;
+        };
+        canvasHost.Drop += OnFileDrop;
 
         // Timeline
         var tlHead = new WrapPanel { Margin = new Thickness(0, 0, 0, 2), VerticalAlignment = VerticalAlignment.Center };
@@ -318,7 +418,26 @@ public class EditorPanel : UserControl
         tlHead.Children.Add(tlHint);
 
         var tlControls = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center };
-        var tlDurLbl = UiKit.Text(L.T("总时长(秒, 0=自动)"), 11, false, UiKit.Muted);
+        var tlTimeLbl = UiKit.Text(L.T("预览时间"), 11, false, UiKit.Muted);
+        tlTimeLbl.VerticalAlignment = VerticalAlignment.Center;
+        tlControls.Children.Add(tlTimeLbl);
+        _timeSlider = new Slider
+        {
+            Width = 180,
+            Minimum = 0,
+            Maximum = 5,
+            Value = 0,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 4, 0),
+        };
+        _timeSlider.ValueChanged += OnTimeSliderChanged;
+        tlControls.Children.Add(_timeSlider);
+        _timeText = UiKit.Text("0.00 / 0.00 s", 11, false, UiKit.Ink);
+        _timeText.VerticalAlignment = VerticalAlignment.Center;
+        _timeText.Margin = new Thickness(0, 0, 10, 0);
+        _timeText.MinWidth = 92;
+        tlControls.Children.Add(_timeText);
+        var tlDurLbl = UiKit.Text(L.T("总时长(秒)"), 11, false, UiKit.Muted);
         tlDurLbl.VerticalAlignment = VerticalAlignment.Center;
         tlControls.Children.Add(tlDurLbl);
         _tlDurationBox.Margin = new Thickness(4, 0, 4, 0);
@@ -409,6 +528,18 @@ public class EditorPanel : UserControl
         _propsPanel.Children.Add(Pair(UiKit.FormRow(L.T("开始(秒)"), _start, 62), UiKit.FormRow(L.T("长度(秒)"), _length, 62)));
         _propsPanel.Children.Add(Pair(UiKit.FormRow(L.T("裁剪(秒)"), _trim, 62), UiKit.FormRow(L.T("速度(倍)"), _speed, 62)));
         _propsPanel.Children.Add(UiKit.FormRow(L.T("不透明度(%)"), _opacity, 90));
+        _propsPanel.Children.Add(UiKit.FormRow(L.T("旋转(°)"), _rotation, 90));
+
+        var flipRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        flipRow.Children.Add(_chkFlipH);
+        flipRow.Children.Add(_chkFlipV);
+        _propsPanel.Children.Add(flipRow);
+
+        _loopCombo.Items.Clear();
+        _loopCombo.Items.Add(L.T("循环播放"));
+        _loopCombo.Items.Add(L.T("播完停在最后一帧"));
+        _loopCombo.SelectedIndex = 0;
+        _propsPanel.Children.Add(UiKit.FormRow(L.T("动画播放"), _loopCombo, 90));
 
         var chkRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 8) };
         chkRow.Children.Add(_chkVisible);
@@ -420,9 +551,10 @@ public class EditorPanel : UserControl
         var apply = UiKit.Btn(L.T("应用属性"), true, OnApplyFields);
         _propsPanel.Children.Add(apply);
         var hint = UiKit.Hint(L.T(
-            "位置/大小用画布百分比；X/Y 为左上角。\n" +
-            "长度 = 0 时：动图/视频按（素材时长 − 裁剪）÷ 速度；静态素材铺到工程结束。\n" +
-            "不透明度为 0–100%。锁定的图层不能在画布上拖动或绘制。"));
+            "位置/大小用画布百分比；X/Y 为左上角；旋转角度顺时针为正，镜像按图层中心翻转。\n" +
+            "每层长度必须大于 0 秒；工程时间轴上方设置工程总时长。\n" +
+            "动画素材可选择循环播放，或播完后停在最后一帧。不透明度为 0–100%。\n" +
+            "锁定的图层不能在画布上拖动或绘制。"));
         hint.Margin = new Thickness(0, 10, 0, 0);
         _propsPanel.Children.Add(hint);
 
@@ -463,6 +595,161 @@ public class EditorPanel : UserControl
         }
     }
 
+    private void OnCanvasWheel(object sender, MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+        e.Handled = true;
+        ZoomBy(e.Delta > 0 ? 1.1 : 1 / 1.1);
+    }
+
+    private void ZoomBy(double factor)
+    {
+        _fitMode = false;
+        _scale = Math.Clamp(_scale * factor, 0.05, 5.0);
+        UpdateStageLayout();
+    }
+
+    private void SetFitMode()
+    {
+        _fitMode = true;
+        UpdateStageLayout();
+    }
+
+    private void OnTimeSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_seekSync || _p == null) return;
+        if (_playing) PausePlayback();
+        SetCurrentTime(e.NewValue);
+    }
+
+    private void OnPlayPause()
+    {
+        if (_playing) PausePlayback();
+        else StartPlayback();
+    }
+
+    private void StartPlayback()
+    {
+        if (_p == null || _playTimer == null) return;
+        double total = Math.Max(0.05, Timing.Total(_p));
+        if (_currentTime >= total - 0.002) _currentTime = 0;
+        _playing = true;
+        if (_playBtn != null) _playBtn.Content = L.T("暂停");
+        _playLast = 0;
+        _playClock.Restart();
+        _playTimer.Start();
+        SetCurrentTime(_currentTime);
+    }
+
+    private void PausePlayback()
+    {
+        if (!_playing) return;
+        _playing = false;
+        _playTimer?.Stop();
+        _playClock.Stop();
+        if (_playBtn != null) _playBtn.Content = L.T("播放");
+        ApplyTimeToAll();
+    }
+
+    private void OnPlayTick(object sender, EventArgs e)
+    {
+        if (!_playing || _p == null) return;
+        double now = _playClock.Elapsed.TotalSeconds;
+        double dt = now - _playLast;
+        _playLast = now;
+        if (dt < 0) dt = 0;
+        if (dt > 0.25) dt = 0.25;
+        double total = Math.Max(0.05, Timing.Total(_p));
+        double t = _currentTime + dt;
+        if (t >= total) t = 0;
+        SetCurrentTime(t);
+    }
+
+    private void SetCurrentTime(double t)
+    {
+        double total = Math.Max(0.05, Timing.Total(_p));
+        _currentTime = Clamp(t, 0, total);
+        if (_timeSlider != null)
+        {
+            _seekSync = true;
+            _timeSlider.Minimum = 0;
+            _timeSlider.Maximum = total;
+            _timeSlider.Value = _currentTime;
+            _seekSync = false;
+        }
+        UpdateTimeText(total);
+        ApplyTimeToAll();
+    }
+
+    private void UpdateTimeText(double total)
+    {
+        if (_timeText != null)
+            _timeText.Text = _currentTime.ToString("0.00", CultureInfo.InvariantCulture) + " / " +
+                             total.ToString("0.00", CultureInfo.InvariantCulture) + " s";
+    }
+
+    private void SyncTimeUi()
+    {
+        double total = Math.Max(0.05, Timing.Total(_p));
+        if (_currentTime > total) _currentTime = total;
+        if (_currentTime < 0) _currentTime = 0;
+        if (_timeSlider != null)
+        {
+            _seekSync = true;
+            _timeSlider.Minimum = 0;
+            _timeSlider.Maximum = total;
+            _timeSlider.Value = _currentTime;
+            _seekSync = false;
+        }
+        UpdateTimeText(total);
+    }
+
+    private void UpdatePlayheadUI()
+    {
+        if (_p == null) return;
+        double total = Math.Max(0.05, Timing.Total(_p));
+        double x = Clamp(_currentTime / total, 0, 1) * TlWidth;
+        foreach (var (_, line) in _playheadMarkers)
+            Canvas.SetLeft(line, Math.Clamp(x - 1, 0, TlWidth - 2));
+    }
+
+    private void ComputeStageSize()
+    {
+        if (_p == null) return;
+        double cw = Math.Max(1, _p.CanvasWidth), ch = Math.Max(1, _p.CanvasHeight);
+        if (_fitMode)
+        {
+            double availW = _canvasScroll != null && _canvasScroll.ActualWidth > 80 ? _canvasScroll.ActualWidth - 28 : 700;
+            double availH = _canvasScroll != null && _canvasScroll.ActualHeight > 60 ? _canvasScroll.ActualHeight - 28 : 440;
+            double fit = Math.Min(Math.Max(80, availW) / cw, Math.Max(60, availH) / ch);
+            _scale = Math.Clamp(fit, 0.02, 4.0);
+        }
+        else _scale = Math.Clamp(_scale, 0.05, 5.0);
+        _stageW = Math.Max(16, Math.Round(cw * _scale));
+        _stageH = Math.Max(16, Math.Round(ch * _scale));
+        _stage.Width = _stageW;
+        _stage.Height = _stageH;
+        if (_zoomLabel != null) _zoomLabel.Text = (_scale * 100).ToString("0", CultureInfo.InvariantCulture) + "%";
+    }
+
+    private void UpdateStageLayout()
+    {
+        if (_p == null) return;
+        ComputeStageSize();
+        if (_bgRect != null)
+        {
+            _bgRect.Width = _stageW;
+            _bgRect.Height = _stageH;
+        }
+        if (_uvImage != null)
+        {
+            _uvImage.Width = _stageW;
+            _uvImage.Height = _stageH;
+        }
+        foreach (var l in _p.Layers) UpdateLayerVisual(l);
+        ApplyTimeToAll();
+    }
+
     private static bool IsVideoExt(string ext) => VideoExts.Contains(ext ?? "", StringComparer.OrdinalIgnoreCase);
     private static bool IsImageExt(string ext) => ImageExts.Contains(ext ?? "", StringComparer.OrdinalIgnoreCase);
 
@@ -476,12 +763,17 @@ public class EditorPanel : UserControl
     {
         if (_selected != null && !_p.Layers.Contains(_selected))
             _selected = null;
+        double total = Math.Max(0.05, Timing.Total(_p));
+        if (_currentTime < 0) _currentTime = 0;
+        if (_currentTime > total) _currentTime = total;
         RebuildCanvas();
         RebuildLayersList();
         RefreshFields();
         RebuildTimeline();
         RefreshHistoryButtons();
         UpdateTotalInfo();
+        SyncTimeUi();
+        UpdatePlayheadUI();
     }
 
     private void UpdateTotalInfo()
@@ -491,33 +783,34 @@ public class EditorPanel : UserControl
 
     private void RebuildCanvas()
     {
-        double scale = Math.Min(780.0 / Math.Max(1, _p.CanvasWidth), 470.0 / Math.Max(1, _p.CanvasHeight));
-        if (scale <= 0) scale = 1;
-        _stageW = Math.Max(64, Math.Round(_p.CanvasWidth * scale));
-        _stageH = Math.Max(64, Math.Round(_p.CanvasHeight * scale));
-        _stage.Width = _stageW;
-        _stage.Height = _stageH;
+        ComputeStageSize();
+        ClearPreview();
         _stage.Children.Clear();
         _layerVisuals.Clear();
-        _previewEls.Clear();
 
-        var bg = new Rectangle { Width = _stageW, Height = _stageH, Fill = Brushes.Black };
-        Canvas.SetLeft(bg, 0); Canvas.SetTop(bg, 0);
-        _stage.Children.Add(bg);
+        _bgRect = new Rectangle { Width = _stageW, Height = _stageH, Fill = Brushes.Black };
+        Canvas.SetLeft(_bgRect, 0); Canvas.SetTop(_bgRect, 0);
+        _stage.Children.Add(_bgRect);
 
+        _uvImage = null;
         string uvPath = Path.Combine(AppState.ProjectDir, _p.UvFile ?? "");
         if (File.Exists(uvPath))
         {
             var bmp = MediaUtil.LoadImage(uvPath);
             if (bmp != null)
             {
-                var uvImg = new Image { Source = bmp, Width = _stageW, Height = _stageH, Stretch = Stretch.Fill };
-                Canvas.SetLeft(uvImg, 0); Canvas.SetTop(uvImg, 0);
-                _stage.Children.Add(uvImg);
+                _uvImage = new Image { Source = bmp, Width = _stageW, Height = _stageH, Stretch = Stretch.Fill, IsHitTestVisible = false };
+                Canvas.SetLeft(_uvImage, 0); Canvas.SetTop(_uvImage, 0);
+                _stage.Children.Add(_uvImage);
             }
         }
 
+        var live = new HashSet<string>(_p.Layers.Select(x => x.Id));
+        foreach (var key in _medias.Keys.ToList())
+            if (!live.Contains(key)) _medias.Remove(key);
+
         foreach (var l in _p.Layers) AddLayerVisual(l);
+        ApplyTimeToAll();
     }
 
     private void AddLayerVisual(Layer l)
@@ -528,48 +821,19 @@ public class EditorPanel : UserControl
             Width = Math.Max(2, l.Width * _stageW),
             Height = Math.Max(2, l.Height * _stageH),
             Opacity = Clamp(l.Opacity, 0, 1),
-            Visibility = l.Visible ? Visibility.Visible : Visibility.Collapsed,
+            Visibility = Visibility.Collapsed,
+            ClipToBounds = true,
         };
         Canvas.SetLeft(grid, l.X * _stageW);
         Canvas.SetTop(grid, l.Y * _stageH);
 
-        Image img = null;
-        TextBlock ph = null;
-        string source = l.SourcePath ?? "";
-        if (l.Missing || !File.Exists(source))
-        {
-            ph = MakePlaceholder(L.T("⚠ 素材缺失"));
-            grid.Children.Add(ph);
-        }
-        else
-        {
-            string ext = Path.GetExtension(source).ToLowerInvariant();
-            string show = "";
-            if (!string.IsNullOrEmpty(l.PreviewPath) && File.Exists(l.PreviewPath)) show = l.PreviewPath;
-            else if (IsVideoExt(ext)) show = "";
-            else show = source;
+        var img = new Image { Stretch = Stretch.Fill, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+        grid.Children.Add(img);
 
-            if (show.Length > 0)
-            {
-                var bmp = MediaUtil.LoadImage(show);
-                if (bmp != null)
-                {
-                    img = new Image { Source = bmp, Stretch = Stretch.Fill };
-                    RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                    grid.Children.Add(img);
-                }
-                else
-                {
-                    ph = MakePlaceholder(L.T("⚠ 素材无法预览"));
-                    grid.Children.Add(ph);
-                }
-            }
-            else
-            {
-                ph = MakePlaceholder(L.T("▶ 视频（无预览）"));
-                grid.Children.Add(ph);
-            }
-        }
+        var ph = MakePlaceholder("");
+        ph.Visibility = Visibility.Collapsed;
+        grid.Children.Add(ph);
 
         var frame = new Border
         {
@@ -592,8 +856,233 @@ public class EditorPanel : UserControl
         };
         grid.Children.Add(handle);
 
+        var visual = new LayerVisual
+        {
+            Root = grid,
+            Img = img,
+            Placeholder = ph,
+            Frame = frame,
+            Handle = handle,
+            Media = l.Visible ? GetOrCreateMedia(l) : null,
+        };
+        var scale = new ScaleTransform(l.FlipH ? -1 : 1, l.FlipV ? -1 : 1);
+        var rotate = new RotateTransform(l.Rotation);
+        var tg = new TransformGroup();
+        tg.Children.Add(scale);
+        tg.Children.Add(rotate);
+        grid.RenderTransformOrigin = new Point(0.5, 0.5);
+        grid.RenderTransform = tg;
+        visual.Scale = scale;
+        visual.Rotate = rotate;
+
         _stage.Children.Add(grid);
-        _layerVisuals[l.Id] = new LayerVisual { Root = grid, Img = img, Placeholder = ph, Frame = frame, Handle = handle };
+        _layerVisuals[l.Id] = visual;
+        UpdateLayerVisual(l);
+    }
+
+    private LayerMedia GetOrCreateMedia(Layer l)
+    {
+        string src = l.SourcePath ?? "";
+        if (_medias.TryGetValue(l.Id, out var m) && m.SourcePath == src) return m;
+        m = new LayerMedia { SourcePath = src };
+        _medias[l.Id] = m;
+        if (l.Missing || string.IsNullOrWhiteSpace(src) || !File.Exists(src)) return m;
+        string ext = Path.GetExtension(src).ToLowerInvariant();
+        if (ext == ".gif" || IsVideoExt(ext))
+        {
+            m.Animated = true;
+            m.IsVideo = true;
+            m.SourceDuration = l.BaseDuration;
+            EnsureVideoFrames(l, m);
+        }
+        return m;
+    }
+
+    private void EnsureVideoFrames(Layer l, LayerMedia m)
+    {
+        if (m.IsVideo != true || m.Loading || m.Failed || m.VideoFrames != null) return;
+        string dir = Path.Combine(AppState.ProjectDir, "preview_frames", l.Id);
+        if (Directory.Exists(dir))
+        {
+            var existing = Directory.GetFiles(dir, "*.jpg").OrderBy(x => x, StringComparer.Ordinal).ToArray();
+            if (existing.Length > 0)
+            {
+                m.VideoFrames = existing;
+                return;
+            }
+        }
+        m.Loading = true;
+        string source = l.SourcePath;
+        string id = l.Id;
+        Task.Run(() =>
+        {
+            int count;
+            string err;
+            bool ok;
+            try { ok = FfmpegService.ExtractPreviewFrames(source, dir, out count, out err); }
+            catch { ok = false; count = 0; err = ""; }
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                m.Loading = false;
+                if (!ok || count <= 0)
+                {
+                    m.Failed = true;
+                    return;
+                }
+                try { m.VideoFrames = Directory.GetFiles(dir, "*.jpg").OrderBy(x => x, StringComparer.Ordinal).ToArray(); }
+                catch { m.Failed = true; return; }
+                if (_p != null && _p.Layers.Contains(l) && _medias.TryGetValue(id, out var cur) && ReferenceEquals(cur, m))
+                    ApplyTimeToLayer(l);
+            }));
+        });
+    }
+
+    private void InvalidateMedia(Layer l)
+    {
+        if (l != null) _medias.Remove(l.Id);
+    }
+
+    private void ApplyTimeToAll()
+    {
+        if (_p == null) return;
+        foreach (var l in _p.Layers) ApplyTimeToLayer(l);
+        UpdatePlayheadUI();
+    }
+
+    private static double LocalSourceTime(Layer l, double local, double mediaDur)
+    {
+        double speed = l.Speed > 0 ? l.Speed : 1.0;
+        double dur = Math.Max(0, mediaDur);
+        double trim = Math.Clamp(l.TrimStart, 0, dur);
+        double remain = Math.Max(0, dur - trim);
+        double naturalOut = remain / speed;
+        if (naturalOut <= 1e-9) return trim;
+        if (local < 0) local = 0;
+        if (l.Loop) local %= naturalOut;
+        else local = Math.Min(local, naturalOut - 1e-6);
+        return Math.Clamp(trim + local * speed, 0, dur);
+    }
+
+    private void SetVisualImage(LayerVisual v, ImageSource img, string key)
+    {
+        if (v.LastKey != key)
+        {
+            v.Img.Source = img;
+            v.LastKey = key;
+        }
+        v.Img.Visibility = Visibility.Visible;
+        v.Placeholder.Visibility = Visibility.Collapsed;
+    }
+
+    private void SetVisualPlaceholder(LayerVisual v, string text)
+    {
+        string key = "ph:" + text;
+        if (v.LastKey != key)
+        {
+            v.Placeholder.Text = text;
+            v.LastKey = key;
+        }
+        v.Placeholder.Visibility = Visibility.Visible;
+        v.Img.Visibility = Visibility.Collapsed;
+    }
+
+    private BitmapSource GetPoster(Layer l, LayerMedia m)
+    {
+        if (!m.PosterLoaded)
+        {
+            m.PosterImage = !string.IsNullOrEmpty(l.PreviewPath) && File.Exists(l.PreviewPath)
+                ? MediaUtil.LoadImage(l.PreviewPath) : null;
+            m.PosterLoaded = true;
+        }
+        return m.PosterImage;
+    }
+
+    private void ApplyTimeToLayer(Layer l)
+    {
+        if (l == null || !_layerVisuals.TryGetValue(l.Id, out var v)) return;
+        double t = _currentTime;
+        double start = Math.Max(0, l.Start);
+        double end = Timing.End(l);
+        bool inWindow = t >= start - 1e-9 && t <= end + 1e-9;
+        bool selectedForEdit = !_playing && ReferenceEquals(l, _selected);
+        bool show = l.Visible && (inWindow || selectedForEdit);
+        v.Root.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show)
+        {
+            UpdateSelectionVisual(l, v);
+            return;
+        }
+
+        string source = l.SourcePath ?? "";
+        if (l.Missing || string.IsNullOrWhiteSpace(source) || !File.Exists(source))
+        {
+            SetVisualPlaceholder(v, L.T("⚠ 素材缺失"));
+            UpdateSelectionVisual(l, v);
+            return;
+        }
+
+        var m = v.Media;
+        if (m == null)
+        {
+            m = GetOrCreateMedia(l);
+            v.Media = m;
+        }
+        if (!m.Animated)
+        {
+            if (!m.StaticLoaded)
+            {
+                m.StaticImage = MediaUtil.LoadImage(source);
+                m.StaticLoaded = true;
+            }
+            if (m.StaticImage == null) SetVisualPlaceholder(v, L.T("⚠ 素材无法预览"));
+            else SetVisualImage(v, m.StaticImage, "static");
+        }
+        else if (m.IsVideo)
+        {
+            if (m.VideoFrames != null && m.VideoFrames.Length > 0)
+            {
+                double local = inWindow ? t - start : 0;
+                double dur = l.BaseDuration > 0 ? l.BaseDuration : m.SourceDuration;
+                if (dur <= 0) dur = m.VideoFrames.Length / (double)FfmpegService.PreviewFps;
+                double st = LocalSourceTime(l, local, dur);
+                int n = m.VideoFrames.Length;
+                int idx = Math.Clamp((int)Math.Floor(st / Math.Max(1e-6, dur) * n), 0, n - 1);
+                string key = "video:" + idx;
+                if (v.LastKey != key)
+                {
+                    var bmp = MediaUtil.LoadImage(m.VideoFrames[idx]);
+                    if (bmp != null) SetVisualImage(v, bmp, key);
+                    else SetVisualPlaceholder(v, L.T("⚠ 素材无法预览"));
+                }
+                else
+                {
+                    v.Img.Visibility = Visibility.Visible;
+                    v.Placeholder.Visibility = Visibility.Collapsed;
+                }
+            }
+            else
+            {
+                var poster = GetPoster(l, m);
+                if (poster != null) SetVisualImage(v, poster, "poster");
+                else if (m.Failed) SetVisualPlaceholder(v, L.T("▶ 视频（无预览）"));
+                else SetVisualPlaceholder(v, L.T("▶ 视频（正在准备预览…）"));
+            }
+        }
+        else
+        {
+            SetVisualPlaceholder(v, L.T("⚠ 素材无法预览"));
+        }
+        UpdateSelectionVisual(l, v);
+    }
+
+    private void UpdateSelectionVisual(Layer l, LayerVisual v)
+    {
+        bool selected = ReferenceEquals(_selected, l);
+        bool shown = v.Root.Visibility == Visibility.Visible;
+        v.Frame.Visibility = selected && shown ? Visibility.Visible : Visibility.Collapsed;
+        v.Frame.BorderBrush = l.Locked ? UiKit.Muted : UiKit.Accent;
+        v.Handle.Background = l.Locked ? UiKit.Muted : UiKit.Accent;
+        v.Handle.Visibility = selected && shown && !l.Locked && _tool == "select" ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static TextBlock MakePlaceholder(string text)
@@ -618,17 +1107,16 @@ public class EditorPanel : UserControl
         v.Root.Width = Math.Max(2, l.Width * _stageW);
         v.Root.Height = Math.Max(2, l.Height * _stageH);
         v.Root.Opacity = Clamp(l.Opacity, 0, 1);
-        v.Root.Visibility = l.Visible ? Visibility.Visible : Visibility.Collapsed;
-        bool sel = ReferenceEquals(_selected, l);
-        v.Frame.Visibility = sel ? Visibility.Visible : Visibility.Collapsed;
-        v.Frame.BorderBrush = l.Locked ? UiKit.Muted : UiKit.Accent;
-        v.Handle.Background = l.Locked ? UiKit.Muted : UiKit.Accent;
-        v.Handle.Visibility = sel && !l.Locked && l.Visible && _tool == "select" ? Visibility.Visible : Visibility.Collapsed;
+        v.Scale.ScaleX = l.FlipH ? -1 : 1;
+        v.Scale.ScaleY = l.FlipV ? -1 : 1;
+        v.Rotate.Angle = l.Rotation;
+        UpdateSelectionVisual(l, v);
     }
 
     private void UpdateAllVisuals()
     {
         foreach (var l in _p.Layers) UpdateLayerVisual(l);
+        ApplyTimeToAll();
     }
 
     private void RebuildLayersList()
@@ -729,8 +1217,13 @@ public class EditorPanel : UserControl
             _propsPanel.IsEnabled = false;
             _name.Text = _x.Text = _y.Text = _w.Text = _h.Text = "";
             _start.Text = _length.Text = _trim.Text = _speed.Text = _opacity.Text = "";
+            _rotation.Text = "";
             _chkVisible.IsChecked = false;
             _chkLocked.IsChecked = false;
+            _chkFlipH.IsChecked = false;
+            _chkFlipV.IsChecked = false;
+            _loopCombo.SelectedIndex = 0;
+            _loopCombo.IsEnabled = false;
         }
         else
         {
@@ -746,8 +1239,14 @@ public class EditorPanel : UserControl
             _trim.Text = Fm(l.TrimStart);
             _speed.Text = Fm(l.Speed);
             _opacity.Text = Fm(l.Opacity * 100);
+            _rotation.Text = Fm(l.Rotation);
             _chkVisible.IsChecked = l.Visible;
             _chkLocked.IsChecked = l.Locked;
+            _chkFlipH.IsChecked = l.FlipH;
+            _chkFlipV.IsChecked = l.FlipV;
+            _loopCombo.SelectedIndex = l.Loop ? 0 : 1;
+            string loopExt = Path.GetExtension(l.SourcePath ?? "").ToLowerInvariant();
+            _loopCombo.IsEnabled = l.BaseDuration > 0 || loopExt == ".gif" || IsVideoExt(loopExt);
         }
         if (_tlDurationBox != null)
             _tlDurationBox.Text = Fm(_p.TimelineDuration);
@@ -764,6 +1263,7 @@ public class EditorPanel : UserControl
         _h.Text = Fm(_selected.Height * 100);
         _start.Text = Fm(_selected.Start);
         _length.Text = Fm(_selected.Length);
+        _rotation.Text = Fm(_selected.Rotation);
         _syncing = false;
     }
 
@@ -821,6 +1321,7 @@ public class EditorPanel : UserControl
             }
             catch { }
         }
+        foreach (var pl in p.Layers.Where(x => x.IsPaint)) _medias.Remove(pl.Id);
         AppState.Project = p;
         _p = p;
         _selected = p.Layers.FirstOrDefault(l => l.Id == oldId)
@@ -890,7 +1391,7 @@ public class EditorPanel : UserControl
             !TryParseNum(_w, L.T("宽 (%)"), out var pw) || !TryParseNum(_h, L.T("高 (%)"), out var ph) ||
             !TryParseNum(_start, L.T("开始(秒)"), out var st) || !TryParseNum(_length, L.T("长度(秒)"), out var len) ||
             !TryParseNum(_trim, L.T("裁剪(秒)"), out var tr) || !TryParseNum(_speed, L.T("速度(倍)"), out var sp) ||
-            !TryParseNum(_opacity, L.T("不透明度(%)"), out var op)) return false;
+            !TryParseNum(_opacity, L.T("不透明度(%)"), out var op) || !TryParseNum(_rotation, L.T("旋转(°)"), out var rot)) return false;
 
         double nx = Clamp(px / 100.0, 0, 1);
         double ny = Clamp(py / 100.0, 0, 1);
@@ -899,27 +1400,32 @@ public class EditorPanel : UserControl
         if (nx + nw > 1) nx = Math.Max(0, 1 - nw);
         if (ny + nh > 1) ny = Math.Max(0, 1 - nh);
         double ns = Clamp(st, 0, 1800);
-        double nl = Clamp(len, 0, 1800);
+        double nl = Clamp(len, 0.05, 1800);
+        if (ns + nl > 1800) ns = Math.Max(0, 1800 - nl);
         double nt = Clamp(tr, 0, l.BaseDuration > 0 ? l.BaseDuration : 0);
         double nsp = Clamp(sp, 0.05, 8);
         double nop = Clamp(op / 100.0, 0, 1);
+        double nrot = rot % 360;
+        if (nrot > 180) nrot -= 360;
+        if (nrot <= -180) nrot += 360;
+        bool nFlipH = _chkFlipH.IsChecked == true;
+        bool nFlipV = _chkFlipV.IsChecked == true;
+        bool nLoop = _loopCombo.SelectedIndex != 1;
 
         bool changed = l.Name != name || Math.Abs(l.X - nx) > 1e-9 || Math.Abs(l.Y - ny) > 1e-9 ||
                        Math.Abs(l.Width - nw) > 1e-9 || Math.Abs(l.Height - nh) > 1e-9 ||
                        Math.Abs(l.Start - ns) > 1e-9 || Math.Abs(l.Length - nl) > 1e-9 ||
                        Math.Abs(l.TrimStart - nt) > 1e-9 || Math.Abs(l.Speed - nsp) > 1e-9 ||
-                       Math.Abs(l.Opacity - nop) > 1e-9;
+                       Math.Abs(l.Opacity - nop) > 1e-9 || Math.Abs(l.Rotation - nrot) > 1e-9 ||
+                       l.FlipH != nFlipH || l.FlipV != nFlipV || l.Loop != nLoop;
         if (changed)
         {
             PushHistory();
             l.Name = name;
             l.X = nx; l.Y = ny; l.Width = nw; l.Height = nh;
             l.Start = ns; l.Length = nl; l.TrimStart = nt; l.Speed = nsp; l.Opacity = nop;
-            RebuildCanvas();
-            RebuildLayersList();
-            RefreshFields();
-            RebuildTimeline();
-            UpdateTotalInfo();
+            l.Rotation = nrot; l.FlipH = nFlipH; l.FlipV = nFlipV; l.Loop = nLoop;
+            RebuildAll();
         }
         if (showErrors) SetStatus(L.T("已应用图层属性。"));
         return true;
@@ -945,7 +1451,12 @@ public class EditorPanel : UserControl
     {
         double cur = _p.TimelineDuration;
         if (!TryParseNum(_tlDurationBox, L.T("总时长(秒)"), out var v)) return;
-        double nv = Clamp(v, 0, 1800);
+        if (v < 0.05 || v > 1800)
+        {
+            UiKit.ShowError(_main, L.T("输入无效"), L.T("工程总时长必须在 0.05 到 1800 秒之间。"));
+            return;
+        }
+        double nv = v;
         if (Math.Abs(nv - cur) < 1e-9)
         {
             _tlDurationBox.Text = Fm(cur);
@@ -953,9 +1464,8 @@ public class EditorPanel : UserControl
         }
         PushHistory();
         _p.TimelineDuration = nv;
-        RebuildTimeline();
-        RefreshFields();
-        UpdateTotalInfo();
+        if (_currentTime > nv) _currentTime = nv;
+        RebuildAll();
         SetStatus(L.T("已更新时间轴总时长。"));
     }
 
@@ -1047,7 +1557,9 @@ public class EditorPanel : UserControl
             Name = L.F("绘制图层 {0}", n),
             SourcePath = full,
             X = 0, Y = 0, Width = 1, Height = 1,
-            Start = 0, Speed = 1, Length = 0, TrimStart = 0, Opacity = 1,
+            Start = 0, Speed = 1,
+            Length = Math.Clamp(_p.TimelineDuration > 0 ? _p.TimelineDuration : Timing.Total(_p), 0.05, 1800),
+            TrimStart = 0, Opacity = 1, Loop = true,
             Visible = true, Locked = false, IsPaint = true,
         };
         _p.Layers.Add(l);
@@ -1091,14 +1603,44 @@ public class EditorPanel : UserControl
 
     private Layer HitTest(Point p)
     {
-        double nx = p.X / _stageW, ny = p.Y / _stageH;
         for (int i = _p.Layers.Count - 1; i >= 0; i--)
         {
             var l = _p.Layers[i];
             if (!l.Visible) continue;
-            if (nx >= l.X && nx <= l.X + l.Width && ny >= l.Y && ny <= l.Y + l.Height) return l;
+            if (LayerContainsPoint(l, p)) return l;
         }
         return null;
+    }
+
+    private bool LayerContainsPoint(Layer l, Point stagePos)
+    {
+        double w = Math.Max(2, l.Width * _stageW), h = Math.Max(2, l.Height * _stageH);
+        double cx = l.X * _stageW + w / 2.0, cy = l.Y * _stageH + h / 2.0;
+        double dx = stagePos.X - cx, dy = stagePos.Y - cy;
+        double rad = -l.Rotation * Math.PI / 180.0;
+        double cos = Math.Cos(rad), sin = Math.Sin(rad);
+        double rx = dx * cos - dy * sin;
+        double ry = dx * sin + dy * cos;
+        double lx = rx / (l.FlipH ? -1 : 1);
+        double ly = ry / (l.FlipV ? -1 : 1);
+        return Math.Abs(lx) <= w / 2 + 0.5 && Math.Abs(ly) <= h / 2 + 0.5;
+    }
+
+    private Point HandlePoint(Layer l)
+    {
+        double w = Math.Max(2, l.Width * _stageW), h = Math.Max(2, l.Height * _stageH);
+        double cx = l.X * _stageW + w / 2.0, cy = l.Y * _stageH + h / 2.0;
+        double qx = (l.FlipH ? -1 : 1) * w / 2.0;
+        double qy = (l.FlipV ? -1 : 1) * h / 2.0;
+        double rad = l.Rotation * Math.PI / 180.0;
+        double cos = Math.Cos(rad), sin = Math.Sin(rad);
+        return new Point(cx + qx * cos - qy * sin, cy + qx * sin + qy * cos);
+    }
+
+    private bool NearHandle(Layer l, Point stagePos)
+    {
+        var hp = HandlePoint(l);
+        return Math.Abs(stagePos.X - hp.X) <= 20 && Math.Abs(stagePos.Y - hp.Y) <= 20;
     }
 
     private void UpdateCursor()
@@ -1111,6 +1653,7 @@ public class EditorPanel : UserControl
     {
         if (e.ChangedButton != MouseButton.Left) return;
         var pos = e.GetPosition(_stage);
+        PausePlayback();
 
         if (_tool != "select")
         {
@@ -1123,8 +1666,7 @@ public class EditorPanel : UserControl
         SelectLayer(hit);
         if (hit.Locked) return;
 
-        bool nearHandle = Math.Abs(pos.X - (hit.X + hit.Width) * _stageW) <= 20 &&
-                          Math.Abs(pos.Y - (hit.Y + hit.Height) * _stageH) <= 20;
+        bool nearHandle = NearHandle(hit, pos);
         _dragMode = nearHandle ? DragMode.Resize : DragMode.Move;
         _dragLayer = hit;
         _dragStart = pos;
@@ -1147,12 +1689,8 @@ public class EditorPanel : UserControl
             if (_tool == "select")
             {
                 // Resize cursor feedback near the selected layer's bottom-right corner.
-                if (_selected != null && _selected.Visible && !_selected.Locked)
-                {
-                    bool near = Math.Abs(pos.X - (_selected.X + _selected.Width) * _stageW) <= 20 &&
-                                Math.Abs(pos.Y - (_selected.Y + _selected.Height) * _stageH) <= 20;
-                    _stage.Cursor = near ? Cursors.SizeNWSE : Cursors.Arrow;
-                }
+                if (_selected != null && _selected.Visible && !_selected.Locked && NearHandle(_selected, pos))
+                    _stage.Cursor = Cursors.SizeNWSE;
                 else _stage.Cursor = Cursors.Arrow;
             }
             return;
@@ -1175,8 +1713,14 @@ public class EditorPanel : UserControl
         }
         else if (_dragMode == DragMode.Resize)
         {
-            double nw = Clamp(_dragInitW + dx / _stageW, 0.02, 1 - _dragInitX);
-            double nh = Clamp(_dragInitH + dy / _stageH, 0.02, 1 - _dragInitY);
+            double rad = -l.Rotation * Math.PI / 180.0;
+            double cos = Math.Cos(rad), sin = Math.Sin(rad);
+            double rx = dx * cos - dy * sin;
+            double ry = dx * sin + dy * cos;
+            double localDx = rx / (l.FlipH ? -1 : 1);
+            double localDy = ry / (l.FlipV ? -1 : 1);
+            double nw = Clamp(_dragInitW + localDx / _stageW, 0.02, 1 - _dragInitX);
+            double nh = Clamp(_dragInitH + localDy / _stageH, 0.02, 1 - _dragInitY);
             if (Math.Abs(nw - l.Width) > 1e-9 || Math.Abs(nh - l.Height) > 1e-9)
             {
                 if (!_dragPushed) { PushHistory(); _dragPushed = true; }
@@ -1272,17 +1816,17 @@ public class EditorPanel : UserControl
         _stage.CaptureMouse();
         double scale = _stageW / Math.Max(1, _p.CanvasWidth);
         double thick = Math.Max(1, CanvasThickness() * scale);
-        if (_tool == "brush" || _tool == "eraser")
+        if (_tool == "eraser")
         {
             _previewStroke = new Polyline
             {
-                Stroke = _tool == "eraser" ? UiKit.Brush("#FF8A00") : new SolidColorBrush(_color),
+                Stroke = UiKit.Brush("#FF8A00"),
                 StrokeThickness = thick,
                 StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round,
                 StrokeLineJoin = PenLineJoin.Round,
                 IsHitTestVisible = false,
-                Opacity = _tool == "eraser" ? 0.6 : 1,
+                Opacity = 0.6,
             };
             _previewStroke.Points.Add(pos);
             _previewEls.Add(_previewStroke);
@@ -1316,7 +1860,7 @@ public class EditorPanel : UserControl
     private void PaintMove(Point pos, MouseEventArgs e)
     {
         if (!_painting || _paintLayer == null) return;
-        if (_tool == "brush" || _tool == "eraser")
+        if (_tool == "eraser")
         {
             if (_previewStroke != null)
             {
@@ -1354,10 +1898,6 @@ public class EditorPanel : UserControl
         bool ok = true;
         switch (_tool)
         {
-            case "brush":
-                _paintPoints.Add(px);
-                ok = PaintEngine.StrokeFile(layer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, CanvasThickness(), _paintPoints, false);
-                break;
             case "eraser":
                 _paintPoints.Add(px);
                 ok = PaintEngine.StrokeFile(layer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, CanvasThickness(), _paintPoints, true);
@@ -1379,6 +1919,7 @@ public class EditorPanel : UserControl
 
     private void AfterPaintCommit()
     {
+        foreach (var pl in _p.Layers.Where(x => x.IsPaint)) _medias.Remove(pl.Id);
         RebuildCanvas();
         UpdateTotalInfo();
         SetStatus(L.T("已绘制。"));
@@ -1422,6 +1963,7 @@ public class EditorPanel : UserControl
     private void RebuildTimeline()
     {
         _tlRows.Children.Clear();
+        _playheadMarkers.Clear();
         _tlTotal = Math.Max(0.1, Timing.Total(_p));
         double total = _tlTotal;
 
@@ -1448,6 +1990,10 @@ public class EditorPanel : UserControl
             Canvas.SetTop(lbl, 0);
             rulerCanvas.Children.Add(lbl);
         }
+        var rulerMarker = new Rectangle { Width = 2, Height = 16, Fill = UiKit.Brush("#FF6A00"), IsHitTestVisible = false };
+        Canvas.SetTop(rulerMarker, 0);
+        rulerCanvas.Children.Add(rulerMarker);
+        _playheadMarkers.Add((rulerCanvas, rulerMarker));
         Grid.SetColumn(rulerCanvas, 1);
         rulerRow.Children.Add(rulerCanvas);
         _tlRows.Children.Add(rulerRow);
@@ -1482,7 +2028,7 @@ public class EditorPanel : UserControl
             row.Children.Add(canvas);
 
             double start = Clamp(l.Start, 0, total);
-            double dur = Timing.HasDuration(l) ? Timing.Duration(l) : Math.Max(0, total - start);
+            double dur = Math.Max(0.05, l.Length);
             double end = Math.Min(total, start + dur);
             double w = Math.Max(3, (end - start) / total * TlWidth);
             double left = start / total * TlWidth;
@@ -1517,6 +2063,11 @@ public class EditorPanel : UserControl
             Canvas.SetLeft(handle, Math.Max(0, left + w - 6));
             Canvas.SetTop(handle, 2);
             canvas.Children.Add(handle);
+
+            var marker = new Rectangle { Width = 2, Height = 18, Fill = UiKit.Brush("#FF6A00"), IsHitTestVisible = false };
+            Canvas.SetTop(marker, 0);
+            canvas.Children.Add(marker);
+            _playheadMarkers.Add((canvas, marker));
 
             rect.MouseDown += (s, e) => TimelineBarDown(l, canvas, rect, handle, false, e);
             handle.MouseDown += (s, e) => TimelineBarDown(l, canvas, rect, handle, true, e);
@@ -1579,7 +2130,7 @@ public class EditorPanel : UserControl
 
         // Update bar geometry live.
         double start = Clamp(l.Start, 0, total);
-        double dur = Timing.HasDuration(l) ? Timing.Duration(l) : Math.Max(0, total - start);
+        double dur = Math.Max(0.05, l.Length);
         double end = Math.Min(total, start + dur);
         double left = start / total * TlWidth;
         double w = Math.Max(3, (end - start) / total * TlWidth);
@@ -1588,6 +2139,7 @@ public class EditorPanel : UserControl
         Canvas.SetLeft(_tlHandle, Math.Max(0, left + w - 6));
         RefreshGeometryFields();
         UpdateTotalInfo();
+        ApplyTimeToAll();
     }
 
     private void TimelineMouseUp(object sender, MouseButtonEventArgs e)
@@ -1606,6 +2158,7 @@ public class EditorPanel : UserControl
         _tlPushed = false;
         RebuildTimeline();
         RefreshFields();
+        ApplyTimeToAll();
         if (pushed) SetStatus(L.T("已调整时间轴。"));
     }
 
@@ -1667,6 +2220,10 @@ public class EditorPanel : UserControl
 
                 if (!pushed) { PushHistory(); pushed = true; }
 
+                double defaultLen = timed
+                    ? Clamp(duration, 0.05, 1800)
+                    : Clamp(_p.TimelineDuration > 0 ? _p.TimelineDuration : Timing.Total(_p), 0.05, 1800);
+
                 string id = Guid.NewGuid().ToString("N");
                 string preview = "";
                 if (timed)
@@ -1702,7 +2259,7 @@ public class EditorPanel : UserControl
                     Start = 0,
                     Speed = 1,
                     BaseDuration = timed ? duration : 0,
-                    Length = 0,
+                    Length = defaultLen,
                     TrimStart = 0,
                     Opacity = 1,
                     Visible = true,
@@ -1771,6 +2328,14 @@ public class EditorPanel : UserControl
         l.BaseDuration = timed ? duration : 0;
         l.PreviewPath = "";
         l.Missing = !File.Exists(file);
+        l.TrimStart = Clamp(l.TrimStart, 0, l.BaseDuration);
+        InvalidateMedia(l);
+        try
+        {
+            string oldFrames = Path.Combine(AppState.ProjectDir, "preview_frames", l.Id);
+            if (Directory.Exists(oldFrames)) Directory.Delete(oldFrames, true);
+        }
+        catch { }
         if (timed)
         {
             try
@@ -1800,8 +2365,7 @@ public class EditorPanel : UserControl
         try
         {
             ProjectService.Save(_p, AppState.ProjectDir);
-            AppState.Config.LastProject = AppState.ProjectFile ?? "";
-            ConfigService.Save(AppState.Config);
+            ConfigService.RememberProject(_p, AppState.ProjectFile ?? "");
             _main.RefreshHeader();
             return true;
         }
@@ -1831,39 +2395,5 @@ public class EditorPanel : UserControl
         if (!TryApplyFields(true)) return;
         if (!SaveProject()) return;
         _main.ShowStart();
-    }
-
-    private async void OnPreview()
-    {
-        if (!TryApplyFields(true)) return;
-        if (!SaveProject()) return;
-        string path = Path.Combine(AppState.ProjectDir, "preview", "preview.mp4");
-        SetStatus(L.T("正在生成预览动画（ffmpeg，最多 5 分钟）…"));
-        ExportResult res;
-        try
-        {
-            res = await Task.Run(() => ModBuilder.RenderPreview(_p, AppState.ProjectDir, path,
-                msg => Dispatcher.Invoke(() => SetStatus(msg))));
-        }
-        catch (Exception ex)
-        {
-            UiKit.ShowError(_main, L.T("预览失败"), ex.Message);
-            return;
-        }
-        if (!res.Ok)
-        {
-            UiKit.ShowError(_main, L.T("预览失败"), res.Error ?? L.T("未知错误"));
-            return;
-        }
-        try
-        {
-            Process.Start(new ProcessStartInfo { FileName = res.VideoPath, UseShellExecute = true });
-            SetStatus(L.T("预览已生成并用系统默认播放器打开：") + res.VideoPath);
-        }
-        catch (Exception ex)
-        {
-            UiKit.ShowError(_main, L.T("无法打开预览"),
-                res.VideoPath + "\n" + ex.Message + "\n" + L.T("可以手动用播放器打开该文件。"));
-        }
     }
 }

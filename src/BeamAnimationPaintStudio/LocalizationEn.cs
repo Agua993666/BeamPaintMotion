@@ -364,6 +364,36 @@ public static partial class L
         d["Steam 清单的 AppID 不是 {0}。"] = "The Steam manifest's AppID is not {0}.";
         d["Steam 清单的 installdir 与所选目录不一致。"] = "The Steam manifest's installdir does not match the selected folder.";
         d["Steam 清单显示游戏未处于完全安装状态（StateFlags={0}）。"] = "The Steam manifest shows the game is not fully installed (StateFlags={0}).";
+        d["（文件不存在）"] = "(file not found)";
+        d["• 界面使用 WPF（.NET 6）实现。需求文档中的 WinUI 3 依赖（Windows App SDK / Windows SDK / NuGet）在开发环境无法获取，因此以 WPF 作为功能等价的界面层。\n• 官方车辆 UV 不随本软件分发；开发/测试用 UV 只保存在本机游戏的 content\\vehicles 中，工程项目文件夹里的 UV 仅作为本机实验数据使用，请勿公开分发官方 UV 贴图。\n• 主要功能：动态扫描车型及两级变体选择、自定义 mod 车辆（可导入 UV 或使用黑色画布）、首页已保存工程列表、图片/视频/GIF 图层、图层位置/大小/旋转/镜像、显隐与排序、起始时间/显式长度/裁剪/倍速与不透明度、动画播放方式（循环或停在末帧）、时间轴拖拽、画布缩放与随窗口自适应、界面内实时动画预览、撤销/重做、绘制工具（橡皮/直线/矩形/椭圆/文字/填充）、中文/English 切换、导出 VP9 WebM 并自动生成与打包 BeamNG 模组（导出文件名为工程名）。\n• 快捷键：Ctrl+Z 撤销，Ctrl+Y 或 Ctrl+Shift+Z 重做，Ctrl+S 保存，Ctrl+D 复制图层，Delete 删除选中图层；在画布上可用鼠标拖动、缩放图层，Ctrl+滚轮缩放画布。"] = "• The UI is implemented with WPF (.NET 6). The WinUI 3 dependency (Windows App SDK / Windows SDK / NuGet) in the requirements cannot be obtained in this environment, so WPF is used as the equivalent UI layer.\n• Official vehicle UVs are not distributed with this software; UVs used for development/testing remain only in the local game's content\\vehicles. UV textures in project folders are local test data—do not redistribute official UV textures.\n• Main features: dynamic vehicle scan with two-level variant selection; custom mod vehicles (import UV or use a black canvas); recent project list on the home page; image/video/GIF layers; layer position/size/rotation/mirroring; visibility and ordering; start time/explicit length/trim/speed/opacity; animation playback mode (loop or stop at last frame); timeline dragging; canvas zoom and fit-to-window; real-time animation preview inside the app; undo/redo; drawing tools (eraser/line/rectangle/ellipse/text/fill); Chinese/English switch; export of VP9 WebM with auto-generated and packaged BeamNG mod (export file named after the project).\n• Shortcuts: Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, Ctrl+S save, Ctrl+D duplicate layer, Delete remove selected layer; drag/resize layers with the mouse on the canvas; Ctrl+wheel zooms the canvas.";
+        d["▶ 视频（正在准备预览…）"] = "▶ Video (preparing preview…)";
+        d["保存时间：{0}"] = "Saved: {0}";
+        d["播放"] = "Play";
+        d["播完停在最后一帧"] = "Hold last frame";
+        d["车辆：{0} / {1}"] = "Vehicle: {0} / {1}";
+        d["垂直镜像"] = "Flip vertical";
+        d["从列表移除"] = "Remove from list";
+        d["打开"] = "Open";
+        d["导出文件名："] = "Export file name: ";
+        d["动画播放"] = "Playback";
+        d["工程总时长必须在 0.05 到 1800 秒之间。"] = "Project duration must be between 0.05 and 1800 seconds.";
+        d["还没有保存过的工程。新建或打开工程并保存后，会自动出现在这里。"] = "No saved projects yet. Projects appear here automatically after you create or open one and save it.";
+        d["视频文件不存在：{0}"] = "Video file not found: {0}";
+        d["适应窗口"] = "Fit window";
+        d["水平镜像"] = "Flip horizontal";
+        d["缩放"] = "Zoom";
+        d["提示：图层“{0}”结束于 {1} 秒，超过项目时长 {2} 秒，超出部分不会导出。"] = "Note: layer \"{0}\" ends at {1} s, beyond the project duration of {2} s; the excess part will not be exported.";
+        d["图层“{0}”的长度必须大于 0 秒。"] = "Layer \"{0}\" must have a length greater than 0 s.";
+        d["未找到 FFmpeg（ffmpeg.exe），无法准备视频预览帧。"] = "FFmpeg (ffmpeg.exe) was not found; cannot prepare video preview frames.";
+        d["位置/大小用画布百分比；X/Y 为左上角；旋转角度顺时针为正，镜像按图层中心翻转。\n每层长度必须大于 0 秒；工程时间轴上方设置工程总时长。\n动画素材可选择循环播放，或播完后停在最后一帧。不透明度为 0–100%。\n锁定的图层不能在画布上拖动或绘制。"] = "Position/size use canvas percentages; X/Y are the top-left corner; positive rotation is clockwise; mirroring flips around the layer center.\nEach layer's length must be greater than 0 s; set the project duration above the timeline.\nAnimated media can loop or hold its last frame after playback ends. Opacity is 0–100%.\nLocked layers cannot be dragged or drawn on the canvas.";
+        d["无法准备视频预览帧：{0}"] = "Cannot prepare video preview frames: {0}";
+        d["无法准备视频预览帧（FFmpeg 退出码 {0}）：{1}"] = "Cannot prepare video preview frames (FFmpeg exit code {0}): {1}";
+        d["旋转(°)"] = "Rotation (°)";
+        d["循环播放"] = "Loop";
+        d["已保存的工程"] = "Saved projects";
+        d["已从列表移除。"] = "Removed from the list.";
+        d["预览时间"] = "Preview time";
+        d["暂停"] = "Pause";
         return d;
     }
 }

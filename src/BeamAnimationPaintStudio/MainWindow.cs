@@ -196,8 +196,7 @@ public class MainWindow : Window
         try
         {
             ProjectService.Save(AppState.Project, AppState.ProjectDir);
-            AppState.Config.LastProject = AppState.ProjectFile ?? "";
-            ConfigService.Save(AppState.Config);
+            ConfigService.RememberProject(AppState.Project, AppState.ProjectFile ?? "");
             return true;
         }
         catch (Exception ex)
@@ -243,8 +242,7 @@ public class MainWindow : Window
         AppState.Project = p;
         AppState.ProjectDir = dir;
         AppState.ProjectFile = Path.GetFullPath(file);
-        AppState.Config.LastProject = AppState.ProjectFile;
-        ConfigService.Save(AppState.Config);
+        ConfigService.RememberProject(p, AppState.ProjectFile);
         ShowEditor();
         SetStatus(L.T("已打开工程：") + p.Name);
     }
@@ -273,9 +271,12 @@ public class MainWindow : Window
             if (AppState.Project != null && !string.IsNullOrWhiteSpace(AppState.ProjectDir))
             {
                 ProjectService.Save(AppState.Project, AppState.ProjectDir);
-                AppState.Config.LastProject = AppState.ProjectFile ?? "";
+                ConfigService.RememberProject(AppState.Project, AppState.ProjectFile ?? "");
             }
-            ConfigService.Save(AppState.Config);
+            else
+            {
+                ConfigService.Save(AppState.Config);
+            }
         }
         catch { }
     }

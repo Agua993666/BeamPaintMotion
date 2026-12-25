@@ -346,6 +346,7 @@ public class SetupPanel : UserControl
             UvSourceZip = Path.Combine(game, "content", "vehicles", v.Id + ".zip"),
             UvSourceEntry = sv.UvEntry,
             VehicleSource = "",
+            TimelineDuration = 5.0,
             ModId = "baps_" + Guid.NewGuid().ToString("N").Substring(0, 10),
             SkinName = "",
             Layers = new List<Layer>(),
@@ -494,6 +495,7 @@ public class SetupPanel : UserControl
             UvSourceZip = uvSrc,
             UvSourceEntry = "",
             VehicleSource = pkg,
+            TimelineDuration = 5.0,
             ModId = "baps_" + Guid.NewGuid().ToString("N").Substring(0, 10),
             SkinName = "",
             Layers = new List<Layer>(),
@@ -518,8 +520,7 @@ public class SetupPanel : UserControl
         AppState.Project = project;
         AppState.ProjectDir = target;
         AppState.ProjectFile = Path.Combine(target, ProjectService.ProjectFileName);
-        AppState.Config.LastProject = AppState.ProjectFile;
-        ConfigService.Save(AppState.Config);
+        ConfigService.RememberProject(project, AppState.ProjectFile);
 
         _main.ShowEditor();
         _main.SetStatus(L.T("已创建工程：") + project.Name + "（" + project.VehicleName + " / " + project.VariantLabel + "）");

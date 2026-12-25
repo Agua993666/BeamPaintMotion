@@ -74,6 +74,10 @@ public class Layer
     public double Length { get; set; } = 0.0;
     public double TrimStart { get; set; } = 0.0;
     public double Opacity { get; set; } = 1.0;
+    public double Rotation { get; set; } = 0.0;
+    public bool FlipH { get; set; } = false;
+    public bool FlipV { get; set; } = false;
+    public bool Loop { get; set; } = true;
     public bool Visible { get; set; } = true;
     public bool Locked { get; set; } = false;
     public bool IsPaint { get; set; } = false;
@@ -92,7 +96,7 @@ public class ExportSettings
 
 public class Project
 {
-    public int FormatVersion { get; set; } = 1;
+    public int FormatVersion { get; set; } = 2;
     public string Name { get; set; } = "";
     public string VehicleId { get; set; } = "";
     public string VariantId { get; set; } = "";
@@ -108,9 +112,19 @@ public class Project
     public string SkinName { get; set; } = "";
     public string ModId { get; set; } = "";
     public string VehicleSource { get; set; } = "";
+    /// <summary>工程总时长（秒）。0 仅用于旧版工程缺失该字段时触发迁移；新建工程由创建面板设为 5.0。</summary>
     public double TimelineDuration { get; set; } = 0.0;
     public List<Layer> Layers { get; set; } = new();
     public ExportSettings Export { get; set; } = new();
+}
+
+public class RecentProject
+{
+    public string Path { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Vehicle { get; set; } = "";
+    public string Variant { get; set; } = "";
+    public string SavedAt { get; set; } = "";
 }
 
 public class AppConfig
@@ -121,6 +135,7 @@ public class AppConfig
     public string SavedAt { get; set; } = "";
     public string LastProject { get; set; } = "";
     public string Language { get; set; } = "zh";
+    public List<RecentProject> RecentProjects { get; set; } = new();
 }
 
 public static class AppState

@@ -75,6 +75,7 @@ public class ExportPanel : UserControl
             L.T("车型：") + _p.VehicleName + "（" + _p.VehicleId + "）  ·  " + L.T("变体：") + (_p.VariantLabel ?? "") + "\n" +
             L.T("UV 画布：") + _p.CanvasWidth + " × " + _p.CanvasHeight + "  ·  " + L.T("图层数：") + (_p.Layers?.Count ?? 0) + "  ·  " + L.T("总时长：") + total.ToString("0.###", CultureInfo.InvariantCulture) + " s\n" +
             L.T("输出分辨率：") + lw + " × " + lh + "\n" +
+            L.T("导出文件名：") + ModBuilder.ResolveExportBaseName(_p) + ".zip\n" +
             "Skin：" + _p.SkinName + "  ·  Mod ID：" + _p.ModId;
         var summary = UiKit.Card(UiKit.VStack(UiKit.Text(summaryText, 13, false, UiKit.Ink, true)), 12);
         summary.Margin = new Thickness(0, 12, 0, 12);

@@ -73,6 +73,8 @@ public static class ModBuilder
             string partName = vid + "_skin_" + skinName;
             project.ModId = modId;
             project.SkinName = skinName;
+            // 导出的模组文件夹与压缩包使用工程名称（去掉 Windows 文件名非法字符）。
+            string exportName = MakeExportName(project.Name, modId);
 
             string uvPath = Path.Combine(projectDir, project.UvFile ?? "");
             if (!File.Exists(uvPath))
@@ -100,15 +102,17 @@ public static class ModBuilder
                 if (layer.Speed <= 0)
                     throw new Exception(L.F("图层“{0}”的速度必须大于 0。", layer.Name ?? ""));
                 layer.Opacity = Math.Clamp(layer.Opacity, 0, 1);
+                if (layer.Length <= 0)
+                    throw new Exception(L.F("图层“{0}”的长度必须大于 0 秒。", layer.Name ?? ""));
                 if (layer.Length > 1800)
                     throw new Exception(L.F("图层“{0}”的显示时长超过 30 分钟。", layer.Name ?? ""));
                 if (Timing.IsTimed(layer))
                 {
                     if (layer.TrimStart >= layer.BaseDuration)
                         throw new Exception(L.F("图层“{0}”的原素材起点超过了素材时长。", layer.Name ?? ""));
-                    if (Timing.End(layer) > 1800.0001)
-                        throw new Exception(L.F("图层“{0}”的结束时间超过 30 分钟，请调整开始时间/速度/时长。", layer.Name ?? ""));
                 }
+                if (Math.Max(0, layer.Start) + layer.Length > 1800.0001)
+                    throw new Exception(L.F("图层“{0}”的结束时间超过 30 分钟，请调整开始时间/速度/时长。", layer.Name ?? ""));
             }
             if (!anyVisible) throw new Exception(L.T("工程中没有可见图层，无法导出。"));
             if (project.TimelineDuration > 1800)
@@ -143,7 +147,7 @@ public static class ModBuilder
 
             string outRoot = Path.GetFullPath(outputDir);
             Directory.CreateDirectory(outRoot);
-            string modDir = Path.GetFullPath(Path.Combine(outRoot, modId));
+            string modDir = Path.GetFullPath(Path.Combine(outRoot, exportName));
             if (!modDir.StartsWith(outRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 throw new Exception(L.T("输出路径无效。"));
             if (Directory.Exists(modDir))
@@ -164,6 +168,12 @@ public static class ModBuilder
 
             Log(L.F("开始导出：{0} / {1} / {2}", project.Name, project.VehicleName, project.VariantLabel ?? ""));
             Log(L.F("视频参数：{0}x{1} @ {2}fps，码率 {3} Mbps，时长 {4}s", w, h, fps, mbps.ToString("0.###", Inv), total.ToString("0.###", Inv)));
+            foreach (var layer in project.Layers ?? new List<Layer>())
+            {
+                if (!layer.Visible) continue;
+                if (Timing.End(layer) > total + 0.0001)
+                    Log(L.F("提示：图层“{0}”结束于 {1} 秒，超过项目时长 {2} 秒，超出部分不会导出。", layer.Name ?? "", Timing.End(layer).ToString("0.###", Inv), total.ToString("0.###", Inv)));
+            }
             Log(L.T("转码中（FFmpeg VP9）…"));
 
             string graph = BuildFilterGraph(project, w, h, fps, out var inputs);
@@ -264,7 +274,7 @@ public static class ModBuilder
             Log(L.F("生成模组文件：{0}", modDir));
 
             // Zip package.
-            string zipPath = Path.Combine(outRoot, modId + ".zip");
+            string zipPath = Path.Combine(outRoot, exportName + ".zip");
             try
             {
                 if (File.Exists(zipPath)) File.Delete(zipPath);
@@ -412,6 +422,8 @@ public static class ModBuilder
                     throw new Exception(L.F("图层“{0}”的素材格式不受支持：{1}", layer.Name ?? "", ext));
                 if (layer.Speed <= 0)
                     throw new Exception(L.F("图层“{0}”的速度必须大于 0。", layer.Name ?? ""));
+                if (layer.Length <= 0)
+                    throw new Exception(L.F("图层“{0}”的长度必须大于 0 秒。", layer.Name ?? ""));
             }
             if (!anyVisible) throw new Exception(L.T("工程中没有可见图层，无法生成预览。"));
             double total = Timing.Total(project);
@@ -485,6 +497,29 @@ public static class ModBuilder
         return s.ToLowerInvariant();
     }
 
+    /// <summary>导出文件夹/压缩包名：工程名去掉非法字符，空则退回模组 ID。</summary>
+    private static string MakeExportName(string projectName, string fallback)
+    {
+        string s = (projectName ?? "").Trim();
+        foreach (char c in Path.GetInvalidFileNameChars())
+            s = s.Replace(c, '_');
+        s = Regex.Replace(s, @"\s+", " ").Trim().TrimEnd('.', ' ');
+        if (s.Length > 80) s = s.Substring(0, 80).TrimEnd('.', ' ');
+        if (s.Length == 0) s = fallback;
+        string baseName = s.Split('.')[0].Trim().ToUpperInvariant();
+        if (baseName == "CON" || baseName == "PRN" || baseName == "AUX" || baseName == "NUL" ||
+            Regex.IsMatch(baseName, @"^(COM|LPT)[1-9]$"))
+            s = "_" + s;
+        return s;
+    }
+
+    /// <summary>导出面板/日志显示的导出文件名（不含 .zip 扩展名）。</summary>
+    public static string ResolveExportBaseName(Project project)
+    {
+        string modId = project != null && !string.IsNullOrWhiteSpace(project.ModId) ? project.ModId : "baps_mod";
+        return MakeExportName(project?.Name, modId);
+    }
+
     private static int Even(int v)
     {
         v = Math.Max(2, v);
@@ -504,15 +539,21 @@ public static class ModBuilder
         {
             var layer = layers[i];
             string ext = Path.GetExtension(layer.SourcePath ?? "").ToLowerInvariant();
-            if (ImageExts.Contains(ext) && !ext.Equals(".gif", StringComparison.OrdinalIgnoreCase))
+            bool animated = !(ImageExts.Contains(ext) && !ext.Equals(".gif", StringComparison.OrdinalIgnoreCase));
+            if (!animated)
             {
                 inputArgs.Add("-loop"); inputArgs.Add("1");
                 inputArgs.Add("-framerate"); inputArgs.Add(fps.ToString(Inv));
                 inputArgs.Add("-i"); inputArgs.Add(layer.SourcePath);
             }
-            else
+            else if (layer.Loop)
             {
                 inputArgs.Add("-stream_loop"); inputArgs.Add("-1");
+                inputArgs.Add("-i"); inputArgs.Add(layer.SourcePath);
+            }
+            else
+            {
+                // 播完停在最后一帧：只读入一次，源素材播完后由 tpad 克隆最后一帧。
                 inputArgs.Add("-i"); inputArgs.Add(layer.SourcePath);
             }
             int lw = Math.Max(2, (int)Math.Round(w * Math.Max(0.0001, layer.Width)));
@@ -521,29 +562,54 @@ public static class ModBuilder
             int y = (int)Math.Round(h * Math.Clamp(layer.Y, 0, 1));
             double speed = layer.Speed > 0 ? layer.Speed : 1.0;
             double start = Math.Max(0, layer.Start);
+            double end = Timing.End(layer);
             bool timed = Timing.IsTimed(layer);
-            bool hasEnd = Timing.HasDuration(layer);
-            double end = hasEnd ? Timing.End(layer) : double.PositiveInfinity;
             double opacity = Math.Clamp(layer.Opacity, 0, 1);
+            double rotation = double.IsNaN(layer.Rotation) || double.IsInfinity(layer.Rotation) ? 0 : layer.Rotation;
+            double rad = rotation * Math.PI / 180.0;
+            int rotW = lw, rotH = lh;
 
             sb.Append('[').Append(i + 1).Append(":v]scale=").Append(lw).Append(':').Append(lh)
                 .Append(":flags=lanczos,setsar=1,fps=").Append(fps.ToString(Inv)).Append(",format=rgba");
+            if (layer.FlipH) sb.Append(",hflip");
+            if (layer.FlipV) sb.Append(",vflip");
+            // FFmpeg 的 rotate 正角度为顺时针，与编辑器 WPF RotateTransform 的方向一致。
+            if (Math.Abs(rotation) > 0.0001)
+            {
+                rotW = Math.Max(2, (int)Math.Ceiling(Math.Abs(lw * Math.Cos(rad)) + Math.Abs(lh * Math.Sin(rad))));
+                rotH = Math.Max(2, (int)Math.Ceiling(Math.Abs(lw * Math.Sin(rad)) + Math.Abs(lh * Math.Cos(rad))));
+                sb.Append(",rotate=").Append(rad.ToString("0.######", Inv))
+                    .Append(":ow=").Append(rotW).Append(":oh=").Append(rotH)
+                    .Append(":fillcolor=black@0");
+            }
             if (timed && layer.TrimStart > 0.0001)
                 sb.Append(",trim=start=").Append(Math.Min(layer.TrimStart, layer.BaseDuration).ToString("0.####", Inv));
             if (timed && Math.Abs(speed - 1.0) > 0.0001)
                 sb.Append(",setpts=(PTS-STARTPTS)/").Append(speed.ToString("0.####", Inv));
             else if (timed && layer.TrimStart > 0.0001)
                 sb.Append(",setpts=PTS-STARTPTS");
+            if (animated && !layer.Loop)
+            {
+                double pad = Math.Clamp(start + Math.Max(0, layer.Length) + 1.0, 0.1, 1802);
+                sb.Append(",tpad=stop_mode=clone:stop_duration=").Append(pad.ToString("0.###", Inv));
+            }
             if (opacity < 0.999)
                 sb.Append(",colorchannelmixer=aa=").Append(opacity.ToString("0.###", Inv));
             sb.Append("[l").Append(i).Append("];");
 
+            int ox = x, oy = y;
+            if (rotW != lw || rotH != lh)
+            {
+                ox = (int)Math.Round(x + lw / 2.0 - rotW / 2.0);
+                oy = (int)Math.Round(y + lh / 2.0 - rotH / 2.0);
+            }
+
             string prev = i == 0 ? "bg" : "v" + (i - 1);
-            sb.Append('[').Append(prev).Append("][l").Append(i).Append("]overlay=x=").Append(x)
-                .Append(":y=").Append(y).Append(":shortest=0");
+            sb.Append('[').Append(prev).Append("][l").Append(i).Append("]overlay=x=").Append(ox)
+                .Append(":y=").Append(oy).Append(":shortest=0");
             var conds = new List<string>();
             if (start > 0.0001) conds.Add("gte(t," + start.ToString("0.###", Inv) + ")");
-            if (!double.IsInfinity(end)) conds.Add("lt(t," + end.ToString("0.###", Inv) + ")");
+            if (end > 0) conds.Add("lt(t," + end.ToString("0.###", Inv) + ")");
             if (conds.Count > 0)
                 sb.Append(":enable='").Append(string.Join("*", conds)).Append('\'');
             sb.Append("[v").Append(i).Append("];");
