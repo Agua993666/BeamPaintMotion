@@ -530,19 +530,17 @@ public static class ModBuilder
     private static string BuildFilterGraph(Project project, int w, int h, int fps, out List<string> inputArgs)
     {
         var layers = new List<Layer>();
-        bool mapActive = SymmetryUtil.IsMapActive(project);
         foreach (var l in project.Layers ?? new List<Layer>())
         {
             if (l == null || !l.Visible) continue;
             layers.Add(l);
-            // 映射模式：在被选中的图层紧上方插入镜像副本，保持原图层的叠放顺序。
-            if (mapActive && SymmetryUtil.NormalizeMode(l.Symmetry) == SymmetryUtil.ModeMap)
+            // 映射模式（图层属性）：在该图层紧上方插入镜像副本，保持原图层的叠放顺序。
+            if (SymmetryUtil.IsMapActive(l))
             {
-                var mirrored = SymmetryUtil.MirroredLayer(l, project.Symmetry, keepId: false);
+                var mirrored = SymmetryUtil.MirroredLayer(l, keepId: false);
                 if (mirrored != null)
                 {
                     mirrored.Visible = true;
-                    mirrored.Symmetry = "";
                     layers.Add(mirrored);
                 }
             }

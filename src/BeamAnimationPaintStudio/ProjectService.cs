@@ -83,11 +83,10 @@ public static class ProjectService
             l.Length = Math.Clamp(l.Length, 0.05, 1800);
         }
 
-        project.Symmetry = SymmetryUtil.Normalize(project.Symmetry);
         foreach (var l in project.Layers)
         {
             if (l == null) continue;
-            l.Symmetry = SymmetryUtil.NormalizeMode(l.Symmetry);
+            SymmetryUtil.NormalizeLayer(l);
         }
 
         project.FormatVersion = CurrentFormatVersion;
