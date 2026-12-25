@@ -326,14 +326,19 @@ public class EditorPanel : UserControl
                 return;
             }
         }
-        if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && !inText && !inCombo)
+        if (e.Key == Key.Space && !ctrl && !alt)
         {
-            // Space is always play/pause, even when a toolbar button (for example
-            // "上一帧") still has keyboard focus; otherwise pressing Space at 0 s
-            // would re-activate that button and look like Play does nothing.
-            OnPlayPause();
-            e.Handled = true;
-            return;
+            // Space is the global play/pause key throughout the editor: it also works
+            // while a numeric property box or a combo box still has keyboard focus
+            // (for example right after choosing a symmetry mode), and while Shift is
+            // held from resizing. Only the layer-name box keeps Space for typing.
+            bool typingName = inText && ReferenceEquals(focused, _name);
+            if (!typingName)
+            {
+                OnPlayPause();
+                e.Handled = true;
+                return;
+            }
         }
         if (onStage && !ctrl && !alt)
         {

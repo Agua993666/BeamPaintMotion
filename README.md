@@ -93,7 +93,8 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
      Ctrl+加号/减号 缩放画布、Ctrl+0 适应窗口、Ctrl+1 缩放 100%；点击画布后方向键微调选中图层位置
      （Shift 为 0.1%）、Home/End 跳到时间轴开头/结尾、按住 Shift 拖动右下角手柄按原比例缩放；
      全局 Ctrl+N 新建工程、Ctrl+O 打开工程、
-     F1 打开快捷键说明（也可点工具栏“快捷键…”）。输入框聚焦时组合快捷键不生效。
+     F1 打开快捷键说明（也可点工具栏“快捷键…”）。空格在编辑器内任何位置都切换播放/暂停
+     （包括属性输入框与下拉框，只有“名称”输入框中保留空格输入）；输入框聚焦时其余组合快捷键不生效。
      界面内实时预览已取代单独的“预览动画”按钮。
    - **保存**：写入工程文件 `<工程目录>\project.baps`；工程引用素材源文件本身，不复制素材。
 4. **导出并打包**：设置帧率（1–120，默认 30）、码率（0.2–200 Mbps，默认 4）、输出宽高
@@ -168,7 +169,7 @@ dotnet build .\_probe\FullTest\FullTest.csproj -c Release -m:1 -nodeReuse:false
 ```
 
 `_probe\check_keys.ps1` 可检查源码中 `L.T/L.F` 用到的文案是否都已在
-`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 391 个使用、456 条字典、缺失 0。
+`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 391 个使用、457 条字典、缺失 0。
 
 ## 数据与测试资料
 
