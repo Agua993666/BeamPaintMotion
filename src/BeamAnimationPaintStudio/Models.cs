@@ -71,6 +71,12 @@ public class Layer
     public double Start { get; set; } = 0.0;
     public double Speed { get; set; } = 1.0;
     public double BaseDuration { get; set; } = 0.0;
+    public double Length { get; set; } = 0.0;
+    public double TrimStart { get; set; } = 0.0;
+    public double Opacity { get; set; } = 1.0;
+    public bool Visible { get; set; } = true;
+    public bool Locked { get; set; } = false;
+    public bool IsPaint { get; set; } = false;
     public string PreviewPath { get; set; } = "";
     [JsonIgnore] public bool Missing { get; set; }
 }
@@ -101,6 +107,8 @@ public class Project
     public string UvSourceEntry { get; set; } = "";
     public string SkinName { get; set; } = "";
     public string ModId { get; set; } = "";
+    public string VehicleSource { get; set; } = "";
+    public double TimelineDuration { get; set; } = 0.0;
     public List<Layer> Layers { get; set; } = new();
     public ExportSettings Export { get; set; } = new();
 }
@@ -112,6 +120,7 @@ public class AppConfig
     public string BuildId { get; set; } = "";
     public string SavedAt { get; set; } = "";
     public string LastProject { get; set; } = "";
+    public string Language { get; set; } = "zh";
 }
 
 public static class AppState

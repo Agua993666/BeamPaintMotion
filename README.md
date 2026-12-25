@@ -1,19 +1,22 @@
-# BeamAnimationPaintStudio（基础功能版）
+# BeamAnimationPaintStudio
 
-BeamNG.drive 动画涂装制作工具：把图片或视频作为涂装图层，贴到官方车辆 UV 上，导出为
-VP9 WebM 视频，并自动打包成可安装的 BeamNG 模组。
+BeamNG.drive 动画涂装制作工具：在类似 paint.net 的编辑器里，把图片、GIF、视频和手绘内容
+贴到车辆 UV 上，导出为 VP9 WebM 视频，并自动打包成可安装的 BeamNG 模组。
 
-本版本是需求文档 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) 中“MVP 基础版”的可运行实现，界面目前只有中文。
+界面支持 **中文 / English** 实时切换（右上角按钮），选择保存在本地配置中。
+本程序对应需求文档 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) 中描述的全部功能。
 
 ## 运行环境
 
 - Windows 10 / 11。
 - .NET 6 Desktop Runtime（开发机使用 .NET SDK 6.0.428 构建）。
 - BeamNG.drive 0.41（Steam 版；首次启动会自动定位游戏并校验 Steam 库与 appmanifest）。
+  自定义 mod 车辆工程不依赖官方游戏目录。
 - ffmpeg（仅 `ffmpeg.exe` 即可，不需要 ffprobe；程序依次查找 `BAPS_FFMPEG` 环境变量、
   程序目录、`C:\Program Files\TRCCCAP\`、`C:\Program Files (x86)\TRCCCAP\`、
   `C:\ffmpeg\bin\`、`C:\Program Files\ffmpeg\bin\` 和 PATH）。
-  本机实际路径为 `C:\Program Files\TRCCCAP\ffmpeg.exe`，需要 libvpx-vp9 编码器。
+  本机实际路径为 `C:\Program Files\TRCCCAP\ffmpeg.exe`，需要 libvpx-vp9 编码器
+  （`预览动画` 另需要 libx264 编码器）。
 
 ## 构建
 
@@ -39,52 +42,106 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
 
 ## 使用流程
 
-1. **首次启动**：自动从 Steam 库定位 `BeamNG.drive` 并校验，只把游戏目录路径保存到
-   `%LOCALAPPDATA%\BeamAnimationPaintStudio\config.json`。找不到时可在“首次启动”窗口里
-   手动选择目录，或退出后重新启动再试。
-2. **新建工程**：填写工程名和保存位置后，程序扫描游戏 `content\vehicles\*.zip`，列出
-   可驾驶车辆（Car / Truck / Heavy Machinery）以及内置目录中的变体。多 UV 车辆会出现
-   第二级“变体”下拉框；单 UV 车辆不会出现。创建时把所选 UV 复制到工程的 `uv\` 目录。
-3. **编辑**：导入图片或视频素材（可多选），每个素材成为一个图层；在画布上拖动移动、
-   拖右下角手柄缩放，或在右侧直接输入名称、X/Y、宽/高（按 UV 画布百分比）、开始时间
-   （秒）、速度（倍）。可保存、移除、重新指定来源文件。
-4. **导出**：设置 FPS、码率（Mbps）、分辨率（宽/高，0 表示自动）、是否在 HTML 中开启
-   调试叠加与 `[VTStats]` 日志，以及输出目录。程序调用 ffmpeg 生成 VP9 WebM，并按车辆
-   和所选变体从游戏官方材质中克隆车身材质，生成 HTML + Lua 扩展 + jbeam + materials.json，
-   打包为 `<模组名>.zip` 和同名文件夹。
+1. **首次启动**：自动从 Steam 库定位 `BeamNG.drive` 并做本地离线校验（库路径、清单
+   `appmanifest_284160.acf`、安装目录），只把游戏目录路径与校验结果保存到
+   `%LOCALAPPDATA%\BeamAnimationPaintStudio\config.json`，不扫描车辆、不读取 UV。
+   找不到时可手动选择目录或重试；之后每次启动只检查已保存路径是否有效，失效时提示重新定位。
+   顶部“切换游戏目录”可修改游戏路径。校验未通过时仍可使用自定义 mod 车辆。
+2. **新建工程**：
+   - **官方车辆**：选择工程名和保存位置后，程序扫描游戏 `content\vehicles\*.zip`，从各车
+     `info.json` 动态检测可驾驶车辆（Car / Truck / Heavy Machinery）及 UV 变体；多 UV 车辆
+     出现第二级“变体 / UV”下拉框。确认后才会把所选 UV 复制到工程的 `uv\` 目录。
+     官方新增载具也会自动被发现。
+   - **自定义 mod 车辆**：输入车辆 ID、显示名称，选择车辆包（zip 或解包文件夹），可导入
+     UV 图片（PNG/JPG/BMP），留空则使用 2048×2048 黑色画布。车辆包用于读取材质模板；
+     留空时导出阶段会依次查找 `<游戏目录>\content\vehicles\<车辆ID>.zip`、Steam/本地 BeamNG
+     用户目录 `mods\unpacked\<车辆ID>`、`mods\<车辆ID>.zip` 等位置。
+3. **编辑**：
+   - 工具栏 **导入素材…** 可多选图片（png/jpg/jpeg/bmp/gif/webp）与视频（webm/mp4/mov/mkv/
+     avi/m4v/ogv），也可以把文件**拖放到画布**上导入。GIF 与视频按动画图层处理（读取时长，
+     可设起始/长度/裁剪/倍速/不透明度）；静态图片是静态图层。编辑器画布静态显示媒体预览帧
+     （视频/GIF 由 ffmpeg 抽取），动画效果请用“预览动画”或导出查看。
+   - **图层**：右侧列表从上到下对应画面前后顺序。支持 上移 / 下移 / 复制 / 移除 / 重新指定素材；
+     每层可设 名称、X/Y/宽/高（画布百分比）、起始时间（秒）、长度（秒，0=自动）、裁剪起点（秒）、
+     倍速、不透明度（0–100%）、可见、锁定。锁定的图层不能在画布上拖动/缩放。
+     画布上鼠标拖动移动、拖右下角手柄缩放。源文件丢失时显示占位符，并在导出前报错。
+   - **时间轴**：底部时间轴显示各图层的条块；拖动条块改起始时间，拖动右边缘改长度。
+     “项目总时长（秒，0=自动）”可手动覆盖自动计算的总时长。
+   - **绘制工具**（“绘画图层”创建）：移动/选择、画笔、橡皮、直线、矩形、椭圆、油漆桶填充、文字。
+     可设 10 种调色板颜色、粗细（px）、字号（px）；文字工具点击画布后输入文本。
+     绘画图层是一张与画布等尺寸的透明 PNG，保存在工程 `paint\` 子目录。
+   - **历史与快捷键**：撤销（Ctrl+Z）、重做（Ctrl+Y 或 Ctrl+Shift+Z），最多保留最近 40 步；
+     Ctrl+S 保存，Ctrl+D 复制图层，Delete 删除选中图层，Esc 回到选择工具（输入框聚焦时
+     组合快捷键不生效）。
+   - **预览动画**：生成 `preview\preview.mp4`（H.264，宽 720，最长 300 秒、最长 5 分钟生成超时）
+     并用系统默认播放器打开。
+   - **保存**：写入工程文件 `<工程目录>\project.baps`；工程引用素材源文件本身，不复制素材。
+4. **导出并打包**：设置帧率（1–120，默认 30）、码率（0.2–200 Mbps，默认 4）、输出宽高
+   （0=自动：都 0 用 UV 画布尺寸，只填一个按画布比例推导）、调试开关、输出目录。
+   面板实时给出**推荐帧率/码率**（推荐帧率 30/60，码率 ≈ 宽×高×fps×0.08/1e6 Mbps）与
+   **预计文件大小**，并提示：帧率 <15 或 >60、码率低于推荐值 25% 以上、码率 <0.5 Mbps、
+   输出像素超过画布 1.5 倍、预计体积 >150 MB。
+   调试开启时生成的 HTML 含 DEBUG 叠加与 `[VTStats]` 控制台日志。
+   程序调用 ffmpeg 合成**单个 VP9 WebM**（永远 `-an` 静音），并从游戏官方材质中克隆车身
+   材质生成 mod，打包为 `<模组名>.zip` 和同名文件夹。
 5. **安装模组**：把生成的 `<模组名>.zip` 放入 BeamNG 用户数据的 `mods` 目录（或通过游戏内
-   模组管理器安装），启动游戏后在涂装/喷漆设计里选择生成的皮肤。基础版未在游戏内做自动
-   实车测试。
+   模组管理器安装），启动游戏后在涂装/喷漆设计里选择生成的皮肤。软件不会自动安装或测试。
 
 ## 输出与工程文件
 
-- 工程文件：`<工程目录>\project.baps`（UTF-8 JSON）。请整体保留工程目录，尤其是 `uv\`
-  和 `preview\` 子目录。
+- 工程文件：`<工程目录>\project.baps`（UTF-8 JSON）。请整体保留工程目录，尤其是 `uv\`、
+  `paint\`、`preview\` 子目录。
+- 工程记录：车型/变体、UV 来源（zip 与条目路径）、扫描时的游戏版本、ModId/SkinName、
+  图层列表、导出设置、自定义车辆包路径、总时长等。
 - 导出结果默认位于 `我的文档\BeamAnimationPaintStudio\exports\`。
 - 模组内容：`mod_info.json`、`README.txt`、`vehicles\<车辆>\<皮肤>.webm / .html / .jbeam /
   .materials.json`、`lua\vehicle\extensions\auto\<皮肤>.lua`。
 
 ## 本版范围与已知差异
 
-对照 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)，基础版已实现：
+已实现：
 
-- 首次启动定位游戏目录并校验 Steam 库（仅保存路径，不复制游戏资源）；
-- 新建工程时动态扫描官方可驾驶车辆与 UV，两级车型/变体选择，UV 复制到工程目录；
-- 多图层导入、位置/大小调整、缩放/移动、保存与打开工程（来源文件缺失时有占位提示）；
-- 调试图层、`[VTStats]` 日志、VP9 WebM 视频导出（始终静音）；
-- 自动生成并打包 BeamNG 模组；支持官方车身材质，以及 H-Series 货箱的可涂装变体。
+- 首次启动定位游戏目录并本地校验 Steam 来源（只保存路径与校验结果，不复制游戏资源）；
+  每次启动检查路径有效性；
+- 新建工程时动态扫描官方可驾驶车辆与 UV，两级车型/变体选择，确认后 UV 复制到工程目录；
+  官方新增载具自动发现；
+- 自定义 mod 车辆（导入 UV 或黑底、车辆包 zip/文件夹）；通用材质探测（按皮肤材质键与
+  `diffuseMapUseUV` 识别车身材质，导出时会提示自拟皮肤/材质键名，需要时请核对生成结果）；
+- 图片/视频/GIF 图层、拖放导入、画布拖动缩放、图层显隐/锁定/排序/复制/不透明度、每层
+  起始/长度/裁剪/倍速、时间轴拖拽、手动/自动总时长、预览动画；
+- 撤销/重做（40 步）、绘制工具（画笔/橡皮/直线/矩形/椭圆/填充/文字）、绘画图层 PNG；
+- 中英双语实时切换（界面与服务层提示均本地化）；
+- 导出推荐值与警告、调试图层、`[VTStats]` 日志、VP9 WebM 视频（始终静音）；
+- 自动生成并打包 BeamNG 模组；支持官方车身材质及可选变体（含 H-Series 货箱等）。
 
-尚未实现 / 与需求文档有差异的部分：
+已知差异与限制：
 
 - 界面使用 **WPF（.NET 6）** 实现，而非需求中期望的 WinUI 3。构建环境没有 Windows SDK、
-  Windows App SDK、NuGet 源且无网络，无法离线安装 WinUI 3 所需包；WPF 是可离线构建的
-  可行替代。
-- 目前界面为中文，尚未提供中英双语切换。
-- 素材导入/移动/缩放已可用，但完整图层系统、时间轴编辑、撤销/重做和绘制工具属于后续版本。
-- 官方车体之外的材质（玻璃、内饰、灯光、轮胎等）不生成；自定义模组车辆的材质映射尚未
-  在界面中完整开放。
-- 未进行游戏内自动化测试与真实 GPU 性能测量；调试日志中提供简化帧率统计用于排查。
-- 没有提供 exe 签名，首次运行可能有 SmartScreen 提示。
+  Windows App SDK、NuGet 源且无网络，无法离线安装 WinUI 3 所需包；WPF 是当前可离线构建的
+  功能等价替代。
+- 官方车体之外的材质（玻璃、内饰、灯光、轮胎、extra 等）不生成；只做车身主材质及已确认
+  的可选变体（如货箱）。
+- 自定义车辆的车身材质键与皮肤 part 名按约定生成（`<JBeam>_skin_<skin>`）；不同 mod 的
+  命名若不符合常规，可能需要在游戏内核对或手调生成结果。
+- 编辑器画布不实时播放视频/GIF，只显示预览帧；动画通过“预览动画”与导出查看。
+- 未进行游戏内自动化测试与真实 GPU 性能测量；没有提供 exe 签名（SmartScreen 提示）。
+
+## 无头测试
+
+`_probe\FullTest` 是一套针对核心功能的无头测试（不入库，位于本地被忽略的 `_probe\` 下），
+覆盖：PaintEngine 各绘制/橡皮/填充、本地化（含多行与回退）、Timing、官方 etk800 全量导出
+（含 Opacity/TrimStart/Speed/Start/长度覆盖/不可见层）、导出产物检查、预览 MP4、错误本地化、
+自定义车辆 zip/文件夹包导出与材质生成。
+
+```powershell
+# 在工作区根目录
+dotnet build .\_probe\FullTest\FullTest.csproj -c Release -m:1 -nodeReuse:false
+.\_probe\FullTest\bin\Release\net6.0-windows\FullTest.exe
+# 末行应输出 ALL TESTS PASSED
+```
+
+`_probe\check_keys.ps1` 可检查源码中 `L.T/L.F` 用到的文案是否都已在
+`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 354 个使用、356 条字典、缺失 0。
 
 ## 数据与测试资料
 
@@ -95,7 +152,7 @@ dotnet .\src\BeamAnimationPaintStudio\bin\Release\net6.0-windows\BeamAnimationPa
 - `src\BeamAnimationPaintStudio\data\templates\`：生成的涂装 HTML 与 Lua 扩展模板。
 - `official-uv\`：仅用于开发阶段核对官方 UV，不随应用分发；其中提取出的官方 UV 图片
   已在 `.gitignore` 中排除，不会进入 Git 仓库。运行时不从这里取 UV。
-- `_probe\`：构建与导出验证脚本（例如 `ExportTest` 无头导出测试），不属于发行内容，
+- `_probe\`：构建与导出验证脚本（`ExportTest`、`FullTest` 等），不属于发行内容，
   已整体被 `.gitignore` 忽略。
 - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)：完整需求与已经确认的决策记录；
   [docs/HANDOFF.md](docs/HANDOFF.md)：前期技术调研记录。

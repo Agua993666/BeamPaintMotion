@@ -59,7 +59,7 @@ public static class FfmpegService
     public static (int code, string stdout, string stderr) Run(string exe, IEnumerable<string> args, int timeoutMs = 0)
     {
         if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
-            return (-1, "", "找不到可执行文件：" + exe);
+            return (-1, "", L.F("找不到可执行文件：{0}", exe));
         var psi = new ProcessStartInfo(exe)
         {
             RedirectStandardOutput = true,
@@ -75,7 +75,7 @@ public static class FfmpegService
         }
         catch (Exception ex)
         {
-            return (-1, "", "启动失败：" + ex.Message);
+            return (-1, "", L.F("启动失败：{0}", ex.Message));
         }
         var outTask = p.StandardOutput.ReadToEndAsync();
         var errTask = p.StandardError.ReadToEndAsync();
@@ -86,7 +86,7 @@ public static class FfmpegService
             if (!exited)
             {
                 try { p.Kill(true); } catch { }
-                return (-1, "", "操作超时。");
+                return (-1, "", L.T("操作超时。"));
             }
         }
         else

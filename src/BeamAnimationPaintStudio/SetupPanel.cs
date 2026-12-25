@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace Baps;
 
@@ -12,8 +13,17 @@ public class SetupPanel : UserControl
     private readonly ComboBox _vehicleCombo = UiKit.Combo(440);
     private readonly ComboBox _variantCombo = UiKit.Combo(440);
     private readonly StackPanel _variantBlock = new();
+    private readonly StackPanel _officialBlock = new();
+    private readonly StackPanel _customBlock = new();
+    private readonly RadioButton _modeOfficial = new() { Content = L.T("官方车辆（从游戏目录读取）"), IsChecked = true, Margin = new Thickness(0, 0, 18, 0), VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly RadioButton _modeCustom = new() { Content = L.T("自定义 mod 车辆"), VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly TextBox _customId = UiKit.Input("", 240);
+    private readonly TextBox _customName = UiKit.Input("", 320);
+    private readonly TextBox _customPackage = UiKit.Input("", 420);
+    private readonly TextBox _customUv = UiKit.Input("", 420);
+    private readonly TextBlock _customInfo = UiKit.Hint("");
     private readonly TextBlock _vehicleInfo = UiKit.Hint("");
-    private readonly TextBlock _scanStatus = UiKit.Hint("正在扫描游戏车型…");
+    private readonly TextBlock _scanStatus = UiKit.Hint("");
     private readonly Button _create;
     private readonly Button _rescan;
     private List<ScannedVehicle> _vehicles = new();
@@ -24,42 +34,75 @@ public class SetupPanel : UserControl
     {
         _main = main;
 
-        var title = UiKit.H1("新建工程");
-        var desc = UiKit.Hint(
+        var title = UiKit.H1(L.T("新建工程"));
+        var desc = UiKit.Hint(L.T(
             "先在“车辆”中选择大体车型；如果该车型有多个 UV（车身/变体/附件），下方会出现第二个下拉框供选择变体。\n" +
-            "工程信息确认并点击创建后，程序才会从游戏车辆包中读取所选 UV 并复制到工程文件夹（仅读取路径的阶段不会读取贴图）。");
+            "工程信息确认并点击创建后，程序才会从游戏车辆包中读取所选 UV 并复制到工程文件夹（仅读取路径的阶段不会读取贴图）。\n" +
+            "也可以创建自定义 mod 车辆工程：手动填写车辆 ID，并提供 UV 底图（不提供则使用黑色画布）。自定义车辆不要求官方游戏目录。"));
         desc.Margin = new Thickness(0, 6, 0, 12);
 
         _vehicleCombo.SelectionChanged += (_, __) => OnVehicleChanged();
         _variantCombo.SelectionChanged += (_, __) => UpdateVariantInfo();
+        _modeOfficial.Checked += (_, __) => ApplyMode();
+        _modeCustom.Checked += (_, __) => ApplyMode();
 
-        var browse = UiKit.Btn("浏览…", false, OnBrowseParent);
+        var browse = UiKit.Btn(L.T("浏览…"), false, OnBrowseParent);
         browse.Margin = new Thickness(8, 0, 0, 0);
         var parentRow = new StackPanel { Orientation = Orientation.Horizontal };
         parentRow.Children.Add(_parent);
         parentRow.Children.Add(browse);
 
-        var form = new StackPanel();
-        form.Children.Add(UiKit.FormRow("工程名称", _name));
-        form.Children.Add(UiKit.FormRow("保存位置", parentRow));
-        form.Children.Add(UiKit.FormRow("车辆", _vehicleCombo));
+        var modeRow = new StackPanel { Orientation = Orientation.Horizontal };
+        modeRow.Children.Add(_modeOfficial);
+        modeRow.Children.Add(_modeCustom);
 
-        var lblVariant = UiKit.Text("变体 / UV", 13);
+        var form = new StackPanel();
+        form.Children.Add(UiKit.FormRow(L.T("来源"), modeRow));
+        form.Children.Add(UiKit.FormRow(L.T("工程名称"), _name));
+        form.Children.Add(UiKit.FormRow(L.T("保存位置"), parentRow));
+
+        // Official vehicle block
+        _officialBlock.Children.Add(UiKit.FormRow(L.T("车辆"), _vehicleCombo));
+        var lblVariant = UiKit.Text(L.T("变体 / UV"), 13);
         lblVariant.Margin = new Thickness(0, 0, 0, 6);
         _variantBlock.Children.Add(lblVariant);
         _variantBlock.Children.Add(_variantCombo);
         _variantBlock.Margin = new Thickness(0, 0, 0, 10);
         _variantBlock.Visibility = Visibility.Collapsed;
-        form.Children.Add(_variantBlock);
-
-        form.Children.Add(UiKit.FormRow("UV 信息", _vehicleInfo));
+        _officialBlock.Children.Add(_variantBlock);
+        _officialBlock.Children.Add(UiKit.FormRow(L.T("UV 信息"), _vehicleInfo));
         _scanStatus.Margin = new Thickness(0, 4, 0, 0);
-        form.Children.Add(_scanStatus);
+        _officialBlock.Children.Add(_scanStatus);
+        form.Children.Add(_officialBlock);
 
-        _create = UiKit.Btn("创建工程并复制 UV", true, OnCreate);
+        // Custom vehicle block
+        var pkgRow = new StackPanel { Orientation = Orientation.Horizontal };
+        pkgRow.Children.Add(_customPackage);
+        var btnPkgZip = UiKit.Btn(L.T("选择 zip…"), false, PickPackageZip);
+        btnPkgZip.Margin = new Thickness(8, 0, 0, 0);
+        var btnPkgDir = UiKit.Btn(L.T("选择文件夹…"), false, PickPackageDir);
+        btnPkgDir.Margin = new Thickness(8, 0, 0, 0);
+        pkgRow.Children.Add(btnPkgZip);
+        pkgRow.Children.Add(btnPkgDir);
+
+        var uvRow = new StackPanel { Orientation = Orientation.Horizontal };
+        uvRow.Children.Add(_customUv);
+        var btnUv = UiKit.Btn(L.T("选择 UV 图片…"), false, PickCustomUv);
+        btnUv.Margin = new Thickness(8, 0, 0, 0);
+        uvRow.Children.Add(btnUv);
+
+        _customBlock.Children.Add(UiKit.FormRow(L.T("车辆 ID"), _customId));
+        _customBlock.Children.Add(UiKit.FormRow(L.T("显示名称"), _customName));
+        _customBlock.Children.Add(UiKit.FormRow(L.T("车辆包"), pkgRow));
+        _customBlock.Children.Add(UiKit.FormRow(L.T("UV 底图"), uvRow));
+        _customBlock.Children.Add(UiKit.FormRow(L.T("说明"), _customInfo));
+        _customBlock.Visibility = Visibility.Collapsed;
+        form.Children.Add(_customBlock);
+
+        _create = UiKit.Btn(L.T("创建工程并复制 UV"), true, OnCreate);
         _create.IsEnabled = false;
-        _rescan = UiKit.Btn("重新扫描", false, () => { if (!_scanning) _ = ScanAsync(); });
-        var back = UiKit.Btn("返回首页", false, () =>
+        _rescan = UiKit.Btn(L.T("重新扫描"), false, () => { if (!_scanning) _ = ScanAsync(); });
+        var back = UiKit.Btn(L.T("返回首页"), false, () =>
         {
             _main.SaveQuietly();
             _main.ShowStart();
@@ -84,8 +127,29 @@ public class SetupPanel : UserControl
         };
 
         _parent.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BeamAnimationPaintStudio");
-        _name.Text = "我的动画涂装";
-        Loaded += (_, __) => { if (!_ready && !_scanning) _ = ScanAsync(); };
+        _name.Text = L.T("我的动画涂装");
+        _customInfo.Text = L.T("车辆包用于生成材质模板：可填 .zip 或解包后的车辆文件夹；留空时程序会优先在游戏目录 content\\vehicles\\<车辆ID>.zip 查找，其次在 BeamNG 用户目录的 mods\\unpacked\\<车辆ID> 查找。\nUV 底图留空时使用黑色画布（2048×2048）。车辆 ID 只允许字母、数字和下划线。");
+        ApplyMode();
+        Loaded += (_, __) => { if (_modeOfficial.IsChecked == true && !_ready && !_scanning) _ = ScanAsync(); };
+    }
+
+    private bool IsCustom => _modeCustom.IsChecked == true;
+
+    private void ApplyMode()
+    {
+        bool custom = IsCustom;
+        _officialBlock.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
+        _customBlock.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+        _rescan.IsEnabled = !custom && !_scanning;
+        if (custom)
+        {
+            _create.IsEnabled = true;
+        }
+        else
+        {
+            _create.IsEnabled = _ready;
+            if (!_ready && !_scanning) _ = ScanAsync();
+        }
     }
 
     private async Task ScanAsync()
@@ -96,15 +160,15 @@ public class SetupPanel : UserControl
         _create.IsEnabled = false;
         _rescan.IsEnabled = false;
         _scanStatus.Foreground = UiKit.Muted;
-        _scanStatus.Text = "正在扫描游戏车型（读取游戏压缩包，可能需要几秒）…";
+        _scanStatus.Text = L.T("正在扫描游戏车型（读取游戏压缩包，可能需要几秒）…");
 
         string game = _main.GameDir;
         if (string.IsNullOrWhiteSpace(game) || !Directory.Exists(Path.Combine(game, "content", "vehicles")))
         {
-            _scanStatus.Text = "游戏目录无效，无法扫描车型。请先通过右上角“切换游戏目录”设置。";
+            _scanStatus.Text = L.T("游戏目录无效，无法扫描官方车型。请通过右上角“切换游戏目录”设置，或改用自定义 mod 车辆。");
             _scanStatus.Foreground = UiKit.Red;
             _scanning = false;
-            _rescan.IsEnabled = true;
+            _rescan.IsEnabled = !IsCustom;
             return;
         }
 
@@ -126,7 +190,7 @@ public class SetupPanel : UserControl
             }
             else
             {
-                _scanStatus.Text = "扫描完成：找到 " + _vehicles.Count + " 款可驾驶车辆。";
+                _scanStatus.Text = L.F("扫描完成：找到 {0} 款可驾驶车辆。", _vehicles.Count);
                 _scanStatus.Foreground = UiKit.Muted;
             }
             _vehicleCombo.ItemsSource = _vehicles;
@@ -137,17 +201,17 @@ public class SetupPanel : UserControl
                 _variantBlock.Visibility = Visibility.Collapsed;
             }
             _ready = _vehicles.Count > 0;
-            _create.IsEnabled = _ready;
+            if (!IsCustom) _create.IsEnabled = _ready;
         }
         catch (Exception ex)
         {
-            _scanStatus.Text = "扫描失败：" + ex.Message;
+            _scanStatus.Text = L.T("扫描失败：") + ex.Message;
             _scanStatus.Foreground = UiKit.Red;
         }
         finally
         {
             _scanning = false;
-            _rescan.IsEnabled = true;
+            _rescan.IsEnabled = !IsCustom;
         }
     }
 
@@ -177,84 +241,64 @@ public class SetupPanel : UserControl
 
         if (string.IsNullOrEmpty(sv.UvEntry))
         {
-            _vehicleInfo.Text = "未在该车辆包中找到可用 UV，无法创建工程。";
+            _vehicleInfo.Text = L.T("未在该车辆包中找到可用 UV，无法创建工程。");
             _vehicleInfo.Foreground = UiKit.Red;
             return;
         }
         _vehicleInfo.Foreground = UiKit.Muted;
         _vehicleInfo.Text =
-            "UV 条目：" + sv.UvEntry + "\n" +
-            "变体类型：" + (string.Equals(sv.Kind, "attachment", StringComparison.OrdinalIgnoreCase) ? "附件（如货箱）" : "车身") +
-            (v.Known ? "" : "  ·  未收录车型（从车辆包动态发现）");
+            L.T("UV 条目：") + sv.UvEntry + "\n" +
+            L.T("变体类型：") + (string.Equals(sv.Kind, "attachment", StringComparison.OrdinalIgnoreCase) ? L.T("附件（如货箱）") : L.T("车身")) +
+            (v.Known ? "" : "  ·  " + L.T("未收录车型（从车辆包动态发现）"));
     }
 
     private void OnBrowseParent()
     {
-        var folder = DialogUtil.PickFolder(_main, "选择工程保存位置", _parent.Text);
+        var folder = DialogUtil.PickFolder(_main, L.T("选择工程保存位置"), _parent.Text);
         if (!string.IsNullOrWhiteSpace(folder)) _parent.Text = folder;
+    }
+
+    private void PickPackageZip()
+    {
+        string f = DialogUtil.PickFile(_main, L.T("选择车辆包 zip"), "ZIP (*.zip)|*.zip|" + L.T("所有文件 (*.*)") + "|*.*");
+        if (!string.IsNullOrWhiteSpace(f)) _customPackage.Text = f;
+    }
+
+    private void PickPackageDir()
+    {
+        string d = DialogUtil.PickFolder(_main, L.T("选择解包的车辆文件夹"), _customPackage.Text);
+        if (!string.IsNullOrWhiteSpace(d)) _customPackage.Text = d;
+    }
+
+    private void PickCustomUv()
+    {
+        string f = DialogUtil.PickFile(_main, L.T("选择 UV 底图（PNG/JPG）"),
+            "Image (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|" + L.T("所有文件 (*.*)") + "|*.*");
+        if (!string.IsNullOrWhiteSpace(f)) _customUv.Text = f;
     }
 
     private void OnCreate()
     {
+        if (IsCustom)
+        {
+            CreateCustom();
+            return;
+        }
         var v = _vehicleCombo.SelectedItem as ScannedVehicle;
         var sv = _variantCombo.SelectedItem as ScannedVariant;
         if (!_ready || v == null || sv == null)
         {
-            UiKit.ShowError(_main, "无法创建工程", "请先选择有效的车辆和变体（等待扫描完成）。");
+            UiKit.ShowError(_main, L.T("无法创建工程"), L.T("请先选择有效的车辆和变体（等待扫描完成）。"));
             return;
         }
         if (string.IsNullOrEmpty(sv.UvEntry))
         {
-            UiKit.ShowError(_main, "缺少 UV", "该车辆没有找到可用的 UV 贴图，无法创建工程。");
+            UiKit.ShowError(_main, L.T("缺少 UV"), L.T("该车辆没有找到可用的 UV 贴图，无法创建工程。"));
             return;
         }
 
         string name = (_name.Text ?? "").Trim();
-        if (name.Length == 0)
-        {
-            UiKit.ShowError(_main, "工程名称", "请填写工程名称。");
-            return;
-        }
-        if (name == "." || name == ".." || name.EndsWith(".") || name.EndsWith(" "))
-        {
-            UiKit.ShowError(_main, "工程名称", "工程名称不能以点或空格结尾。");
-            return;
-        }
-        var invalid = Path.GetInvalidFileNameChars();
-        if (name.IndexOfAny(invalid) >= 0)
-        {
-            UiKit.ShowError(_main, "工程名称", "工程名称不能包含下列字符：\\ / : * ? \" < > |");
-            return;
-        }
-
-        string parent = (_parent.Text ?? "").Trim();
-        if (parent.Length == 0)
-        {
-            UiKit.ShowError(_main, "保存位置", "请选择工程保存位置。");
-            return;
-        }
-        string target;
-        try
-        {
-            parent = Path.GetFullPath(parent);
-            Directory.CreateDirectory(parent);
-            target = Path.GetFullPath(Path.Combine(parent, name));
-            if (!target.StartsWith(parent.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            {
-                UiKit.ShowError(_main, "保存位置", "工程保存路径无效。");
-                return;
-            }
-        }
-        catch (Exception ex)
-        {
-            UiKit.ShowError(_main, "保存位置", "无法创建保存目录：\n" + ex.Message);
-            return;
-        }
-        if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any())
-        {
-            UiKit.ShowError(_main, "保存位置", "目标文件夹已存在且不为空：\n" + target + "\n请更换工程名称或保存位置。");
-            return;
-        }
+        if (!ValidateProjectNameAndParent(name, out string parent, out string target)) return;
 
         string game = _main.GameDir;
         string uvExt = Path.GetExtension(sv.UvEntry);
@@ -267,14 +311,14 @@ public class SetupPanel : UserControl
         }
         catch (Exception ex)
         {
-            UiKit.ShowError(_main, "保存位置", "无法创建工程文件夹：\n" + ex.Message);
+            UiKit.ShowError(_main, L.T("保存位置"), L.T("无法创建工程文件夹：") + "\n" + ex.Message);
             return;
         }
 
         string error;
         if (!VehicleScanner.ExtractUv(game, v.Id, sv.UvEntry, uvFull, out error))
         {
-            UiKit.ShowError(_main, "复制 UV 失败", error);
+            UiKit.ShowError(_main, L.T("复制 UV 失败"), error);
             return;
         }
 
@@ -301,20 +345,173 @@ public class SetupPanel : UserControl
             GameVersion = build,
             UvSourceZip = Path.Combine(game, "content", "vehicles", v.Id + ".zip"),
             UvSourceEntry = sv.UvEntry,
+            VehicleSource = "",
             ModId = "baps_" + Guid.NewGuid().ToString("N").Substring(0, 10),
             SkinName = "",
             Layers = new List<Layer>(),
             Export = new ExportSettings(),
         };
         project.SkinName = project.ModId;
+        FinishCreate(project, target);
+    }
 
+    private bool ValidateProjectNameAndParent(string name, out string parent, out string target)
+    {
+        parent = ""; target = "";
+        if (name.Length == 0)
+        {
+            UiKit.ShowError(_main, L.T("工程名称"), L.T("请填写工程名称。"));
+            return false;
+        }
+        if (name == "." || name == ".." || name.EndsWith(".") || name.EndsWith(" "))
+        {
+            UiKit.ShowError(_main, L.T("工程名称"), L.T("工程名称不能以点或空格结尾。"));
+            return false;
+        }
+        var invalid = Path.GetInvalidFileNameChars();
+        if (name.IndexOfAny(invalid) >= 0)
+        {
+            UiKit.ShowError(_main, L.T("工程名称"), L.T("工程名称不能包含下列字符：\\ / : * ? \" < > |"));
+            return false;
+        }
+        parent = (_parent.Text ?? "").Trim();
+        if (parent.Length == 0)
+        {
+            UiKit.ShowError(_main, L.T("保存位置"), L.T("请选择工程保存位置。"));
+            return false;
+        }
+        try
+        {
+            parent = Path.GetFullPath(parent);
+            Directory.CreateDirectory(parent);
+            target = Path.GetFullPath(Path.Combine(parent, name));
+            if (!target.StartsWith(parent.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                UiKit.ShowError(_main, L.T("保存位置"), L.T("工程保存路径无效。"));
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            UiKit.ShowError(_main, L.T("保存位置"), L.T("无法创建保存目录：") + "\n" + ex.Message);
+            return false;
+        }
+        if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any())
+        {
+            UiKit.ShowError(_main, L.T("保存位置"), L.T("目标文件夹已存在且不为空：") + "\n" + target + "\n" + L.T("请更换工程名称或保存位置。"));
+            return false;
+        }
+        try
+        {
+            Directory.CreateDirectory(target);
+        }
+        catch (Exception ex)
+        {
+            UiKit.ShowError(_main, L.T("保存位置"), L.T("无法创建工程文件夹：") + "\n" + ex.Message);
+            return false;
+        }
+        return true;
+    }
+
+    private void CreateCustom()
+    {
+        string id = (_customId.Text ?? "").Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(id, "^[A-Za-z][A-Za-z0-9_]*$"))
+        {
+            UiKit.ShowError(_main, L.T("车辆 ID"), L.T("车辆 ID 必须以字母开头，只包含字母、数字和下划线（例如 my_car）。"));
+            return;
+        }
+        string name = (_name.Text ?? "").Trim();
+        if (!ValidateProjectNameAndParent(name, out string parent, out string target)) return;
+
+        string uvSrc = (_customUv.Text ?? "").Trim().Trim('"');
+        string uvRel;
+        int cw, ch;
+        string uvFull;
+        if (uvSrc.Length > 0)
+        {
+            if (!File.Exists(uvSrc))
+            {
+                UiKit.ShowError(_main, L.T("UV 底图"), L.T("指定的 UV 图片不存在：") + "\n" + uvSrc);
+                return;
+            }
+            string ext = Path.GetExtension(uvSrc).ToLowerInvariant();
+            if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".bmp")
+            {
+                UiKit.ShowError(_main, L.T("UV 底图"), L.T("UV 底图只支持 PNG、JPG 或 BMP 图片。"));
+                return;
+            }
+            uvRel = "uv/uv" + ext;
+            uvFull = Path.Combine(target, uvRel);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(uvFull)!);
+                File.Copy(uvSrc, uvFull, true);
+            }
+            catch (Exception ex)
+            {
+                UiKit.ShowError(_main, L.T("UV 底图"), ex.Message);
+                return;
+            }
+            if (!MediaUtil.TryGetImageSize(uvFull, out cw, out ch) || cw <= 0 || ch <= 0)
+            {
+                cw = 1024; ch = 1024;
+            }
+        }
+        else
+        {
+            cw = 2048; ch = 2048;
+            uvRel = "uv/uv.png";
+            uvFull = Path.Combine(target, uvRel);
+            if (!PaintEngine.CreateCanvasFile(cw, ch, uvFull, black: true))
+            {
+                UiKit.ShowError(_main, L.T("UV 底图"), L.T("无法创建黑色 UV 画布。"));
+                return;
+            }
+        }
+
+        string pkg = (_customPackage.Text ?? "").Trim().Trim('"');
+        if (pkg.Length > 0 && !File.Exists(pkg) && !Directory.Exists(pkg))
+        {
+            UiKit.ShowError(_main, L.T("车辆包"), L.T("指定的车辆包不存在（应为 zip 或解包后的车辆文件夹）：") + "\n" + pkg);
+            return;
+        }
+        string display = (_customName.Text ?? "").Trim();
+        if (display.Length == 0) display = id;
+
+        var project = new Project
+        {
+            Name = name,
+            VehicleId = id,
+            VariantId = "base",
+            VehicleName = display,
+            VariantLabel = L.T("自定义"),
+            Kind = "custom",
+            UvFile = uvRel,
+            CanvasWidth = cw,
+            CanvasHeight = ch,
+            GameVersion = AppState.Config.BuildId ?? "",
+            UvSourceZip = uvSrc,
+            UvSourceEntry = "",
+            VehicleSource = pkg,
+            ModId = "baps_" + Guid.NewGuid().ToString("N").Substring(0, 10),
+            SkinName = "",
+            Layers = new List<Layer>(),
+            Export = new ExportSettings(),
+        };
+        project.SkinName = project.ModId;
+        FinishCreate(project, target);
+    }
+
+    private void FinishCreate(Project project, string target)
+    {
         try
         {
             ProjectService.Save(project, target);
         }
         catch (Exception ex)
         {
-            UiKit.ShowError(_main, "保存工程失败", ex.Message);
+            UiKit.ShowError(_main, L.T("保存工程失败"), ex.Message);
             return;
         }
 
@@ -325,6 +522,6 @@ public class SetupPanel : UserControl
         ConfigService.Save(AppState.Config);
 
         _main.ShowEditor();
-        _main.SetStatus("已创建工程：" + project.Name + "（" + project.VehicleName + " / " + project.VariantLabel + "）");
+        _main.SetStatus(L.T("已创建工程：") + project.Name + "（" + project.VehicleName + " / " + project.VariantLabel + "）");
     }
 }

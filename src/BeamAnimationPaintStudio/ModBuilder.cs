@@ -41,7 +41,7 @@ public static class ModBuilder
     public static ExportResult Export(Project project, string projectDir, string gameDir, string outputDir, Action<string> log = null)
     {
         var res = new ExportResult();
-        void L(string s)
+        void Log(string s)
         {
             res.Log += s + "\n";
             try { log?.Invoke(s); } catch { }
@@ -49,53 +49,71 @@ public static class ModBuilder
 
         try
         {
-            if (project == null) throw new Exception("没有打开工程。");
-            if (string.IsNullOrWhiteSpace(gameDir) ||
-                !Directory.Exists(Path.Combine(gameDir, "content", "vehicles")))
-                throw new Exception("游戏目录无效，无法生成模组。");
-            if (string.IsNullOrWhiteSpace(outputDir)) throw new Exception("请选择输出目录。");
+            if (project == null) throw new Exception(L.T("没有打开工程。"));
+            if (string.IsNullOrWhiteSpace(outputDir)) throw new Exception(L.T("请选择输出目录。"));
+            string vid = (project.VehicleId ?? "").Trim();
+            if (!Regex.IsMatch(vid, "^[A-Za-z0-9_]+$"))
+                throw new Exception(L.F("车辆 ID 无效（只允许字母、数字和下划线）：{0}", vid));
+            var catalogRules = CatalogService.GetRules(vid, project.VariantId);
+            bool knownOfficial = catalogRules != null && catalogRules.Count > 0;
+            bool gameOk = !string.IsNullOrWhiteSpace(gameDir) &&
+                          Directory.Exists(Path.Combine(gameDir, "content", "vehicles"));
+            if (!gameOk && knownOfficial)
+                throw new Exception(L.T("游戏目录无效，无法生成模组。"));
             if (string.IsNullOrWhiteSpace(FfmpegService.FfmpegPath))
             {
                 FfmpegService.Init();
                 if (string.IsNullOrWhiteSpace(FfmpegService.FfmpegPath))
-                    throw new Exception("未找到 FFmpeg（ffmpeg.exe），无法转码视频。");
+                    throw new Exception(L.T("未找到 FFmpeg（ffmpeg.exe），无法转码视频。"));
             }
 
             string modId = MakeModId(project.ModId);
             string skinName = MakeSkinName(project.SkinName, modId);
             string tag = "@" + skinName + "_livery";
-            string partName = project.VehicleId + "_skin_" + skinName;
+            string partName = vid + "_skin_" + skinName;
             project.ModId = modId;
             project.SkinName = skinName;
 
             string uvPath = Path.Combine(projectDir, project.UvFile ?? "");
             if (!File.Exists(uvPath))
-                throw new Exception("找不到工程 UV 文件：" + uvPath);
+                throw new Exception(L.F("找不到工程 UV 文件：{0}", uvPath));
 
-            // Validate layers and compute total duration.
-            double total = 0;
-            bool anyTimed = false;
+            // Validate visible layers and compute total duration.
+            bool anyVisible = false;
             foreach (var layer in project.Layers ?? new List<Layer>())
             {
                 layer.Missing = string.IsNullOrWhiteSpace(layer.SourcePath) || !File.Exists(layer.SourcePath);
+                if (!layer.Visible)
+                {
+                    Log(L.F("跳过不可见图层：{0}", layer.Name ?? ""));
+                    continue;
+                }
+                anyVisible = true;
                 if (layer.Missing)
                 {
-                    string shown = string.IsNullOrWhiteSpace(layer.SourcePath) ? "（无路径）" : layer.SourcePath;
-                    throw new Exception("图层“" + (layer.Name ?? "") + "”的源文件不存在：\n" + shown +
-                        "\n请重新指定素材或移除该图层。");
+                    string shown = string.IsNullOrWhiteSpace(layer.SourcePath) ? L.T("（无路径）") : layer.SourcePath;
+                    throw new Exception(L.F("图层“{0}”的源文件不存在：\n{1}\n请重新指定素材或移除该图层。", layer.Name ?? "", shown));
                 }
                 string ext = Path.GetExtension(layer.SourcePath);
                 if (!ImageExts.Contains(ext) && !VideoExts.Contains(ext))
-                    throw new Exception("图层“" + (layer.Name ?? "") + "”的素材格式不受支持：" + ext);
-                if (layer.BaseDuration > 0 && layer.Speed > 0)
+                    throw new Exception(L.F("图层“{0}”的素材格式不受支持：{1}", layer.Name ?? "", ext));
+                if (layer.Speed <= 0)
+                    throw new Exception(L.F("图层“{0}”的速度必须大于 0。", layer.Name ?? ""));
+                layer.Opacity = Math.Clamp(layer.Opacity, 0, 1);
+                if (layer.Length > 1800)
+                    throw new Exception(L.F("图层“{0}”的显示时长超过 30 分钟。", layer.Name ?? ""));
+                if (Timing.IsTimed(layer))
                 {
-                    anyTimed = true;
-                    double end = Math.Max(0, layer.Start) + layer.BaseDuration / layer.Speed;
-                    if (end > total) total = end;
+                    if (layer.TrimStart >= layer.BaseDuration)
+                        throw new Exception(L.F("图层“{0}”的原素材起点超过了素材时长。", layer.Name ?? ""));
+                    if (Timing.End(layer) > 1800.0001)
+                        throw new Exception(L.F("图层“{0}”的结束时间超过 30 分钟，请调整开始时间/速度/时长。", layer.Name ?? ""));
                 }
             }
-            if (!anyTimed || total <= 0) total = 1.0;
-            if (total > 1800) throw new Exception("导出时长超过 30 分钟，请检查素材时长和图层速度。");
+            if (!anyVisible) throw new Exception(L.T("工程中没有可见图层，无法导出。"));
+            if (project.TimelineDuration > 1800)
+                throw new Exception(L.T("导出时长超过 30 分钟，请检查素材时长和图层速度。"));
+            double total = Timing.Total(project);
 
             // Output geometry and encoding parameters.
             int fps = project.Export?.Fps ?? 30;
@@ -127,14 +145,14 @@ public static class ModBuilder
             Directory.CreateDirectory(outRoot);
             string modDir = Path.GetFullPath(Path.Combine(outRoot, modId));
             if (!modDir.StartsWith(outRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                throw new Exception("输出路径无效。");
+                throw new Exception(L.T("输出路径无效。"));
             if (Directory.Exists(modDir))
             {
-                L("输出目录已存在，覆盖：" + modDir);
+                Log(L.F("输出目录已存在，覆盖：{0}", modDir));
                 Directory.Delete(modDir, true);
             }
             Directory.CreateDirectory(modDir);
-            string vehiclesDir = Path.Combine(modDir, "vehicles", project.VehicleId);
+            string vehiclesDir = Path.Combine(modDir, "vehicles", vid);
             string htmlPath = Path.Combine(vehiclesDir, skinName + ".html");
             string jbeamPath = Path.Combine(vehiclesDir, skinName + ".jbeam");
             string materialsPath = Path.Combine(vehiclesDir, skinName + ".materials.json");
@@ -144,11 +162,11 @@ public static class ModBuilder
             Directory.CreateDirectory(vehiclesDir);
             Directory.CreateDirectory(Path.GetDirectoryName(luaPath)!);
 
-            L("开始导出：" + project.Name + " / " + project.VehicleName + " / " + (project.VariantLabel ?? ""));
-            L("视频参数：" + w + "x" + h + " @ " + fps + "fps，码率 " + mbps.ToString("0.###", Inv) + " Mbps，时长 " + total.ToString("0.###", Inv) + "s");
-            L("转码中（FFmpeg VP9）…");
+            Log(L.F("开始导出：{0} / {1} / {2}", project.Name, project.VehicleName, project.VariantLabel ?? ""));
+            Log(L.F("视频参数：{0}x{1} @ {2}fps，码率 {3} Mbps，时长 {4}s", w, h, fps, mbps.ToString("0.###", Inv), total.ToString("0.###", Inv)));
+            Log(L.T("转码中（FFmpeg VP9）…"));
 
-            string graph = BuildFilterGraph(project, w, h, fps, total, out var inputs);
+            string graph = BuildFilterGraph(project, w, h, fps, out var inputs);
             var args = new List<string> { "-y", "-hide_banner", "-loglevel", "error" };
             args.Add("-loop"); args.Add("1"); args.Add("-framerate"); args.Add(fps.ToString(Inv));
             args.Add("-i"); args.Add(uvPath);
@@ -169,13 +187,15 @@ public static class ModBuilder
             {
                 string err = (run.stderr ?? "").Trim();
                 if (err.Length > 1500) err = err.Substring(err.Length - 1500);
-                throw new Exception("FFmpeg 转码失败（退出码 " + run.code + "）。\n" + err);
+                throw new Exception(L.F("FFmpeg 转码失败（退出码 {0}）。\n{1}", run.code, err));
             }
-            L("视频已生成：" + videoPath + "（" + (new FileInfo(videoPath).Length / 1024) + " KiB）");
+            Log(L.F("视频已生成：{0}（{1} KiB）", videoPath, new FileInfo(videoPath).Length / 1024));
 
             // Materials, cloned from the official vehicle package.
-            string materialsJson = BuildMaterials(project, gameDir, skinName, tag, res.Warnings, L);
+            string materialsJson = BuildMaterials(project, gameDir, skinName, tag, res.Warnings, Log);
             WriteText(materialsPath, materialsJson);
+            if (!knownOfficial)
+                res.Warnings.Add(L.F("自定义/未收录车辆：皮肤部件名与材质键按惯例生成（{0}）。若游戏内未出现该皮肤，请在对应的车辆 mod 中核对皮肤部件命名与材质前缀。", partName));
 
             // Paint part.
             var info = new JsonObject
@@ -205,7 +225,7 @@ public static class ModBuilder
             // Lua extension.
             string lua = LoadTemplate("paint.lua");
             lua = lua.Replace("__TAG__", tag)
-                .Replace("__VEHID__", project.VehicleId)
+                .Replace("__VEHID__", vid)
                 .Replace("__SKIN__", skinName)
                 .Replace("__W__", w.ToString(Inv))
                 .Replace("__H__", h.ToString(Inv))
@@ -225,22 +245,23 @@ public static class ModBuilder
             WriteText(Path.Combine(modDir, "mod_info.json"), modInfo.ToJsonString(JsonUtil.WriteOpts));
 
             var readme = new StringBuilder();
-            readme.AppendLine("BeamAnimationPaintStudio 生成的动画涂装模组");
+            readme.AppendLine(L.T("BeamAnimationPaintStudio 生成的动画涂装模组"));
             readme.AppendLine("==============================================");
             readme.AppendLine();
-            readme.AppendLine("工程：" + project.Name);
-            readme.AppendLine("车辆：" + project.VehicleName + "（" + project.VehicleId + "） / " + (project.VariantLabel ?? ""));
-            readme.AppendLine("皮肤：" + skinName + "（选择喷漆时可见，部件名 " + partName + "）");
-            readme.AppendLine("调试叠加：" + ((project.Export?.Debug ?? false) ? "开启" : "关闭"));
-            readme.AppendLine("视频：" + w + "x" + h + " @" + fps + "fps，" + mbps.ToString("0.###", Inv) + " Mbps，VP9 WebM，静音");
+            readme.AppendLine(L.F("工程：{0}", project.Name));
+            readme.AppendLine(L.F("车辆：{0}（{1}） / {2}", project.VehicleName, project.VehicleId, project.VariantLabel ?? ""));
+            readme.AppendLine(L.F("皮肤：{0}（选择喷漆时可见，部件名 {1}）", skinName, partName));
+            readme.AppendLine(L.F("调试叠加：{0}", (project.Export?.Debug ?? false) ? L.T("开启") : L.T("关闭")));
+            readme.AppendLine(L.F("工程总时长：{0} 秒；不可见图层不会导出；不透明度按工程设置处理。", total.ToString("0.###", Inv)));
+            readme.AppendLine(L.F("视频：{0}x{1} @{2}fps，{3} Mbps，VP9 WebM，静音", w, h, fps, mbps.ToString("0.###", Inv)));
             readme.AppendLine();
-            readme.AppendLine("安装：把本文件夹（或 zip）复制到 BeamNG.drive 用户目录的 mods 文件夹，");
-            readme.AppendLine("      例如 <用户数据目录>\\mods\\unpacked\\，然后在车辆配置里选择该皮肤。");
-            readme.AppendLine("车辆 UV 来源：游戏自身 content\\vehicles 中的官方车辆数据（未随本软件分发）。");
-            readme.AppendLine("游戏版本：" + (project.GameVersion ?? ""));
+            readme.AppendLine(L.T("安装：把本文件夹（或 zip）复制到 BeamNG.drive 用户目录的 mods 文件夹，"));
+            readme.AppendLine(L.T("      例如 <用户数据目录>\\mods\\unpacked\\，然后在车辆配置里选择该皮肤。"));
+            readme.AppendLine(L.T("车辆 UV 来源：游戏自身 content\\vehicles 中的官方车辆数据（未随本软件分发）。"));
+            readme.AppendLine(L.F("游戏版本：{0}", project.GameVersion ?? ""));
             WriteText(Path.Combine(modDir, "README.txt"), readme.ToString());
 
-            L("生成模组文件：" + modDir);
+            Log(L.F("生成模组文件：{0}", modDir));
 
             // Zip package.
             string zipPath = Path.Combine(outRoot, modId + ".zip");
@@ -248,27 +269,198 @@ public static class ModBuilder
             {
                 if (File.Exists(zipPath)) File.Delete(zipPath);
                 ZipFile.CreateFromDirectory(modDir, zipPath, CompressionLevel.Optimal, false);
-                L("已打包：" + zipPath);
+                Log(L.F("已打包：{0}", zipPath));
             }
             catch (Exception ex)
             {
-                res.Warnings.Add("打包 zip 失败（模组文件夹仍可用）：" + ex.Message);
+                res.Warnings.Add(L.F("打包 zip 失败（模组文件夹仍可用）：{0}", ex.Message));
             }
 
             res.Ok = true;
             res.ModDir = modDir;
             res.ZipPath = File.Exists(zipPath) ? zipPath : "";
             res.VideoPath = videoPath;
-            L("导出完成。");
+            Log(L.T("导出完成。"));
             return res;
         }
         catch (Exception ex)
         {
             res.Ok = false;
             res.Error = ex.Message;
-            L("导出失败：" + ex.Message);
+            Log(L.F("导出失败：{0}", ex.Message));
             return res;
         }
+    }
+
+    public static void ResolveOutputSize(Project project, out int w, out int h)
+    {
+        int cw = project?.CanvasWidth > 0 ? project.CanvasWidth : 1024;
+        int ch = project?.CanvasHeight > 0 ? project.CanvasHeight : 1024;
+        int rw = project?.Export?.ResolutionWidth ?? 0;
+        int rh = project?.Export?.ResolutionHeight ?? 0;
+        if (rw <= 0 && rh <= 0) { rw = cw; rh = ch; }
+        else if (rw <= 0) rw = (int)Math.Round(rh * (double)cw / Math.Max(1, ch));
+        else if (rh <= 0) rh = (int)Math.Round(rw * (double)ch / Math.Max(1, cw));
+        w = Even(Math.Clamp(rw, 64, 4096));
+        h = Even(Math.Clamp(rh, 64, 4096));
+    }
+
+    public static double RecommendedMbps(int width, int height, int fps)
+    {
+        double v = width * (double)height * Math.Max(1, fps) * 0.08 / 1000000.0;
+        return Math.Round(Math.Clamp(v, 0.5, 80.0), 1);
+    }
+
+    private static string ResolveVehicleZip(Project project, string gameDir, out string tempZip,
+        List<string> warnings, Action<string> log)
+    {
+        tempZip = null;
+        string vid = (project.VehicleId ?? "").Trim();
+        string src = (project.VehicleSource ?? "").Trim().Trim('"');
+        if (src.Length > 0)
+        {
+            if (File.Exists(src)) return src;
+            if (Directory.Exists(src))
+            {
+                tempZip = Path.Combine(Path.GetTempPath(), "baps_vehicle_" + Guid.NewGuid().ToString("N") + ".zip");
+                ZipFile.CreateFromDirectory(src, tempZip);
+                warnings?.Add(L.F("自定义车辆包是文件夹，已临时打包为 zip 用于生成材质：{0}", src));
+                log?.Invoke(L.F("自定义车辆包（文件夹）已临时打包：{0}", src));
+                return tempZip;
+            }
+            throw new Exception(L.F("工程指定的车辆包不存在：\n{0}\n请在工程中重新指定车辆包，或把该车辆包放回原位置。", src));
+        }
+        bool gameOk = !string.IsNullOrWhiteSpace(gameDir) &&
+                      Directory.Exists(Path.Combine(gameDir, "content", "vehicles"));
+        if (gameOk)
+        {
+            string official = Path.Combine(gameDir, "content", "vehicles", vid + ".zip");
+            if (File.Exists(official)) return official;
+        }
+        var roots = new List<string>();
+        string env = Environment.GetEnvironmentVariable("BAPS_BEAMNG_USERDATA");
+        if (!string.IsNullOrWhiteSpace(env))
+        {
+            roots.Add(Path.Combine(env, "current"));
+            roots.Add(env);
+        }
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(local))
+        {
+            string ud = Path.Combine(local, "BeamNG.drive");
+            if (Directory.Exists(ud))
+            {
+                roots.Add(Path.Combine(ud, "current"));
+                try
+                {
+                    foreach (var d in Directory.GetDirectories(ud))
+                        roots.Add(Path.Combine(d, "current"));
+                }
+                catch { }
+            }
+        }
+        foreach (var r in roots)
+        {
+            if (string.IsNullOrWhiteSpace(r)) continue;
+            string unpacked = Path.Combine(r, "mods", "unpacked");
+            string dir = Path.Combine(unpacked, vid);
+            if (Directory.Exists(dir))
+            {
+                tempZip = Path.Combine(Path.GetTempPath(), "baps_vehicle_" + Guid.NewGuid().ToString("N") + ".zip");
+                ZipFile.CreateFromDirectory(dir, tempZip);
+                warnings?.Add(L.F("从 BeamNG 用户目录找到解包的车辆 mod 并临时打包：{0}", dir));
+                log?.Invoke(L.F("使用用户目录车辆 mod：{0}", dir));
+                return tempZip;
+            }
+            string z = Path.Combine(r, "mods", vid + ".zip");
+            if (File.Exists(z)) return z;
+            string zu = Path.Combine(unpacked, vid + ".zip");
+            if (File.Exists(zu)) return zu;
+        }
+        throw new Exception(L.F("找不到车辆包：车辆 ID {0}\n请执行以下任一操作：\n1) 在工程中重新指定车辆包（zip 或解包文件夹）；\n2) 把官方车辆 zip 放在 <游戏目录>\\content\\vehicles\\{0}.zip；\n3) 把 mod 的车辆文件夹解压到 BeamNG 用户目录的 mods\\unpacked\\{0}。", vid));
+    }
+
+    public static ExportResult RenderPreview(Project project, string projectDir, string outputPath, Action<string> log = null)
+    {
+        var res = new ExportResult();
+        void Log(string s)
+        {
+            res.Log += s + "\n";
+            try { log?.Invoke(s); } catch { }
+        }
+        try
+        {
+            if (project == null) throw new Exception(L.T("没有打开工程。"));
+            if (string.IsNullOrWhiteSpace(outputPath)) throw new Exception(L.T("没有指定预览输出路径。"));
+            if (string.IsNullOrWhiteSpace(FfmpegService.FfmpegPath))
+            {
+                FfmpegService.Init();
+                if (string.IsNullOrWhiteSpace(FfmpegService.FfmpegPath))
+                    throw new Exception(L.T("未找到 FFmpeg（ffmpeg.exe），无法生成预览动画。"));
+            }
+            string uvPath = Path.Combine(projectDir, project.UvFile ?? "");
+            if (!File.Exists(uvPath)) throw new Exception(L.F("找不到工程 UV 文件：{0}", uvPath));
+            bool anyVisible = false;
+            foreach (var layer in project.Layers ?? new List<Layer>())
+            {
+                if (!layer.Visible) continue;
+                anyVisible = true;
+                if (string.IsNullOrWhiteSpace(layer.SourcePath) || !File.Exists(layer.SourcePath))
+                    throw new Exception(L.F("图层“{0}”的源文件不存在，无法生成预览。", layer.Name ?? ""));
+                string ext = Path.GetExtension(layer.SourcePath);
+                if (!ImageExts.Contains(ext) && !VideoExts.Contains(ext))
+                    throw new Exception(L.F("图层“{0}”的素材格式不受支持：{1}", layer.Name ?? "", ext));
+                if (layer.Speed <= 0)
+                    throw new Exception(L.F("图层“{0}”的速度必须大于 0。", layer.Name ?? ""));
+            }
+            if (!anyVisible) throw new Exception(L.T("工程中没有可见图层，无法生成预览。"));
+            double total = Timing.Total(project);
+            if (total > 300)
+            {
+                total = 300;
+                res.Warnings.Add(L.T("预览动画仅生成前 300 秒，完整时长请以实际导出为准。"));
+            }
+            int cw = project.CanvasWidth > 0 ? project.CanvasWidth : 1024;
+            int ch = project.CanvasHeight > 0 ? project.CanvasHeight : 1024;
+            int ph = 360;
+            int pw = Even(Math.Clamp((int)Math.Round(ph * (double)cw / Math.Max(1, ch)), 64, 2560));
+            int fps = 30;
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
+            string graph = BuildFilterGraph(project, pw, ph, fps, out var inputs);
+            var args = new List<string> { "-y", "-hide_banner", "-loglevel", "error" };
+            args.Add("-loop"); args.Add("1"); args.Add("-framerate"); args.Add(fps.ToString(Inv));
+            args.Add("-i"); args.Add(uvPath);
+            args.AddRange(inputs);
+            args.Add("-filter_complex"); args.Add(graph);
+            args.Add("-map"); args.Add("[vout]");
+            args.Add("-t"); args.Add(total.ToString("0.###", Inv));
+            args.Add("-r"); args.Add(fps.ToString(Inv));
+            args.Add("-c:v"); args.Add("libx264");
+            args.Add("-preset"); args.Add("veryfast");
+            args.Add("-crf"); args.Add("26");
+            args.Add("-pix_fmt"); args.Add("yuv420p");
+            args.Add("-movflags"); args.Add("+faststart");
+            args.Add("-an");
+            args.Add(outputPath);
+            Log(L.F("生成预览动画（{0}x{1}，前 {2} 秒）…", pw, ph, total.ToString("0.###", Inv)));
+            var run = FfmpegService.Run(FfmpegService.FfmpegPath, args, 0);
+            if (run.code != 0 || !File.Exists(outputPath) || new FileInfo(outputPath).Length == 0)
+            {
+                string err = (run.stderr ?? "").Trim();
+                if (err.Length > 1500) err = err.Substring(err.Length - 1500);
+                throw new Exception(L.F("生成预览失败（FFmpeg 退出码 {0}）。\n{1}", run.code, err));
+            }
+            res.Ok = true;
+            res.VideoPath = outputPath;
+            Log(L.F("预览已生成：{0}", outputPath));
+        }
+        catch (Exception ex)
+        {
+            res.Ok = false;
+            res.Error = ex.Message;
+            Log(L.F("预览生成失败：{0}", ex.Message));
+        }
+        return res;
     }
 
     private static readonly HashSet<string> VideoExts = new(StringComparer.OrdinalIgnoreCase)
@@ -300,16 +492,18 @@ public static class ModBuilder
         return v;
     }
 
-    private static string BuildFilterGraph(Project project, int w, int h, int fps, double total, out List<string> inputArgs)
+    private static string BuildFilterGraph(Project project, int w, int h, int fps, out List<string> inputArgs)
     {
-        var layers = project.Layers ?? new List<Layer>();
+        var layers = new List<Layer>();
+        foreach (var l in project.Layers ?? new List<Layer>())
+            if (l != null && l.Visible) layers.Add(l);
         inputArgs = new List<string>();
         var sb = new StringBuilder();
         sb.Append("[0:v]scale=").Append(w).Append(':').Append(h).Append(":flags=lanczos,setsar=1,format=rgba[bg];");
         for (int i = 0; i < layers.Count; i++)
         {
             var layer = layers[i];
-            string ext = Path.GetExtension(layer.SourcePath).ToLowerInvariant();
+            string ext = Path.GetExtension(layer.SourcePath ?? "").ToLowerInvariant();
             if (ImageExts.Contains(ext) && !ext.Equals(".gif", StringComparison.OrdinalIgnoreCase))
             {
                 inputArgs.Add("-loop"); inputArgs.Add("1");
@@ -323,20 +517,35 @@ public static class ModBuilder
             }
             int lw = Math.Max(2, (int)Math.Round(w * Math.Max(0.0001, layer.Width)));
             int lh = Math.Max(2, (int)Math.Round(h * Math.Max(0.0001, layer.Height)));
-            int x = (int)Math.Round(w * layer.X);
-            int y = (int)Math.Round(h * layer.Y);
+            int x = (int)Math.Round(w * Math.Clamp(layer.X, 0, 1));
+            int y = (int)Math.Round(h * Math.Clamp(layer.Y, 0, 1));
             double speed = layer.Speed > 0 ? layer.Speed : 1.0;
             double start = Math.Max(0, layer.Start);
+            bool timed = Timing.IsTimed(layer);
+            bool hasEnd = Timing.HasDuration(layer);
+            double end = hasEnd ? Timing.End(layer) : double.PositiveInfinity;
+            double opacity = Math.Clamp(layer.Opacity, 0, 1);
+
             sb.Append('[').Append(i + 1).Append(":v]scale=").Append(lw).Append(':').Append(lh)
                 .Append(":flags=lanczos,setsar=1,fps=").Append(fps.ToString(Inv)).Append(",format=rgba");
-            if (Math.Abs(speed - 1.0) > 0.0001)
+            if (timed && layer.TrimStart > 0.0001)
+                sb.Append(",trim=start=").Append(Math.Min(layer.TrimStart, layer.BaseDuration).ToString("0.####", Inv));
+            if (timed && Math.Abs(speed - 1.0) > 0.0001)
                 sb.Append(",setpts=(PTS-STARTPTS)/").Append(speed.ToString("0.####", Inv));
+            else if (timed && layer.TrimStart > 0.0001)
+                sb.Append(",setpts=PTS-STARTPTS");
+            if (opacity < 0.999)
+                sb.Append(",colorchannelmixer=aa=").Append(opacity.ToString("0.###", Inv));
             sb.Append("[l").Append(i).Append("];");
+
             string prev = i == 0 ? "bg" : "v" + (i - 1);
             sb.Append('[').Append(prev).Append("][l").Append(i).Append("]overlay=x=").Append(x)
                 .Append(":y=").Append(y).Append(":shortest=0");
-            if (start > 0.0001)
-                sb.Append(":enable='gte(t,").Append(start.ToString("0.###", Inv)).Append(")'");
+            var conds = new List<string>();
+            if (start > 0.0001) conds.Add("gte(t," + start.ToString("0.###", Inv) + ")");
+            if (!double.IsInfinity(end)) conds.Add("lt(t," + end.ToString("0.###", Inv) + ")");
+            if (conds.Count > 0)
+                sb.Append(":enable='").Append(string.Join("*", conds)).Append('\'');
             sb.Append("[v").Append(i).Append("];");
         }
         sb.Append('[').Append(layers.Count == 0 ? "bg" : "v" + (layers.Count - 1)).Append("]format=yuv420p[vout]");
@@ -346,7 +555,7 @@ public static class ModBuilder
     private static string LoadTemplate(string fileName)
     {
         string path = Path.Combine(AppContext.BaseDirectory, "data", "templates", fileName);
-        if (!File.Exists(path)) throw new Exception("缺少模板文件：" + path);
+        if (!File.Exists(path)) throw new Exception(L.F("缺少模板文件：{0}", path));
         return File.ReadAllText(path, Encoding.UTF8);
     }
 
@@ -361,13 +570,13 @@ public static class ModBuilder
     private static string BuildMaterials(Project project, string gameDir, string skinName, string tag,
         List<string> warnings, Action<string> log)
     {
-        string vehicleZip = Path.Combine(gameDir, "content", "vehicles", project.VehicleId + ".zip");
-        if (!File.Exists(vehicleZip)) throw new Exception("找不到车辆包：" + vehicleZip);
-
+        string vehicleZip = ResolveVehicleZip(project, gameDir, out string tempZip, warnings, log);
+        try
+        {
         var rules = CatalogService.GetRules(project.VehicleId, project.VariantId);
         if (rules == null || rules.Count == 0) rules = DiscoverGenericRules(vehicleZip, warnings);
         if (rules == null || rules.Count == 0)
-            throw new Exception("无法为车辆 " + project.VehicleId + " 找到可用的车身材质模板。");
+            throw new Exception(L.F("无法为车辆 {0} 找到可用的车身材质模板。", project.VehicleId));
 
         var root = new JsonObject();
         foreach (var rule in rules)
@@ -380,7 +589,7 @@ public static class ModBuilder
             var best = FindBestMaterial(sourceZip, prefix, warnings, !rule.Dynamic);
             if (best == null)
             {
-                warnings.Add("找不到材质前缀 " + prefix + "（" + Path.GetFileName(sourceZip) + "），已跳过。");
+                warnings.Add(L.F("找不到材质前缀 {0}（{1}），已跳过。", prefix, Path.GetFileName(sourceZip)));
                 continue;
             }
             string newKey = prefix + "." + skinName;
@@ -416,10 +625,18 @@ public static class ModBuilder
             double active = GetNumber(clone, "activeLayers");
             if (active < 2) SetNode(clone, "activeLayers", 2);
             if (!root.ContainsKey(newKey)) root[newKey] = clone;
-            log?.Invoke("材质：" + newKey + " ← " + best.Key + (rule.Dynamic ? "（动态）" : "（静态克隆）"));
+            log?.Invoke(L.F("材质：{0} ← {1}{2}", newKey, best.Key, rule.Dynamic ? L.T("（动态）") : L.T("（静态克隆）")));
         }
-        if (root.Count == 0) throw new Exception("未能生成任何材质（车辆 " + project.VehicleId + "）。");
+        if (root.Count == 0) throw new Exception(L.F("未能生成任何材质（车辆 {0}）。", project.VehicleId));
         return root.ToJsonString(JsonUtil.WriteOpts);
+        }
+        finally
+        {
+            if (tempZip != null)
+            {
+                try { File.Delete(tempZip); } catch { }
+            }
+        }
     }
 
     private static List<MaterialRule> DiscoverGenericRules(string vehicleZip, List<string> warnings)
@@ -462,12 +679,12 @@ public static class ModBuilder
         }
         catch (Exception ex)
         {
-            warnings.Add("通用材质探测失败：" + ex.Message);
+            warnings.Add(L.F("通用材质探测失败：{0}", ex.Message));
         }
         if (rules.Count > 6)
         {
-            warnings.Add("通用探测找到 " + rules.Count + " 个材质前缀，仅取前 6 个：" +
-                string.Join(", ", rules.Take(6).Select(r => r.Prefix)));
+            warnings.Add(L.F("通用探测找到 {0} 个材质前缀，仅取前 6 个：{1}", rules.Count,
+                string.Join(", ", rules.Take(6).Select(r => r.Prefix))));
             rules = rules.Take(6).ToList();
         }
         return rules;
@@ -524,7 +741,7 @@ public static class ModBuilder
         }
         catch (Exception ex)
         {
-            warnings.Add("读取 " + Path.GetFileName(zipPath) + " 失败：" + ex.Message);
+            warnings.Add(L.F("读取 {0} 失败：{1}", Path.GetFileName(zipPath), ex.Message));
         }
         return bestSkin ?? bestPlain ?? bestAny;
     }

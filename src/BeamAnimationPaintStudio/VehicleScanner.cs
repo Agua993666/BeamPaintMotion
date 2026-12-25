@@ -66,12 +66,12 @@ public static class VehicleScanner
     {
         error = "";
         var result = new List<ScannedVehicle>();
-        if (string.IsNullOrWhiteSpace(gameDir)) { error = "游戏目录为空。"; return result; }
+        if (string.IsNullOrWhiteSpace(gameDir)) { error = L.T("游戏目录为空。"); return result; }
         var vehiclesDir = Path.Combine(gameDir, "content", "vehicles");
-        if (!Directory.Exists(vehiclesDir)) { error = "找不到 content\\vehicles。"; return result; }
+        if (!Directory.Exists(vehiclesDir)) { error = L.T("找不到 content\\vehicles。"); return result; }
         string[] zips;
         try { zips = Directory.GetFiles(vehiclesDir, "*.zip"); }
-        catch (Exception ex) { error = "无法读取游戏车型目录：" + ex.Message; return result; }
+        catch (Exception ex) { error = L.F("无法读取游戏车型目录：{0}", ex.Message); return result; }
 
         foreach (var zipPath in zips)
         {
@@ -154,7 +154,7 @@ public static class VehicleScanner
 
                 if (sv.Variants.Count == 0)
                 {
-                    sv.Variants.Add(new ScannedVariant { Id = "base", Label = "（未识别 UV）", UvEntry = "", Default = true });
+                    sv.Variants.Add(new ScannedVariant { Id = "base", Label = L.T("（未识别 UV）"), UvEntry = "", Default = true });
                 }
                 if (!sv.Variants.Any(v => v.Default))
                 {
@@ -210,19 +210,19 @@ public static class VehicleScanner
     {
         error = "";
         var zipPath = Path.Combine(gameDir, "content", "vehicles", vehicleId + ".zip");
-        if (!File.Exists(zipPath)) { error = "找不到 " + zipPath + "。"; return false; }
+        if (!File.Exists(zipPath)) { error = L.F("找不到 {0}。", zipPath); return false; }
         try
         {
             using var zip = ZipFile.OpenRead(zipPath);
             var e = FindEntry(zip, uvEntry);
-            if (e == null) { error = "在压缩包中找不到 UV 条目：" + uvEntry; return false; }
+            if (e == null) { error = L.F("在压缩包中找不到 UV 条目：{0}", uvEntry); return false; }
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destPath))!);
             e.ExtractToFile(destPath, true);
             return true;
         }
         catch (Exception ex)
         {
-            error = "提取 UV 失败：" + ex.Message;
+            error = L.F("提取 UV 失败：{0}", ex.Message);
             return false;
         }
     }

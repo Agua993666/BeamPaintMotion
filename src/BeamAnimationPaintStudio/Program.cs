@@ -14,7 +14,7 @@ public static class Program
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.ToString(), "BeamAnimationPaintStudio 启动失败",
+            MessageBox.Show(ex.ToString(), L.T("BeamAnimationPaintStudio 启动失败"),
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }

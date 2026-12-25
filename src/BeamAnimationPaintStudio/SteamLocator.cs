@@ -138,63 +138,63 @@ public static class SteamLocator
                 int.TryParse(stateText, out state);
                 if (string.IsNullOrWhiteSpace(installDir))
                 {
-                    notInstalled.Add(lib + "（清单缺少 installdir）");
+                    notInstalled.Add(L.F("{0}（清单缺少 installdir）", lib));
                     continue;
                 }
                 if ((state & 4) == 0)
                 {
-                    notInstalled.Add(lib + "（StateFlags=" + stateText + "，未处于完全安装状态）");
+                    notInstalled.Add(L.F("{0}（StateFlags={1}，未处于完全安装状态）", lib, stateText));
                     continue;
                 }
                 var gameDir = Path.Combine(lib, "steamapps", "common", installDir);
                 if (!Directory.Exists(gameDir) || !Directory.Exists(Path.Combine(gameDir, "content", "vehicles")))
                 {
-                    notInstalled.Add(gameDir + "（缺少 content\\vehicles）");
+                    notInstalled.Add(L.F("{0}（缺少 content\\vehicles）", gameDir));
                     continue;
                 }
                 return new SteamLookup { Ok = true, GameDir = Normalize(gameDir), BuildId = buildId ?? "" };
             }
             catch (Exception ex)
             {
-                notInstalled.Add(lib + "（读取清单失败：" + ex.Message + "）");
+                notInstalled.Add(L.F("{0}（读取清单失败：{1}）", lib, ex.Message));
             }
         }
-        var msg = "未找到完整安装的 Steam 版 BeamNG.drive（AppID " + AppId + "）。";
-        if (notInstalled.Count > 0) msg += " 已发现但不合格的库：" + string.Join("；", notInstalled);
+        var msg = L.F("未找到完整安装的 Steam 版 BeamNG.drive（AppID {0}）。", AppId);
+        if (notInstalled.Count > 0) msg += " " + L.F("已发现但不合格的库：{0}", string.Join("; ", notInstalled));
         return new SteamLookup { Ok = false, Error = msg };
     }
 
     public static SteamLookup ValidateManual(string dir)
     {
         string full;
-        try { full = Normalize(dir); } catch { return new SteamLookup { Ok = false, Error = "目录路径无效。" }; }
-        if (!Directory.Exists(full)) return new SteamLookup { Ok = false, Error = "所选目录不存在。" };
+        try { full = Normalize(dir); } catch { return new SteamLookup { Ok = false, Error = L.T("目录路径无效。") }; }
+        if (!Directory.Exists(full)) return new SteamLookup { Ok = false, Error = L.T("所选目录不存在。") };
         if (!Directory.Exists(Path.Combine(full, "content", "vehicles")))
-            return new SteamLookup { Ok = false, Error = "所选目录不是 BeamNG.drive 安装目录（缺少 content\\vehicles）。" };
+            return new SteamLookup { Ok = false, Error = L.T("所选目录不是 BeamNG.drive 安装目录（缺少 content\\vehicles）。") };
 
         var common = Directory.GetParent(full);
         if (common == null || !string.Equals(common.Name, "common", StringComparison.OrdinalIgnoreCase))
-            return new SteamLookup { Ok = false, Error = "所选目录不是 Steam 库中的安装位置（路径应形如 <Steam库>\\steamapps\\common\\BeamNG.drive）。" };
+            return new SteamLookup { Ok = false, Error = L.T("所选目录不是 Steam 库中的安装位置（路径应形如 <Steam库>\\steamapps\\common\\BeamNG.drive）。") };
         var steamapps = common.Parent;
         if (steamapps == null || !string.Equals(steamapps.Name, "steamapps", StringComparison.OrdinalIgnoreCase))
-            return new SteamLookup { Ok = false, Error = "所选目录不是 Steam 库中的安装位置（缺少 steamapps 父目录）。" };
+            return new SteamLookup { Ok = false, Error = L.T("所选目录不是 Steam 库中的安装位置（缺少 steamapps 父目录）。") };
         var manifestPath = Path.Combine(steamapps.FullName, ManifestName);
         if (!File.Exists(manifestPath))
-            return new SteamLookup { Ok = false, Error = "未找到 Steam 清单 appmanifest_" + AppId + ".acf，无法确认该目录来自 Steam 安装。" };
+            return new SteamLookup { Ok = false, Error = L.F("未找到 Steam 清单 appmanifest_{0}.acf，无法确认该目录来自 Steam 安装。", AppId) };
 
         Dictionary<string, string> kv;
         try { kv = ParsePairs(File.ReadAllText(manifestPath)); }
-        catch (Exception ex) { return new SteamLookup { Ok = false, Error = "读取 Steam 清单失败：" + ex.Message }; }
+        catch (Exception ex) { return new SteamLookup { Ok = false, Error = L.F("读取 Steam 清单失败：{0}", ex.Message) }; }
 
         if (kv.TryGetValue("appid", out var appid) && appid != AppId)
-            return new SteamLookup { Ok = false, Error = "Steam 清单的 AppID 不是 " + AppId + "。" };
+            return new SteamLookup { Ok = false, Error = L.F("Steam 清单的 AppID 不是 {0}。", AppId) };
         kv.TryGetValue("installdir", out var installDir);
         if (string.IsNullOrWhiteSpace(installDir) || !string.Equals(installDir, Path.GetFileName(full), StringComparison.OrdinalIgnoreCase))
-            return new SteamLookup { Ok = false, Error = "Steam 清单的 installdir 与所选目录不一致。" };
+            return new SteamLookup { Ok = false, Error = L.T("Steam 清单的 installdir 与所选目录不一致。") };
         kv.TryGetValue("StateFlags", out var stateText);
         int state = 0; int.TryParse(stateText, out state);
         if ((state & 4) == 0)
-            return new SteamLookup { Ok = false, Error = "Steam 清单显示游戏未处于完全安装状态（StateFlags=" + stateText + "）。" };
+            return new SteamLookup { Ok = false, Error = L.F("Steam 清单显示游戏未处于完全安装状态（StateFlags={0}）。", stateText) };
 
         var lib = Normalize(steamapps.Parent!.FullName);
         var roots = FindSteamRoots();
@@ -208,7 +208,7 @@ public static class SteamLocator
                 if (libs.Any(x => string.Equals(x, lib, StringComparison.OrdinalIgnoreCase))) { listed = true; break; }
             }
             if (!listed)
-                return new SteamLookup { Ok = false, Error = "该目录不在当前 Steam 客户端的库列表中（libraryfolders.vdf），请先让 Steam 识别该库。" };
+                return new SteamLookup { Ok = false, Error = L.T("该目录不在当前 Steam 客户端的库列表中（libraryfolders.vdf），请先让 Steam 识别该库。") };
         }
 
         kv.TryGetValue("buildid", out var buildId);

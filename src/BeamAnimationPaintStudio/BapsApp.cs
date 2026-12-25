@@ -11,7 +11,7 @@ public class BapsApp : Application
         {
             try
             {
-                MessageBox.Show(ex.Exception.ToString(), AppState.AppTitle + " 发生错误",
+                MessageBox.Show(ex.Exception.ToString(), AppState.AppTitle + " — " + L.T("发生错误"),
                     MessageBoxButton.OK, MessageBoxImage.Error);
                 ex.Handled = true;
             }
@@ -22,6 +22,7 @@ public class BapsApp : Application
         FfmpegService.Init();
         AppState.Config = ConfigService.Load();
         AppState.Config.LastProject = AppState.Config.LastProject ?? "";
+        L.Lang = string.Equals(AppState.Config.Language, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "zh";
 
         if (!ConfigService.SavedPathValid(AppState.Config))
         {

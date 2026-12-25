@@ -1,60 +1,128 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
+using Path = System.IO.Path;
 
 namespace Baps;
 
 public class EditorPanel : UserControl
 {
-    private class LayerVisual
+    private readonly MainWindow _main;
+    private Project _p;
+
+    private static readonly string[] ImageExts = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" };
+    private static readonly string[] VideoExts = { ".webm", ".mp4", ".mov", ".mkv", ".avi", ".m4v", ".ogv" };
+    private static readonly string[] Tools = { "select", "brush", "eraser", "line", "rect", "ellipse", "fill", "text" };
+    private static readonly string[] Palette = { "#FFFFFF", "#000000", "#E53935", "#FB8C00", "#FDD835", "#43A047", "#00ACC1", "#1E88E5", "#8E24AA", "#D81B60" };
+
+    // Canvas
+    private readonly Canvas _stage = new()
+    {
+        Background = Brushes.Transparent,
+        ClipToBounds = true,
+        Focusable = true,
+        AllowDrop = true,
+    };
+    private double _stageW = 640;
+    private double _stageH = 480;
+    private readonly Dictionary<string, LayerVisual> _layerVisuals = new();
+    private readonly List<UIElement> _previewEls = new();
+
+    // Right panel
+    private readonly ListBox _layerList = new() { Height = 170, FontSize = 12 };
+    private readonly StackPanel _propsPanel = new();
+    private readonly TextBox _name = UiKit.Input("", 210);
+    private readonly TextBox _x = UiKit.Input("", 62);
+    private readonly TextBox _y = UiKit.Input("", 62);
+    private readonly TextBox _w = UiKit.Input("", 62);
+    private readonly TextBox _h = UiKit.Input("", 62);
+    private readonly TextBox _start = UiKit.Input("", 62);
+    private readonly TextBox _length = UiKit.Input("", 62);
+    private readonly TextBox _trim = UiKit.Input("", 62);
+    private readonly TextBox _speed = UiKit.Input("", 62);
+    private readonly TextBox _opacity = UiKit.Input("", 62);
+    private readonly CheckBox _chkVisible = new() { Content = L.T("可见"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+    private readonly CheckBox _chkLocked = new() { Content = L.T("锁定"), VerticalAlignment = VerticalAlignment.Center };
+
+    // Toolbar / paint
+    private ComboBox _toolCombo = null!;
+    private ComboBox _colorCombo = null!;
+    private readonly TextBox _thicknessBox = UiKit.Input("8", 50);
+    private readonly TextBox _fontBox = UiKit.Input("64", 50);
+    private string _tool = "select";
+    private Color _color = Colors.White;
+
+    // Timeline
+    private readonly StackPanel _tlRows = new();
+    private readonly TextBox _tlDurationBox = UiKit.Input("", 60);
+    private readonly TextBlock _totalInfo = UiKit.Hint("");
+    private const double TlWidth = 600;
+    private double _tlTotal = 1;
+    private Canvas _tlRow = null!;
+    private Layer _tlLayer;
+    private Rectangle _tlRect;
+    private Rectangle _tlHandle;
+    private bool _tlResize;
+    private double _tlGrab;
+    private bool _tlPushed;
+
+    // History
+    private sealed class Snapshot
+    {
+        public string Json = "";
+        public Dictionary<string, byte[]> Files = new();
+    }
+    private readonly List<Snapshot> _undoList = new();
+    private readonly List<Snapshot> _redoList = new();
+    private readonly JsonSerializerOptions _jsonOpts = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+    private Button _undoBtn = null!, _redoBtn = null!;
+    private bool _syncing;
+
+    // State
+    private Layer _selected;
+    private Layer _dragLayer;
+    private DragMode _dragMode = DragMode.None;
+    private Point _dragStart;
+    private double _dragInitX, _dragInitY, _dragInitW, _dragInitH;
+    private bool _dragPushed;
+
+    private bool _painting;
+    private Layer _paintLayer;
+    private Point _paintStartPx;
+    private readonly List<Point> _paintPoints = new();
+    private Polyline _previewStroke;
+    private Shape _previewShape;
+
+    private enum DragMode { None, Move, Resize }
+
+    private sealed class LayerVisual
     {
         public Grid Root;
         public Image Img;
-        public Border Placeholder;
+        public TextBlock Placeholder;
         public Border Frame;
         public Border Handle;
     }
 
-    private enum DragMode { None, Move, Resize }
-
-    private const double PreviewWidth = 1000.0;
-    private readonly MainWindow _main;
-    private readonly Project _p;
-    private readonly Canvas _canvas = new();
-    private readonly Viewbox _viewbox = new();
-    private readonly ListBox _layerList = new();
-    private readonly TextBox _nameBox = UiKit.Input("", 280);
-    private readonly TextBox _xBox = UiKit.Input("", 120);
-    private readonly TextBox _yBox = UiKit.Input("", 120);
-    private readonly TextBox _wBox = UiKit.Input("", 120);
-    private readonly TextBox _hBox = UiKit.Input("", 120);
-    private readonly TextBox _startBox = UiKit.Input("", 120);
-    private readonly TextBox _speedBox = UiKit.Input("", 120);
-    private readonly TextBlock _durationHint = UiKit.Hint("");
-    private readonly Button _btnApply;
-    private readonly Button _btnRemove;
-    private readonly Button _btnRelocate;
-    private readonly Dictionary<string, LayerVisual> _visuals = new();
-    private readonly HashSet<string> _imageExts = new(StringComparer.OrdinalIgnoreCase)
+    private sealed class LayerRow : Grid
     {
-        ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp",
-    };
-    private readonly HashSet<string> _videoExts = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".webm", ".mp4", ".mov", ".mkv", ".avi", ".m4v", ".ogv",
-    };
-    private double _pvW = PreviewWidth, _pvH = PreviewWidth;
-    private Layer _selected;
-    private bool _syncing;
-    private DragMode _drag = DragMode.None;
-    private Point _dragStart;
-    private double _dragX, _dragY, _dragW, _dragH;
-
-    private const string MediaFilter =
-        "图片或视频|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.webm;*.mp4;*.mov;*.mkv;*.avi;*.m4v;*.ogv|所有文件 (*.*)|*.*";
+        public Layer Layer;
+    }
 
     public EditorPanel(MainWindow main)
     {
@@ -62,672 +130,1740 @@ public class EditorPanel : UserControl
         _p = AppState.Project;
         if (_p == null)
         {
-            Content = UiKit.Text("没有打开的工程。", 14);
+            Content = UiKit.Hint(L.T("没有打开的工程。"));
             return;
         }
         _p.Layers ??= new List<Layer>();
-        if (_p.Export == null) _p.Export = new ExportSettings();
-        if (_p.CanvasWidth <= 0) _p.CanvasWidth = 1024;
-        if (_p.CanvasHeight <= 0) _p.CanvasHeight = 1024;
+        _p.Export ??= new ExportSettings();
+        AppState.Project = _p;
 
-        // ----- Toolbar -----
-        var btnImport = UiKit.Btn("导入素材…", true, OnImport);
-        var btnSave = UiKit.Btn("保存", false, OnSave);
-        var btnExport = UiKit.Btn("导出并打包…", false, OnExport);
-        var btnBack = UiKit.Btn("返回首页", false, OnBack);
-        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-        foreach (var b in new[] { btnImport, btnSave, btnExport, btnBack })
+        BuildUi();
+        RebuildAll();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is Window w) w.PreviewKeyDown += OnWindowKey;
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is Window w) w.PreviewKeyDown -= OnWindowKey;
+    }
+
+    private void OnWindowKey(object sender, KeyEventArgs e)
+    {
+        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        bool inText = Keyboard.FocusedElement is TextBox;
+
+        if (ctrl && e.Key == Key.S)
         {
-            b.Margin = new Thickness(0, 0, 8, 0);
-            toolbar.Children.Add(b);
-        }
-        var toolbarHint = UiKit.Hint("画布中拖动图层移动；拖动右下角蓝色手柄缩放；下方的位置/大小也可直接输入。");
-        toolbarHint.VerticalAlignment = VerticalAlignment.Center;
-        toolbarHint.Margin = new Thickness(6, 0, 0, 0);
-        toolbar.Children.Add(toolbarHint);
-
-        // ----- Preview canvas -----
-        _pvW = PreviewWidth;
-        _pvH = Math.Round(PreviewWidth * _p.CanvasHeight / Math.Max(1, _p.CanvasWidth), 2);
-        if (_pvH < 100) _pvH = 100;
-        _canvas.Width = _pvW;
-        _canvas.Height = _pvH;
-        _canvas.Background = Brushes.Transparent;
-        _canvas.ClipToBounds = true;
-        _canvas.MouseMove += OnCanvasMouseMove;
-        _canvas.MouseLeftButtonUp += OnCanvasMouseUp;
-        _canvas.MouseLeftButtonDown += (_, __) => SelectLayer(null);
-        _viewbox.Stretch = Stretch.Uniform;
-        _viewbox.HorizontalAlignment = HorizontalAlignment.Stretch;
-        _viewbox.VerticalAlignment = VerticalAlignment.Stretch;
-        _viewbox.Child = _canvas;
-
-        var previewHead = UiKit.H2("UV 预览（画布 " + _p.CanvasWidth + " × " + _p.CanvasHeight + "）");
-        previewHead.Margin = new Thickness(0, 0, 0, 6);
-        var previewStack = new DockPanel();
-        DockPanel.SetDock(previewHead, Dock.Top);
-        previewStack.Children.Add(previewHead);
-        previewStack.Children.Add(new Border
-        {
-            Background = UiKit.Brush("#FFFFFF"),
-            BorderBrush = UiKit.Line,
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(4),
-            Child = _viewbox,
-        });
-        var previewCard = UiKit.Card(previewStack, 12);
-
-        // ----- Right panel -----
-        _layerList.Height = 170;
-        _layerList.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        _layerList.SelectionChanged += OnLayerListSelectionChanged;
-
-        var listHead = UiKit.H2("图层（从上到下 = 从前到后）");
-        listHead.Margin = new Thickness(0, 0, 0, 6);
-
-        _nameBox.IsEnabled = false;
-        _xBox.IsEnabled = _yBox.IsEnabled = _wBox.IsEnabled = _hBox.IsEnabled = _startBox.IsEnabled = _speedBox.IsEnabled = false;
-
-        var wrap = new StackPanel();
-        wrap.Children.Add(listHead);
-        wrap.Children.Add(_layerList);
-        wrap.Children.Add(new Border { Height = 8 });
-        wrap.Children.Add(UiKit.FormRow("名称", _nameBox, 90));
-        wrap.Children.Add(UiKit.FormRow("X / Y (%)", Row(_xBox, _yBox), 90));
-        wrap.Children.Add(UiKit.FormRow("宽 / 高 (%)", Row(_wBox, _hBox), 90));
-        wrap.Children.Add(UiKit.FormRow("开始 (秒)", _startBox, 90));
-        wrap.Children.Add(UiKit.FormRow("速度 (倍)", _speedBox, 90));
-        wrap.Children.Add(_durationHint);
-        wrap.Children.Add(UiKit.Hint("位置和大小以 UV 画布比例表示；X/Y 为左上角。速度 1 = 原速；开始时间为图层出现的时间（秒）。图片素材为静态图层，不决定工程总时长。"));
-
-        _btnApply = UiKit.Btn("应用属性", false, () => { if (ApplyFields(true)) _main.SetStatus("属性已应用。"); });
-        _btnRemove = UiKit.Btn("移除图层", false, OnRemove);
-        _btnRelocate = UiKit.Btn("重新指定素材…", false, OnRelocate);
-        var propButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-        foreach (var b in new[] { _btnApply, _btnRemove, _btnRelocate })
-        {
-            b.Margin = new Thickness(0, 0, 6, 0);
-            propButtons.Children.Add(b);
-        }
-        _btnApply.IsEnabled = _btnRemove.IsEnabled = _btnRelocate.IsEnabled = false;
-        wrap.Children.Add(propButtons);
-
-        var rightCard = UiKit.Card(new ScrollViewer
-        {
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = wrap,
-        }, 14);
-
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(430) });
-        previewCard.Margin = new Thickness(0, 0, 12, 0);
-        Grid.SetColumn(previewCard, 0);
-        Grid.SetColumn(rightCard, 1);
-        grid.Children.Add(previewCard);
-        grid.Children.Add(rightCard);
-
-        var root = new DockPanel();
-        DockPanel.SetDock(toolbar, Dock.Top);
-        root.Children.Add(toolbar);
-        root.Children.Add(grid);
-        Content = root;
-
-        RefreshMissing();
-        RefreshList();
-        RebuildCanvas();
-
-        // Select first layer so the fields are immediately usable.
-        _selected = _p.Layers.Count > 0 ? _p.Layers[0] : null;
-        ApplySelectionState();
-    }
-
-    private static StackPanel Row(params UIElement[] items)
-    {
-        var sp = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var it in items)
-        {
-            if (it is FrameworkElement fe) fe.Margin = new Thickness(0, 0, 8, 0);
-            sp.Children.Add(it);
-        }
-        return sp;
-    }
-
-    // ---------- helpers ----------
-
-    private static double Clamp(double v, double min, double max) => Math.Max(min, Math.Min(max, v));
-    private static string Fmt(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
-
-    private static bool TryNum(string s, out double value)
-    {
-        value = 0;
-        string t = (s ?? "").Trim();
-        if (double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out value)) return true;
-        return double.TryParse(t, NumberStyles.Float, CultureInfo.CurrentCulture, out value);
-    }
-
-    private bool IsVideo(string path)
-    {
-        return !string.IsNullOrWhiteSpace(path) && _videoExts.Contains(Path.GetExtension(path));
-    }
-
-    private void RefreshMissing()
-    {
-        foreach (var l in _p.Layers)
-            l.Missing = string.IsNullOrWhiteSpace(l.SourcePath) || !File.Exists(l.SourcePath);
-    }
-
-    private string BuildLayerSubtitle(Layer l)
-    {
-        if (l.Missing) return "⚠ 素材缺失：" + Path.GetFileName(l.SourcePath ?? "");
-        string s = Fmt(l.X * 100) + "%, " + Fmt(l.Y * 100) + "%, " + Fmt(l.Width * 100) + "% × " + Fmt(l.Height * 100) + "%";
-        if (l.BaseDuration > 0 && l.Speed > 0) s += "  ·  " + Fmt(l.BaseDuration / l.Speed) + "s";
-        return s;
-    }
-
-    private ListBoxItem MakeItem(Layer l)
-    {
-        var sp = new StackPanel { Margin = new Thickness(2, 1, 2, 1) };
-        var t = UiKit.Text(string.IsNullOrWhiteSpace(l.Name) ? "（未命名图层）" : l.Name, 13, true);
-        t.TextTrimming = TextTrimming.CharacterEllipsis;
-        var sub = UiKit.Text(BuildLayerSubtitle(l), 11, false, l.Missing ? UiKit.Red : UiKit.Muted);
-        sub.TextTrimming = TextTrimming.CharacterEllipsis;
-        sp.Children.Add(t);
-        sp.Children.Add(sub);
-        return new ListBoxItem
-        {
-            Content = sp,
-            Tag = l,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(6, 4, 6, 4),
-        };
-    }
-
-    private void RefreshList()
-    {
-        _syncing = true;
-        _layerList.Items.Clear();
-        foreach (var l in _p.Layers) _layerList.Items.Add(MakeItem(l));
-        _syncing = false;
-        SyncListSelection();
-    }
-
-    private void SyncListSelection()
-    {
-        _syncing = true;
-        ListBoxItem found = null;
-        foreach (var obj in _layerList.Items)
-        {
-            if (obj is ListBoxItem li && ReferenceEquals(li.Tag, _selected)) { found = li; break; }
-        }
-        _layerList.SelectedItem = found;
-        _syncing = false;
-    }
-
-    private void OnLayerListSelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_syncing) return;
-        var li = _layerList.SelectedItem as ListBoxItem;
-        _selected = li?.Tag as Layer;
-        ApplySelectionState();
-    }
-
-    private void ApplySelectionState()
-    {
-        UpdateSelectionVisuals();
-        SyncListSelection();
-        UpdateFieldsFromSelected();
-        UpdateButtons();
-    }
-
-    private void UpdateButtons()
-    {
-        bool has = _selected != null;
-        _btnApply.IsEnabled = has;
-        _btnRemove.IsEnabled = has;
-        _btnRelocate.IsEnabled = has && _selected.Missing;
-    }
-
-    private void UpdateFieldsFromSelected()
-    {
-        bool has = _selected != null;
-        _nameBox.IsEnabled = _xBox.IsEnabled = _yBox.IsEnabled = _wBox.IsEnabled = _hBox.IsEnabled = _startBox.IsEnabled = _speedBox.IsEnabled = has;
-        if (!has)
-        {
-            _nameBox.Text = _xBox.Text = _yBox.Text = _wBox.Text = _hBox.Text = _startBox.Text = _speedBox.Text = "";
-            _durationHint.Text = "";
+            OnSave();
+            e.Handled = true;
             return;
         }
-        var l = _selected;
-        _nameBox.Text = l.Name ?? "";
-        UpdateGeometryFields();
-        _startBox.Text = Fmt(l.Start);
-        _speedBox.Text = Fmt(l.Speed);
-        string dur;
-        if (l.BaseDuration > 0 && l.Speed > 0)
-            dur = "素材时长 " + Fmt(l.BaseDuration) + " s  ·  图层实际时长 " + Fmt(l.BaseDuration / l.Speed) + " s";
-        else
-            dur = "静态素材（不决定工程总时长）";
-        _durationHint.Text = dur + "  ·  工程总时长 " + Fmt(ComputeTotalDuration()) + " s";
-    }
-
-    private void UpdateGeometryFields()
-    {
-        if (_selected == null) return;
-        var l = _selected;
-        _xBox.Text = Fmt(l.X * 100);
-        _yBox.Text = Fmt(l.Y * 100);
-        _wBox.Text = Fmt(l.Width * 100);
-        _hBox.Text = Fmt(l.Height * 100);
-    }
-
-    private double ComputeTotalDuration()
-    {
-        double total = 0;
-        foreach (var l in _p.Layers)
+        if (ctrl && e.Key == Key.Z && !inText)
         {
-            if (l.BaseDuration > 0 && l.Speed > 0)
-                total = Math.Max(total, Math.Max(0, l.Start) + l.BaseDuration / l.Speed);
+            if (shift) OnRedo(); else OnUndo();
+            e.Handled = true;
+            return;
         }
-        return total > 0 ? total : 1.0;
+        if (ctrl && e.Key == Key.Y && !inText)
+        {
+            OnRedo();
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && e.Key == Key.D && !inText)
+        {
+            OnDuplicateLayer();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Delete && !inText)
+        {
+            OnRemoveLayer();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape)
+        {
+            _tool = "select";
+            _toolCombo.SelectedIndex = 0;
+            e.Handled = false;
+        }
     }
 
-    // ---------- canvas ----------
+    // ---------------------------------------------------------------- UI
+
+    private void BuildUi()
+    {
+        // Top toolbar
+        var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        _undoBtn = UiKit.Btn(L.T("撤销"), false, OnUndo);
+        _redoBtn = UiKit.Btn(L.T("重做"), false, OnRedo);
+        Button AddBtn(string text, bool primary, Action act)
+        {
+            var b = UiKit.Btn(text, primary, act);
+            b.Margin = new Thickness(0, 0, 6, 5);
+            b.Padding = new Thickness(10, 4, 10, 4);
+            b.MinHeight = 30;
+            b.FontSize = 12;
+            toolbar.Children.Add(b);
+            return b;
+        }
+        AddBtn(L.T("导入素材…"), true, OnImport);
+        AddBtn(L.T("绘制图层"), false, OnAddPaintLayer);
+        AddBtn(L.T("撤销"), false, OnUndo);
+        AddBtn(L.T("重做"), false, OnRedo);
+        AddBtn(L.T("预览动画"), false, OnPreview);
+        AddBtn(L.T("保存"), false, OnSave);
+        AddBtn(L.T("导出并打包…"), false, OnExport);
+        AddBtn(L.T("返回首页"), false, OnBack);
+        _undoBtn = (Button)toolbar.Children[2];
+        _redoBtn = (Button)toolbar.Children[3];
+
+        // Paint options row
+        _toolCombo = UiKit.Combo(120);
+        foreach (var s in new[]
+        {
+            L.T("选择/移动"), L.T("画笔"), L.T("橡皮"), L.T("直线"), L.T("矩形"), L.T("椭圆"), L.T("填充"), L.T("文字")
+        }) _toolCombo.Items.Add(s);
+        _toolCombo.SelectedIndex = 0;
+        _toolCombo.SelectionChanged += (_, __) =>
+        {
+            if (_toolCombo.SelectedIndex >= 0 && _toolCombo.SelectedIndex < Tools.Length)
+                _tool = Tools[_toolCombo.SelectedIndex];
+            UpdateAllVisuals();
+            _stage.Cursor = _tool == "select" ? Cursors.Arrow : Cursors.Cross;
+        };
+
+        _colorCombo = UiKit.Combo(120);
+        foreach (var hex in Palette)
+        {
+            var swatch = new Border
+            {
+                Width = 14, Height = 14,
+                Background = UiKit.Brush(hex),
+                BorderBrush = UiKit.Line,
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(0, 0, 6, 0),
+            };
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            sp.Children.Add(swatch);
+            sp.Children.Add(UiKit.Text(hex, 12));
+            _colorCombo.Items.Add(new ComboBoxItem { Content = sp, Tag = hex });
+        }
+        _colorCombo.SelectedIndex = 0;
+        _colorCombo.SelectionChanged += (_, __) =>
+        {
+            if (_colorCombo.SelectedItem is ComboBoxItem it && it.Tag is string hex)
+            {
+                try { _color = (Color)ColorConverter.ConvertFromString(hex); } catch { _color = Colors.White; }
+            }
+        };
+
+        var _toolRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 8), VerticalAlignment = VerticalAlignment.Center };
+        void AddToolLabel(string s)
+        {
+            var t = UiKit.Text(s, 12, false, UiKit.Muted);
+            t.VerticalAlignment = VerticalAlignment.Center;
+            t.Margin = new Thickness(10, 0, 5, 0);
+            _toolRow.Children.Add(t);
+        }
+
+        _toolRow.Children.Add(UiKit.Text(L.T("工具"), 12, false, UiKit.Muted));
+        _toolRow.Children.Add(_toolCombo);
+        AddToolLabel(L.T("颜色"));
+        _toolRow.Children.Add(_colorCombo);
+        AddToolLabel(L.T("粗细(px)"));
+        _toolRow.Children.Add(_thicknessBox);
+        AddToolLabel(L.T("字号(px)"));
+        _toolRow.Children.Add(_fontBox);
+
+        // Canvas host
+        _stage.MouseDown += OnStageMouseDown;
+        _stage.MouseMove += OnStageMouseMove;
+        _stage.MouseUp += OnStageMouseUp;
+        _stage.MouseLeave += (_, __) => { if (!_painting) UpdateCursor(); };
+        _stage.DragOver += (_, e) =>
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effects = DragDropEffects.Copy;
+            else e.Effects = DragDropEffects.None;
+            e.Handled = true;
+        };
+        _stage.Drop += OnFileDrop;
+
+        var canvasGrid = new Grid { Background = UiKit.Brush("#2B2F36") };
+        canvasGrid.Children.Add(_stage);
+        _stage.HorizontalAlignment = HorizontalAlignment.Center;
+        _stage.VerticalAlignment = VerticalAlignment.Center;
+        var canvasHost = new Border
+        {
+            Background = UiKit.Brush("#2B2F36"),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(8),
+            Child = canvasGrid,
+        };
+
+        // Timeline
+        var tlHead = new WrapPanel { Margin = new Thickness(0, 0, 0, 2), VerticalAlignment = VerticalAlignment.Center };
+        tlHead.Children.Add(UiKit.Text(L.T("时间轴"), 14, true, UiKit.Ink));
+        var tlHint = UiKit.Text(L.T("拖动条形改开始时间；拖动右端改长度。"), 11, false, UiKit.Muted);
+        tlHint.VerticalAlignment = VerticalAlignment.Center;
+        tlHint.Margin = new Thickness(10, 0, 0, 0);
+        tlHead.Children.Add(tlHint);
+
+        var tlControls = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center };
+        var tlDurLbl = UiKit.Text(L.T("总时长(秒, 0=自动)"), 11, false, UiKit.Muted);
+        tlDurLbl.VerticalAlignment = VerticalAlignment.Center;
+        tlControls.Children.Add(tlDurLbl);
+        _tlDurationBox.Margin = new Thickness(4, 0, 4, 0);
+        _tlDurationBox.VerticalAlignment = VerticalAlignment.Center;
+        _tlDurationBox.Width = 64;
+        tlControls.Children.Add(_tlDurationBox);
+        var applyTl = UiKit.Btn(L.T("应用"), false, OnApplyTimeline);
+        applyTl.Margin = new Thickness(0, 0, 0, 0);
+        applyTl.Padding = new Thickness(10, 3, 10, 3);
+        applyTl.MinHeight = 26;
+        tlControls.Children.Add(applyTl);
+        _totalInfo.Margin = new Thickness(10, 0, 0, 0);
+        _totalInfo.VerticalAlignment = VerticalAlignment.Center;
+        tlControls.Children.Add(_totalInfo);
+
+        var tlScroll = new ScrollViewer
+        {
+            MaxHeight = 150,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = _tlRows,
+        };
+        var timelineCard = new Border
+        {
+            Background = UiKit.CardBg,
+            BorderBrush = UiKit.Line,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10, 6, 10, 6),
+            Margin = new Thickness(0, 8, 0, 0),
+            Child = new StackPanel { Children = { tlHead, tlControls, tlScroll } },
+        };
+
+        var leftGrid = new Grid();
+        leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        leftGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(toolbar, 0); leftGrid.Children.Add(toolbar);
+        Grid.SetRow(_toolRow, 1); leftGrid.Children.Add(_toolRow);
+        Grid.SetRow(canvasHost, 2); leftGrid.Children.Add(canvasHost);
+        Grid.SetRow(timelineCard, 3); leftGrid.Children.Add(timelineCard);
+        leftGrid.Margin = new Thickness(0, 0, 12, 0);
+
+        // Right panel
+        var layersTitle = UiKit.Text(L.T("图层（从上到下 = 从前到后）"), 14, true);
+        _layerList.SelectionChanged += OnLayerSelectionChanged;
+        var listBorder = new Border
+        {
+            BorderBrush = UiKit.Line,
+            BorderThickness = new Thickness(1),
+            Margin = new Thickness(0, 6, 0, 6),
+            Child = _layerList,
+        };
+
+        var orderBtns = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        Button AddListBtn(string text, Action act)
+        {
+            var b = UiKit.Btn(text, false, act);
+            b.Margin = new Thickness(0, 0, 6, 5);
+            b.Padding = new Thickness(10, 4, 10, 4);
+            b.MinHeight = 28;
+            b.FontSize = 12;
+            orderBtns.Children.Add(b);
+            return b;
+        }
+        AddListBtn(L.T("上移"), () => OnMoveLayer(1));
+        AddListBtn(L.T("下移"), () => OnMoveLayer(-1));
+        AddListBtn(L.T("复制"), OnDuplicateLayer);
+        AddListBtn(L.T("移除"), OnRemoveLayer);
+        AddListBtn(L.T("重新指定素材…"), OnRelocate);
+
+        // Fields
+        _propsPanel.Children.Add(UiKit.H2(L.T("选中图层属性")));
+        _propsPanel.Children.Add(UiKit.FormRow(L.T("名称"), _name, 90));
+
+        FrameworkElement Pair(FrameworkElement a, FrameworkElement b)
+        {
+            var g = new Grid { Margin = new Thickness(0, 0, 0, 2) };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Grid.SetColumn(a, 0); g.Children.Add(a);
+            Grid.SetColumn(b, 1); g.Children.Add(b);
+            return g;
+        }
+        _propsPanel.Children.Add(Pair(UiKit.FormRow(L.T("X (%)"), _x, 68), UiKit.FormRow(L.T("Y (%)"), _y, 68)));
+        _propsPanel.Children.Add(Pair(UiKit.FormRow(L.T("宽 (%)"), _w, 68), UiKit.FormRow(L.T("高 (%)"), _h, 68)));
+        _propsPanel.Children.Add(Pair(UiKit.FormRow(L.T("开始(秒)"), _start, 62), UiKit.FormRow(L.T("长度(秒)"), _length, 62)));
+        _propsPanel.Children.Add(Pair(UiKit.FormRow(L.T("裁剪(秒)"), _trim, 62), UiKit.FormRow(L.T("速度(倍)"), _speed, 62)));
+        _propsPanel.Children.Add(UiKit.FormRow(L.T("不透明度(%)"), _opacity, 90));
+
+        var chkRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 8) };
+        chkRow.Children.Add(_chkVisible);
+        chkRow.Children.Add(_chkLocked);
+        _propsPanel.Children.Add(chkRow);
+        _chkVisible.Click += (_, __) => OnToggleFlag(true);
+        _chkLocked.Click += (_, __) => OnToggleFlag(false);
+
+        var apply = UiKit.Btn(L.T("应用属性"), true, OnApplyFields);
+        _propsPanel.Children.Add(apply);
+        var hint = UiKit.Hint(L.T(
+            "位置/大小用画布百分比；X/Y 为左上角。\n" +
+            "长度 = 0 时：动图/视频按（素材时长 − 裁剪）÷ 速度；静态素材铺到工程结束。\n" +
+            "不透明度为 0–100%。锁定的图层不能在画布上拖动或绘制。"));
+        hint.Margin = new Thickness(0, 10, 0, 0);
+        _propsPanel.Children.Add(hint);
+
+        var rightPanel = new StackPanel();
+        rightPanel.Children.Add(layersTitle);
+        rightPanel.Children.Add(listBorder);
+        rightPanel.Children.Add(orderBtns);
+        rightPanel.Children.Add(_propsPanel);
+
+        var rightScroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = new Border { Padding = new Thickness(12), Child = rightPanel },
+        };
+        var rightCard = new Border
+        {
+            Background = UiKit.CardBg,
+            BorderBrush = UiKit.Line,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Child = rightScroll,
+        };
+
+        var root = new Grid();
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(380) });
+        Grid.SetColumn(leftGrid, 0); root.Children.Add(leftGrid);
+        Grid.SetColumn(rightCard, 1); root.Children.Add(rightCard);
+        Content = root;
+    }
+
+    private void OnFileDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files)
+        {
+            e.Handled = true;
+            _ = ImportFilesAsync(files);
+        }
+    }
+
+    private static bool IsVideoExt(string ext) => VideoExts.Contains(ext ?? "", StringComparer.OrdinalIgnoreCase);
+    private static bool IsImageExt(string ext) => ImageExts.Contains(ext ?? "", StringComparer.OrdinalIgnoreCase);
+
+    private static string Fm(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private static double Clamp(double v, double lo, double hi) => Math.Clamp(v, lo, hi);
+
+    // ---------------------------------------------------------------- Rendering
+
+    private void RebuildAll()
+    {
+        if (_selected != null && !_p.Layers.Contains(_selected))
+            _selected = null;
+        RebuildCanvas();
+        RebuildLayersList();
+        RefreshFields();
+        RebuildTimeline();
+        RefreshHistoryButtons();
+        UpdateTotalInfo();
+    }
+
+    private void UpdateTotalInfo()
+    {
+        _totalInfo.Text = L.F("工程总时长：{0:0.00} 秒", Timing.Total(_p));
+    }
 
     private void RebuildCanvas()
     {
-        _canvas.Children.Clear();
-        _visuals.Clear();
+        double scale = Math.Min(780.0 / Math.Max(1, _p.CanvasWidth), 470.0 / Math.Max(1, _p.CanvasHeight));
+        if (scale <= 0) scale = 1;
+        _stageW = Math.Max(64, Math.Round(_p.CanvasWidth * scale));
+        _stageH = Math.Max(64, Math.Round(_p.CanvasHeight * scale));
+        _stage.Width = _stageW;
+        _stage.Height = _stageH;
+        _stage.Children.Clear();
+        _layerVisuals.Clear();
+        _previewEls.Clear();
 
-        var uvPath = Path.Combine(AppState.ProjectDir, _p.UvFile ?? "");
+        var bg = new Rectangle { Width = _stageW, Height = _stageH, Fill = Brushes.Black };
+        Canvas.SetLeft(bg, 0); Canvas.SetTop(bg, 0);
+        _stage.Children.Add(bg);
+
+        string uvPath = Path.Combine(AppState.ProjectDir, _p.UvFile ?? "");
         if (File.Exists(uvPath))
         {
-            try
+            var bmp = MediaUtil.LoadImage(uvPath);
+            if (bmp != null)
             {
-                var bmp = MediaUtil.LoadImage(uvPath);
-                if (bmp != null)
-                {
-                    var bg = new Image
-                    {
-                        Source = bmp,
-                        Width = _pvW,
-                        Height = _pvH,
-                        Stretch = Stretch.Fill,
-                        IsHitTestVisible = false,
-                    };
-                    Canvas.SetLeft(bg, 0);
-                    Canvas.SetTop(bg, 0);
-                    _canvas.Children.Add(bg);
-                }
+                var uvImg = new Image { Source = bmp, Width = _stageW, Height = _stageH, Stretch = Stretch.Fill };
+                Canvas.SetLeft(uvImg, 0); Canvas.SetTop(uvImg, 0);
+                _stage.Children.Add(uvImg);
             }
-            catch { }
         }
 
         foreach (var l in _p.Layers) AddLayerVisual(l);
-        UpdateSelectionVisuals();
     }
 
     private void AddLayerVisual(Layer l)
     {
-        var root = new Grid
+        if (l == null) return;
+        var grid = new Grid
         {
-            Background = Brushes.Transparent,
-            ClipToBounds = true,
-            Cursor = Cursors.SizeAll,
+            Width = Math.Max(2, l.Width * _stageW),
+            Height = Math.Max(2, l.Height * _stageH),
+            Opacity = Clamp(l.Opacity, 0, 1),
+            Visibility = l.Visible ? Visibility.Visible : Visibility.Collapsed,
         };
+        Canvas.SetLeft(grid, l.X * _stageW);
+        Canvas.SetTop(grid, l.Y * _stageH);
 
-        ImageSource src = null;
-        if (!l.Missing)
+        Image img = null;
+        TextBlock ph = null;
+        string source = l.SourcePath ?? "";
+        if (l.Missing || !File.Exists(source))
         {
-            if (IsVideo(l.SourcePath))
+            ph = MakePlaceholder(L.T("⚠ 素材缺失"));
+            grid.Children.Add(ph);
+        }
+        else
+        {
+            string ext = Path.GetExtension(source).ToLowerInvariant();
+            string show = "";
+            if (!string.IsNullOrEmpty(l.PreviewPath) && File.Exists(l.PreviewPath)) show = l.PreviewPath;
+            else if (IsVideoExt(ext)) show = "";
+            else show = source;
+
+            if (show.Length > 0)
             {
-                if (!string.IsNullOrWhiteSpace(l.PreviewPath) && File.Exists(l.PreviewPath))
-                    src = MediaUtil.LoadImage(l.PreviewPath);
+                var bmp = MediaUtil.LoadImage(show);
+                if (bmp != null)
+                {
+                    img = new Image { Source = bmp, Stretch = Stretch.Fill };
+                    RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                    grid.Children.Add(img);
+                }
+                else
+                {
+                    ph = MakePlaceholder(L.T("⚠ 素材无法预览"));
+                    grid.Children.Add(ph);
+                }
             }
             else
             {
-                src = MediaUtil.LoadImage(l.SourcePath);
+                ph = MakePlaceholder(L.T("▶ 视频（无预览）"));
+                grid.Children.Add(ph);
             }
         }
 
-        var img = new Image { Stretch = Stretch.Fill, IsHitTestVisible = false, Source = src };
-
-        string placeholderText = "";
-        if (l.Missing) placeholderText = "⚠ 素材缺失";
-        else if (src == null && IsVideo(l.SourcePath)) placeholderText = "▶ 视频（无预览）";
-        else if (src == null) placeholderText = "⚠ 无法读取预览";
-        var placeholder = new Border
-        {
-            Background = UiKit.Brush("#AA6B7280"),
-            CornerRadius = new CornerRadius(3),
-            Padding = new Thickness(8, 4, 8, 4),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false,
-            Visibility = placeholderText.Length > 0 ? Visibility.Visible : Visibility.Collapsed,
-            Child = new TextBlock
-            {
-                Text = placeholderText,
-                Foreground = Brushes.White,
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
-            },
-        };
-
         var frame = new Border
         {
-            BorderBrush = UiKit.Accent,
+            BorderBrush = l.Locked ? UiKit.Muted : UiKit.Accent,
             BorderThickness = new Thickness(2),
-            IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
         };
+        grid.Children.Add(frame);
+
         var handle = new Border
         {
             Width = 14,
             Height = 14,
-            Background = UiKit.Accent,
-            BorderBrush = Brushes.White,
-            BorderThickness = new Thickness(1),
+            Background = l.Locked ? UiKit.Muted : UiKit.Accent,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom,
-            Cursor = Cursors.SizeNWSE,
-            ToolTip = "拖动缩放",
             Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
         };
+        grid.Children.Add(handle);
 
-        root.Children.Add(img);
-        root.Children.Add(placeholder);
-        root.Children.Add(frame);
-        root.Children.Add(handle);
-
-        root.MouseLeftButtonDown += (_, e) =>
-        {
-            BeginDrag(l, DragMode.Move, e, root);
-        };
-        handle.MouseLeftButtonDown += (_, e) =>
-        {
-            BeginDrag(l, DragMode.Resize, e, handle);
-        };
-
-        var visual = new LayerVisual { Root = root, Img = img, Placeholder = placeholder, Frame = frame, Handle = handle };
-        _visuals[l.Id] = visual;
-        _canvas.Children.Add(root);
-        UpdateVisual(l);
+        _stage.Children.Add(grid);
+        _layerVisuals[l.Id] = new LayerVisual { Root = grid, Img = img, Placeholder = ph, Frame = frame, Handle = handle };
     }
 
-    private void UpdateVisual(Layer l)
+    private static TextBlock MakePlaceholder(string text)
     {
-        if (!_visuals.TryGetValue(l.Id, out var v)) return;
-        Canvas.SetLeft(v.Root, l.X * _pvW);
-        Canvas.SetTop(v.Root, l.Y * _pvH);
-        v.Root.Width = Math.Max(1, l.Width * _pvW);
-        v.Root.Height = Math.Max(1, l.Height * _pvH);
-        bool sel = ReferenceEquals(l, _selected);
+        return new TextBlock
+        {
+            Text = text,
+            FontSize = 13,
+            Foreground = Brushes.White,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Center,
+        };
+    }
+
+    private void UpdateLayerVisual(Layer l)
+    {
+        if (l == null || !_layerVisuals.TryGetValue(l.Id, out var v)) return;
+        Canvas.SetLeft(v.Root, l.X * _stageW);
+        Canvas.SetTop(v.Root, l.Y * _stageH);
+        v.Root.Width = Math.Max(2, l.Width * _stageW);
+        v.Root.Height = Math.Max(2, l.Height * _stageH);
+        v.Root.Opacity = Clamp(l.Opacity, 0, 1);
+        v.Root.Visibility = l.Visible ? Visibility.Visible : Visibility.Collapsed;
+        bool sel = ReferenceEquals(_selected, l);
         v.Frame.Visibility = sel ? Visibility.Visible : Visibility.Collapsed;
-        v.Handle.Visibility = sel ? Visibility.Visible : Visibility.Collapsed;
+        v.Frame.BorderBrush = l.Locked ? UiKit.Muted : UiKit.Accent;
+        v.Handle.Background = l.Locked ? UiKit.Muted : UiKit.Accent;
+        v.Handle.Visibility = sel && !l.Locked && l.Visible && _tool == "select" ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void UpdateSelectionVisuals()
+    private void UpdateAllVisuals()
     {
-        foreach (var l in _p.Layers)
+        foreach (var l in _p.Layers) UpdateLayerVisual(l);
+    }
+
+    private void RebuildLayersList()
+    {
+        _syncing = true;
+        _layerList.Items.Clear();
+        LayerRow selectedRow = null;
+        for (int i = _p.Layers.Count - 1; i >= 0; i--)
         {
-            if (!_visuals.TryGetValue(l.Id, out var v)) continue;
-            bool sel = ReferenceEquals(l, _selected);
-            v.Frame.Visibility = sel ? Visibility.Visible : Visibility.Collapsed;
-            v.Handle.Visibility = sel ? Visibility.Visible : Visibility.Collapsed;
+            var l = _p.Layers[i];
+            var row = BuildLayerRow(l);
+            _layerList.Items.Add(row);
+            if (ReferenceEquals(l, _selected)) selectedRow = row;
         }
+        _layerList.SelectedItem = selectedRow;
+        _syncing = false;
+    }
+
+    private LayerRow BuildLayerRow(Layer l)
+    {
+        var row = new LayerRow { Layer = l };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Margin = new Thickness(2, 2, 2, 2);
+
+        var cb = new CheckBox
+        {
+            IsChecked = l.Visible,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 6, 0),
+            ToolTip = L.T("显示/隐藏"),
+        };
+        Grid.SetColumn(cb, 0);
+        row.Children.Add(cb);
+        cb.Click += (_, __) =>
+        {
+            if (_syncing) return;
+            bool nv = cb.IsChecked == true;
+            if (nv == l.Visible) return;
+            PushHistory();
+            l.Visible = nv;
+            UpdateAllVisuals();
+            RebuildLayersList();
+            RebuildTimeline();
+            RefreshFields();
+        };
+
+        string name = l.Name ?? "";
+        if (l.IsPaint) name += " ✏";
+        if (l.Locked) name += " 🔒";
+        if (l.Missing) name += " ⚠";
+        var tb = new TextBlock
+        {
+            Text = name,
+            FontSize = 12,
+            Foreground = l.Visible ? UiKit.Ink : UiKit.Muted,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            ToolTip = l.SourcePath ?? "",
+        };
+        Grid.SetColumn(tb, 1);
+        row.Children.Add(tb);
+        return row;
+    }
+
+    private void OnLayerSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing) return;
+        _selected = (_layerList.SelectedItem as LayerRow)?.Layer;
+        RefreshFields();
+        UpdateAllVisuals();
+        RebuildTimeline();
     }
 
     private void SelectLayer(Layer l)
     {
-        if (ReferenceEquals(_selected, l)) return;
+        if (l == null || ReferenceEquals(l, _selected)) return;
         _selected = l;
-        ApplySelectionState();
-    }
-
-    private void BeginDrag(Layer l, DragMode mode, MouseButtonEventArgs e, UIElement captureTarget)
-    {
-        if (!ReferenceEquals(_selected, l)) SelectLayer(l);
-        _drag = mode;
-        _dragStart = e.GetPosition(_canvas);
-        _dragX = l.X;
-        _dragY = l.Y;
-        _dragW = l.Width;
-        _dragH = l.Height;
-        try { captureTarget.CaptureMouse(); } catch { }
-        e.Handled = true;
-    }
-
-    private void OnCanvasMouseMove(object sender, MouseEventArgs e)
-    {
-        if (_drag == DragMode.None || _selected == null) return;
-        var l = _selected;
-        var p = e.GetPosition(_canvas);
-        double dx = p.X - _dragStart.X;
-        double dy = p.Y - _dragStart.Y;
-        if (_drag == DragMode.Move)
+        _syncing = true;
+        LayerRow found = null;
+        foreach (var item in _layerList.Items)
         {
-            l.X = Clamp(_dragX + dx / _pvW, 0, 1 - _dragW);
-            l.Y = Clamp(_dragY + dy / _pvH, 0, 1 - _dragH);
+            if (item is LayerRow r && ReferenceEquals(r.Layer, l)) { found = r; break; }
+        }
+        _layerList.SelectedItem = found;
+        _syncing = false;
+        RefreshFields();
+        UpdateAllVisuals();
+        RebuildTimeline();
+    }
+
+    private void RefreshFields()
+    {
+        _syncing = true;
+        if (_selected == null)
+        {
+            _propsPanel.IsEnabled = false;
+            _name.Text = _x.Text = _y.Text = _w.Text = _h.Text = "";
+            _start.Text = _length.Text = _trim.Text = _speed.Text = _opacity.Text = "";
+            _chkVisible.IsChecked = false;
+            _chkLocked.IsChecked = false;
         }
         else
         {
-            l.Width = Clamp(_dragW + dx / _pvW, 0.02, 1 - l.X);
-            l.Height = Clamp(_dragH + dy / _pvH, 0.02, 1 - l.Y);
+            _propsPanel.IsEnabled = true;
+            var l = _selected;
+            _name.Text = l.Name ?? "";
+            _x.Text = Fm(l.X * 100);
+            _y.Text = Fm(l.Y * 100);
+            _w.Text = Fm(l.Width * 100);
+            _h.Text = Fm(l.Height * 100);
+            _start.Text = Fm(l.Start);
+            _length.Text = Fm(l.Length);
+            _trim.Text = Fm(l.TrimStart);
+            _speed.Text = Fm(l.Speed);
+            _opacity.Text = Fm(l.Opacity * 100);
+            _chkVisible.IsChecked = l.Visible;
+            _chkLocked.IsChecked = l.Locked;
         }
-        UpdateVisual(l);
-        UpdateGeometryFields();
-        if (!_p.Layers.Contains(l)) return;
-        // Keep the list subtitle in sync via fields only (list refresh is done on mouse up).
+        if (_tlDurationBox != null)
+            _tlDurationBox.Text = Fm(_p.TimelineDuration);
+        _syncing = false;
     }
 
-    private void OnCanvasMouseUp(object sender, MouseButtonEventArgs e)
+    private void RefreshGeometryFields()
     {
-        if (_drag == DragMode.None) return;
-        _drag = DragMode.None;
-        try { Mouse.Captured?.ReleaseMouseCapture(); } catch { }
-        e.Handled = true;
-        RefreshList();
-        UpdateFieldsFromSelected();
-        _main.SetStatus("图层位置/大小已更新（尚未保存）。");
+        if (_selected == null) return;
+        _syncing = true;
+        _x.Text = Fm(_selected.X * 100);
+        _y.Text = Fm(_selected.Y * 100);
+        _w.Text = Fm(_selected.Width * 100);
+        _h.Text = Fm(_selected.Height * 100);
+        _start.Text = Fm(_selected.Start);
+        _length.Text = Fm(_selected.Length);
+        _syncing = false;
     }
 
-    // ---------- actions ----------
+    // ---------------------------------------------------------------- History
 
-    private async void OnImport()
+    private Snapshot Capture()
     {
-        var files = DialogUtil.PickFiles(_main, "导入图片或视频素材", MediaFilter);
-        if (files == null || files.Length == 0) return;
-        _main.SetStatus("正在读取素材信息…");
-        int added = 0, failed = 0;
-        try
+        var s = new Snapshot { Json = JsonSerializer.Serialize(_p) };
+        foreach (var l in _p.Layers)
         {
-            foreach (var file in files)
+            if (l.IsPaint && !string.IsNullOrEmpty(l.SourcePath) && File.Exists(l.SourcePath))
             {
-                string ext = Path.GetExtension(file).ToLowerInvariant();
-                bool image = _imageExts.Contains(ext);
-                bool video = _videoExts.Contains(ext);
-                if (!image && !video) { failed++; continue; }
-
-                int vw = 0, vh = 0;
-                double duration = 0;
-                if (image)
-                {
-                    MediaUtil.TryGetImageSize(file, out vw, out vh);
-                }
-                else
-                {
-                    var pr = await Task.Run(() => { bool ok = FfmpegService.Probe(file, out var d, out var w, out var h); return (ok, d, w, h); });
-                    if (pr.ok) { duration = pr.d; vw = pr.w; vh = pr.h; }
-                }
-
-                var layer = new Layer
-                {
-                    Name = Path.GetFileNameWithoutExtension(file),
-                    SourcePath = Path.GetFullPath(file),
-                    Start = 0,
-                    Speed = 1,
-                    BaseDuration = video ? Math.Max(0, duration) : 0,
-                };
-
-                double cw = Math.Max(1, _p.CanvasWidth), ch = Math.Max(1, _p.CanvasHeight);
-                double w = 0.5, h = 0.5;
-                if (vw > 0 && vh > 0)
-                {
-                    double pxW = w * cw;
-                    double pxH = pxW * vh / vw;
-                    h = pxH / ch;
-                    if (h > 0.95)
-                    {
-                        h = 0.95;
-                        w = h * ch * vw / vh / cw;
-                    }
-                    if (w > 0.95)
-                    {
-                        w = 0.95;
-                        h = w * cw * vh / vw / ch;
-                    }
-                }
-                layer.Width = Clamp(w, 0.02, 1);
-                layer.Height = Clamp(h, 0.02, 1);
-                layer.X = (1 - layer.Width) / 2;
-                layer.Y = (1 - layer.Height) / 2;
-
-                if (video)
-                {
-                    string preview = Path.Combine(AppState.ProjectDir, "preview", layer.Id + ".png");
-                    double at = duration > 0 ? Math.Min(0.5, duration * 0.2) : 0.0;
-                    bool ok = await Task.Run(() => FfmpegService.ExtractFrame(file, preview, at));
-                    layer.PreviewPath = ok ? preview : "";
-                    if (duration <= 0) failed++;
-                }
-
-                _p.Layers.Add(layer);
-                _selected = layer;
-                added++;
+                try { s.Files[l.SourcePath] = File.ReadAllBytes(l.SourcePath); } catch { }
             }
         }
-        catch (Exception ex)
-        {
-            UiKit.ShowError(_main, "导入失败", ex.Message);
-            return;
-        }
-
-        RefreshMissing();
-        RefreshList();
-        RebuildCanvas();
-        ApplySelectionState();
-        _main.SetStatus("已导入 " + added + " 个素材" + (failed > 0 ? "（有 " + failed + " 个素材无法读取时长或格式不受支持）" : "") + "。");
+        return s;
     }
 
-    private bool ApplyFields(bool showErrors)
+    private void PushHistory()
     {
-        if (_selected == null) return true;
-        var l = _selected;
-        if (!TryNum(_xBox.Text, out var x) || !TryNum(_yBox.Text, out var y) ||
-            !TryNum(_wBox.Text, out var w) || !TryNum(_hBox.Text, out var h) ||
-            !TryNum(_startBox.Text, out var start) || !TryNum(_speedBox.Text, out var speed))
+        _undoList.Add(Capture());
+        if (_undoList.Count > 40) _undoList.RemoveAt(0);
+        _redoList.Clear();
+        RefreshHistoryButtons();
+    }
+
+    private void RefreshHistoryButtons()
+    {
+        if (_undoBtn != null) _undoBtn.IsEnabled = _undoList.Count > 0;
+        if (_redoBtn != null) _redoBtn.IsEnabled = _redoList.Count > 0;
+    }
+
+    private void RestoreSnapshot(Snapshot s)
+    {
+        string oldId = _selected?.Id;
+        Project p;
+        try { p = JsonSerializer.Deserialize<Project>(s.Json, _jsonOpts); }
+        catch (Exception ex)
         {
-            if (showErrors) UiKit.ShowError(_main, "数值无效", "X、Y、宽、高、开始时间、速度都必须是数字（位置和大小使用百分比）。");
+            UiKit.ShowError(_main, L.T("撤销/重做失败"), ex.Message);
+            return;
+        }
+        if (p == null) return;
+        p.Layers ??= new List<Layer>();
+        p.Export ??= new ExportSettings();
+        foreach (var l in p.Layers)
+            l.Missing = !File.Exists(l.SourcePath ?? "");
+        foreach (var kv in s.Files)
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(kv.Key);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllBytes(kv.Key, kv.Value);
+            }
+            catch { }
+        }
+        AppState.Project = p;
+        _p = p;
+        _selected = p.Layers.FirstOrDefault(l => l.Id == oldId)
+                    ?? p.Layers.LastOrDefault(l => l.Visible)
+                    ?? p.Layers.FirstOrDefault();
+        RebuildAll();
+    }
+
+    private void OnUndo()
+    {
+        if (_undoList.Count == 0) return;
+        _redoList.Add(Capture());
+        var s = _undoList[^1];
+        _undoList.RemoveAt(_undoList.Count - 1);
+        RestoreSnapshot(s);
+        SetStatus(L.T("已撤销。"));
+    }
+
+    private void OnRedo()
+    {
+        if (_redoList.Count == 0) return;
+        _undoList.Add(Capture());
+        var s = _redoList[^1];
+        _redoList.RemoveAt(_redoList.Count - 1);
+        RestoreSnapshot(s);
+        SetStatus(L.T("已重做。"));
+    }
+
+    // ---------------------------------------------------------------- Fields / layer ops
+
+    private bool TryParseNum(TextBox tb, string label, out double v)
+    {
+        v = 0;
+        string s = (tb.Text ?? "").Trim();
+        if (s.Length == 0)
+        {
+            UiKit.ShowError(_main, L.T("输入无效"), L.F("{0} 不能为空。", label));
             return false;
         }
-
-        double nx = Clamp(x / 100.0, 0, 1);
-        double ny = Clamp(y / 100.0, 0, 1);
-        double nw = Clamp(w / 100.0, 0.02, 1);
-        double nh = Clamp(h / 100.0, 0.02, 1);
-        if (nx + nw > 1) nx = Math.Max(0, 1 - nw);
-        if (ny + nh > 1) ny = Math.Max(0, 1 - nh);
-
-        l.Name = string.IsNullOrWhiteSpace(_nameBox.Text) ? "图层" : _nameBox.Text.Trim();
-        l.X = nx;
-        l.Y = ny;
-        l.Width = nw;
-        l.Height = nh;
-        l.Start = Clamp(start, 0, 1800);
-        l.Speed = Clamp(speed, 0.05, 8);
-
-        UpdateVisual(l);
-        RefreshList();
-        UpdateFieldsFromSelected();
+        if (!(double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v) ||
+              double.TryParse(s, NumberStyles.Float, CultureInfo.CurrentCulture, out v)))
+        {
+            UiKit.ShowError(_main, L.T("输入无效"), L.F("{0} 不是有效数字：{1}", label, s));
+            return false;
+        }
+        if (double.IsNaN(v) || double.IsInfinity(v))
+        {
+            UiKit.ShowError(_main, L.T("输入无效"), L.F("{0} 不是有效数字：{1}", label, s));
+            return false;
+        }
         return true;
     }
 
-    private void OnRemove()
+    private void OnApplyFields() => TryApplyFields(true);
+
+    private bool TryApplyFields(bool showErrors)
     {
-        if (_selected == null) return;
-        int index = _p.Layers.IndexOf(_selected);
-        _p.Layers.Remove(_selected);
-        _selected = _p.Layers.Count == 0 ? null : _p.Layers[Math.Clamp(index, 0, _p.Layers.Count - 1)];
-        RefreshList();
-        RebuildCanvas();
-        ApplySelectionState();
-        _main.SetStatus("已移除图层（尚未保存）。");
+        if (_selected == null) return true;
+        var l = _selected;
+        string name = (_name.Text ?? "").Trim();
+        if (name.Length == 0)
+        {
+            if (showErrors) UiKit.ShowError(_main, L.T("输入无效"), L.T("名称不能为空。"));
+            return false;
+        }
+        if (!TryParseNum(_x, L.T("X (%)"), out var px) || !TryParseNum(_y, L.T("Y (%)"), out var py) ||
+            !TryParseNum(_w, L.T("宽 (%)"), out var pw) || !TryParseNum(_h, L.T("高 (%)"), out var ph) ||
+            !TryParseNum(_start, L.T("开始(秒)"), out var st) || !TryParseNum(_length, L.T("长度(秒)"), out var len) ||
+            !TryParseNum(_trim, L.T("裁剪(秒)"), out var tr) || !TryParseNum(_speed, L.T("速度(倍)"), out var sp) ||
+            !TryParseNum(_opacity, L.T("不透明度(%)"), out var op)) return false;
+
+        double nx = Clamp(px / 100.0, 0, 1);
+        double ny = Clamp(py / 100.0, 0, 1);
+        double nw = Clamp(pw / 100.0, 0.02, 1);
+        double nh = Clamp(ph / 100.0, 0.02, 1);
+        if (nx + nw > 1) nx = Math.Max(0, 1 - nw);
+        if (ny + nh > 1) ny = Math.Max(0, 1 - nh);
+        double ns = Clamp(st, 0, 1800);
+        double nl = Clamp(len, 0, 1800);
+        double nt = Clamp(tr, 0, l.BaseDuration > 0 ? l.BaseDuration : 0);
+        double nsp = Clamp(sp, 0.05, 8);
+        double nop = Clamp(op / 100.0, 0, 1);
+
+        bool changed = l.Name != name || Math.Abs(l.X - nx) > 1e-9 || Math.Abs(l.Y - ny) > 1e-9 ||
+                       Math.Abs(l.Width - nw) > 1e-9 || Math.Abs(l.Height - nh) > 1e-9 ||
+                       Math.Abs(l.Start - ns) > 1e-9 || Math.Abs(l.Length - nl) > 1e-9 ||
+                       Math.Abs(l.TrimStart - nt) > 1e-9 || Math.Abs(l.Speed - nsp) > 1e-9 ||
+                       Math.Abs(l.Opacity - nop) > 1e-9;
+        if (changed)
+        {
+            PushHistory();
+            l.Name = name;
+            l.X = nx; l.Y = ny; l.Width = nw; l.Height = nh;
+            l.Start = ns; l.Length = nl; l.TrimStart = nt; l.Speed = nsp; l.Opacity = nop;
+            RebuildCanvas();
+            RebuildLayersList();
+            RefreshFields();
+            RebuildTimeline();
+            UpdateTotalInfo();
+        }
+        if (showErrors) SetStatus(L.T("已应用图层属性。"));
+        return true;
     }
 
-    private async void OnRelocate()
+    private void OnToggleFlag(bool visibleFlag)
     {
-        if (_selected == null || !_selected.Missing) return;
-        var file = DialogUtil.PickFile(_main, "重新指定素材文件", MediaFilter);
-        if (string.IsNullOrWhiteSpace(file)) return;
-        if (!File.Exists(file))
+        if (_syncing || _selected == null) return;
+        var l = _selected;
+        bool nv = visibleFlag ? (_chkVisible.IsChecked == true) : (_chkLocked.IsChecked == true);
+        bool cur = visibleFlag ? l.Visible : l.Locked;
+        if (nv == cur) return;
+        PushHistory();
+        if (visibleFlag) l.Visible = nv; else l.Locked = nv;
+        UpdateAllVisuals();
+        RebuildLayersList();
+        RebuildTimeline();
+        RefreshFields();
+        UpdateTotalInfo();
+    }
+
+    private void OnApplyTimeline()
+    {
+        double cur = _p.TimelineDuration;
+        if (!TryParseNum(_tlDurationBox, L.T("总时长(秒)"), out var v)) return;
+        double nv = Clamp(v, 0, 1800);
+        if (Math.Abs(nv - cur) < 1e-9)
         {
-            UiKit.ShowError(_main, "文件不存在", "所选文件不存在。");
+            _tlDurationBox.Text = Fm(cur);
             return;
         }
+        PushHistory();
+        _p.TimelineDuration = nv;
+        RebuildTimeline();
+        RefreshFields();
+        UpdateTotalInfo();
+        SetStatus(L.T("已更新时间轴总时长。"));
+    }
+
+    private void OnRemoveLayer()
+    {
+        if (_selected == null) return;
+        var l = _selected;
+        int idx = _p.Layers.IndexOf(l);
+        PushHistory();
+        _p.Layers.Remove(l);
+        _selected = _p.Layers.Count == 0 ? null
+            : _p.Layers[Math.Min(idx, _p.Layers.Count - 1)];
+        RebuildAll();
+        SetStatus(L.T("已移除图层。"));
+    }
+
+    private void OnDuplicateLayer()
+    {
+        if (_selected == null) return;
+        var src = _selected;
+        PushHistory();
+        Layer copy;
+        try { copy = JsonSerializer.Deserialize<Layer>(JsonSerializer.Serialize(src), _jsonOpts); }
+        catch { return; }
+        copy.Id = Guid.NewGuid().ToString("N");
+        copy.Name = (src.Name ?? "") + " " + L.T("副本");
+        copy.Missing = false;
+        if (copy.IsPaint)
+        {
+            string rel = "paint/" + copy.Id + ".png";
+            string full = Path.Combine(AppState.ProjectDir, rel);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                if (File.Exists(copy.SourcePath)) File.Copy(copy.SourcePath, full, true);
+                else PaintEngine.CreateCanvasFile(_p.CanvasWidth, _p.CanvasHeight, full, false);
+                copy.SourcePath = full;
+            }
+            catch (Exception ex)
+            {
+                UiKit.ShowError(_main, L.T("复制图层失败"), ex.Message);
+                return;
+            }
+        }
+        int idx = _p.Layers.IndexOf(src);
+        _p.Layers.Insert(idx + 1, copy);
+        _selected = copy;
+        RebuildAll();
+        SetStatus(L.T("已复制图层。"));
+    }
+
+    private void OnMoveLayer(int dir)
+    {
+        if (_selected == null) return;
+        int i = _p.Layers.IndexOf(_selected);
+        int j = i + dir;
+        if (j < 0 || j >= _p.Layers.Count) return;
+        PushHistory();
+        (_p.Layers[i], _p.Layers[j]) = (_p.Layers[j], _p.Layers[i]);
+        RebuildCanvas();
+        RebuildLayersList();
+        RebuildTimeline();
+    }
+
+    private void OnAddPaintLayer()
+    {
+        PushHistory();
+        var l = CreatePaintLayerNoHistory();
+        _selected = l;
+        RebuildAll();
+        SetStatus(L.T("已新建绘制图层。选择绘制工具后在画布上绘制。"));
+    }
+
+    private Layer CreatePaintLayerNoHistory()
+    {
+        string id = Guid.NewGuid().ToString("N");
+        string rel = "paint/" + id + ".png";
+        string full = Path.Combine(AppState.ProjectDir, rel);
         try
         {
-            var l = _selected;
-            l.SourcePath = Path.GetFullPath(file);
-            l.Missing = false;
-            string ext = Path.GetExtension(file).ToLowerInvariant();
-            if (IsVideo(l.SourcePath))
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            PaintEngine.CreateCanvasFile(_p.CanvasWidth, _p.CanvasHeight, full, false);
+        }
+        catch { }
+        int n = _p.Layers.Count(x => x.IsPaint) + 1;
+        var l = new Layer
+        {
+            Id = id,
+            Name = L.F("绘制图层 {0}", n),
+            SourcePath = full,
+            X = 0, Y = 0, Width = 1, Height = 1,
+            Start = 0, Speed = 1, Length = 0, TrimStart = 0, Opacity = 1,
+            Visible = true, Locked = false, IsPaint = true,
+        };
+        _p.Layers.Add(l);
+        return l;
+    }
+
+    private Layer EnsurePaintLayer()
+    {
+        if (_selected != null && _selected.IsPaint && !_selected.Locked && _selected.Visible)
+            return _selected;
+        var existing = _p.Layers.LastOrDefault(l => l.IsPaint && !l.Locked && l.Visible);
+        if (existing != null)
+        {
+            _selected = existing;
+            RebuildLayersList();
+            RefreshFields();
+            UpdateAllVisuals();
+            return existing;
+        }
+        var l = CreatePaintLayerNoHistory();
+        _selected = l;
+        RebuildCanvas();
+        RebuildLayersList();
+        RefreshFields();
+        return l;
+    }
+
+    // ---------------------------------------------------------------- Canvas interaction
+
+    private Point ToPx(Point p)
+    {
+        return new Point(
+            Clamp(p.X / _stageW, 0, 1) * _p.CanvasWidth,
+            Clamp(p.Y / _stageH, 0, 1) * _p.CanvasHeight);
+    }
+
+    private Point ToStage(Point px)
+    {
+        return new Point(px.X / _p.CanvasWidth * _stageW, px.Y / _p.CanvasHeight * _stageH);
+    }
+
+    private Layer HitTest(Point p)
+    {
+        double nx = p.X / _stageW, ny = p.Y / _stageH;
+        for (int i = _p.Layers.Count - 1; i >= 0; i--)
+        {
+            var l = _p.Layers[i];
+            if (!l.Visible) continue;
+            if (nx >= l.X && nx <= l.X + l.Width && ny >= l.Y && ny <= l.Y + l.Height) return l;
+        }
+        return null;
+    }
+
+    private void UpdateCursor()
+    {
+        if (_tool != "select") return;
+        _stage.Cursor = Cursors.Arrow;
+    }
+
+    private void OnStageMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left) return;
+        var pos = e.GetPosition(_stage);
+
+        if (_tool != "select")
+        {
+            BeginPaint(pos, e);
+            return;
+        }
+
+        var hit = HitTest(pos);
+        if (hit == null) return;
+        SelectLayer(hit);
+        if (hit.Locked) return;
+
+        bool nearHandle = Math.Abs(pos.X - (hit.X + hit.Width) * _stageW) <= 20 &&
+                          Math.Abs(pos.Y - (hit.Y + hit.Height) * _stageH) <= 20;
+        _dragMode = nearHandle ? DragMode.Resize : DragMode.Move;
+        _dragLayer = hit;
+        _dragStart = pos;
+        _dragInitX = hit.X; _dragInitY = hit.Y; _dragInitW = hit.Width; _dragInitH = hit.Height;
+        _dragPushed = false;
+        _stage.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnStageMouseMove(object sender, MouseEventArgs e)
+    {
+        var pos = e.GetPosition(_stage);
+        if (_painting)
+        {
+            PaintMove(pos, e);
+            return;
+        }
+        if (_dragLayer == null)
+        {
+            if (_tool == "select")
             {
-                var pr = await Task.Run(() => { bool ok = FfmpegService.Probe(l.SourcePath, out var d, out var w, out var h); return (ok, d, w, h); });
-                if (pr.ok) l.BaseDuration = Math.Max(0, pr.d);
-                string preview = Path.Combine(AppState.ProjectDir, "preview", l.Id + ".png");
-                bool ok2 = await Task.Run(() => FfmpegService.ExtractFrame(l.SourcePath, preview, pr.d > 0 ? Math.Min(0.5, pr.d * 0.2) : 0.0));
-                l.PreviewPath = ok2 ? preview : "";
-            }
-            else
-            {
-                l.BaseDuration = 0;
-                l.PreviewPath = "";
-                if (!_imageExts.Contains(ext))
+                // Resize cursor feedback near the selected layer's bottom-right corner.
+                if (_selected != null && _selected.Visible && !_selected.Locked)
                 {
-                    UiKit.ShowError(_main, "格式不支持", "该文件类型不受支持：" + ext);
+                    bool near = Math.Abs(pos.X - (_selected.X + _selected.Width) * _stageW) <= 20 &&
+                                Math.Abs(pos.Y - (_selected.Y + _selected.Height) * _stageH) <= 20;
+                    _stage.Cursor = near ? Cursors.SizeNWSE : Cursors.Arrow;
                 }
+                else _stage.Cursor = Cursors.Arrow;
             }
-            RefreshMissing();
-            RefreshList();
-            RebuildCanvas();
-            ApplySelectionState();
-            _main.SetStatus("已重新指定图层素材。");
+            return;
+        }
+        if (e.LeftButton != MouseButtonState.Pressed) { EndDrag(null); return; }
+
+        double dx = pos.X - _dragStart.X, dy = pos.Y - _dragStart.Y;
+        var l = _dragLayer;
+        if (_dragMode == DragMode.Move)
+        {
+            double nx = Clamp(_dragInitX + dx / _stageW, 0, 1 - _dragInitW);
+            double ny = Clamp(_dragInitY + dy / _stageH, 0, 1 - _dragInitH);
+            if (Math.Abs(nx - l.X) > 1e-9 || Math.Abs(ny - l.Y) > 1e-9)
+            {
+                if (!_dragPushed) { PushHistory(); _dragPushed = true; }
+                l.X = nx; l.Y = ny;
+                UpdateLayerVisual(l);
+                RefreshGeometryFields();
+            }
+        }
+        else if (_dragMode == DragMode.Resize)
+        {
+            double nw = Clamp(_dragInitW + dx / _stageW, 0.02, 1 - _dragInitX);
+            double nh = Clamp(_dragInitH + dy / _stageH, 0.02, 1 - _dragInitY);
+            if (Math.Abs(nw - l.Width) > 1e-9 || Math.Abs(nh - l.Height) > 1e-9)
+            {
+                if (!_dragPushed) { PushHistory(); _dragPushed = true; }
+                l.Width = nw; l.Height = nh;
+                UpdateLayerVisual(l);
+                RefreshGeometryFields();
+            }
+        }
+    }
+
+    private void OnStageMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_painting)
+        {
+            FinishPaint(e.GetPosition(_stage), true);
+            return;
+        }
+        EndDrag(e.GetPosition(_stage));
+    }
+
+    private void EndDrag(Point? pos)
+    {
+        if (_dragLayer == null) return;
+        var l = _dragLayer;
+        _dragLayer = null;
+        _dragMode = DragMode.None;
+        if (_stage.IsMouseCaptured) _stage.ReleaseMouseCapture();
+        if (_dragPushed)
+        {
+            RebuildTimeline();
+            UpdateTotalInfo();
+            RefreshFields();
+            SetStatus(L.T("已调整图层。"));
+        }
+    }
+
+    // ---------------------------------------------------------------- Painting
+
+    private double CanvasThickness()
+    {
+        return double.TryParse((_thicknessBox.Text ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
+            ? Clamp(v, 1, 2000) : 8;
+    }
+
+    private double CanvasFontSize()
+    {
+        return double.TryParse((_fontBox.Text ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
+            ? Clamp(v, 4, 2000) : 64;
+    }
+
+    private void ClearPreview()
+    {
+        foreach (var el in _previewEls)
+            if (el != null && _stage.Children.Contains(el)) _stage.Children.Remove(el);
+        _previewEls.Clear();
+        _previewStroke = null;
+        _previewShape = null;
+    }
+
+    private void BeginPaint(Point pos, MouseButtonEventArgs e)
+    {
+        var px = ToPx(pos);
+        bool isText = _tool == "text";
+        string text = null;
+        if (isText)
+        {
+            text = PromptText("");
+            if (string.IsNullOrEmpty(text)) return;
+        }
+
+        PushHistory();
+        _paintLayer = EnsurePaintLayer();
+        if (_paintLayer == null) return;
+        _paintStartPx = px;
+        _paintPoints.Clear();
+        _paintPoints.Add(px);
+        ClearPreview();
+
+        if (_tool == "fill")
+        {
+            PaintEngine.FillFile(_paintLayer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, px.X, px.Y);
+            AfterPaintCommit();
+            return;
+        }
+        if (isText)
+        {
+            PaintEngine.TextFile(_paintLayer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, CanvasFontSize(), px, text);
+            AfterPaintCommit();
+            return;
+        }
+
+        _painting = true;
+        _stage.CaptureMouse();
+        double scale = _stageW / Math.Max(1, _p.CanvasWidth);
+        double thick = Math.Max(1, CanvasThickness() * scale);
+        if (_tool == "brush" || _tool == "eraser")
+        {
+            _previewStroke = new Polyline
+            {
+                Stroke = _tool == "eraser" ? UiKit.Brush("#FF8A00") : new SolidColorBrush(_color),
+                StrokeThickness = thick,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+                IsHitTestVisible = false,
+                Opacity = _tool == "eraser" ? 0.6 : 1,
+            };
+            _previewStroke.Points.Add(pos);
+            _previewEls.Add(_previewStroke);
+            _stage.Children.Add(_previewStroke);
+        }
+        else if (_tool == "line")
+        {
+            var ln = new Line
+            {
+                X1 = pos.X, Y1 = pos.Y, X2 = pos.X, Y2 = pos.Y,
+                Stroke = new SolidColorBrush(_color), StrokeThickness = thick,
+                IsHitTestVisible = false,
+            };
+            _previewShape = ln;
+            _previewEls.Add(ln);
+            _stage.Children.Add(ln);
+        }
+        else
+        {
+            Shape sh = _tool == "rect"
+                ? new Rectangle { Stroke = new SolidColorBrush(_color), StrokeThickness = thick, Fill = Brushes.Transparent }
+                : new Ellipse { Stroke = new SolidColorBrush(_color), StrokeThickness = thick, Fill = Brushes.Transparent };
+            _previewShape = sh;
+            _previewEls.Add(sh);
+            _stage.Children.Add(sh);
+        }
+        e.Handled = true;
+        Mouse.OverrideCursor = Cursors.Cross;
+    }
+
+    private void PaintMove(Point pos, MouseEventArgs e)
+    {
+        if (!_painting || _paintLayer == null) return;
+        if (_tool == "brush" || _tool == "eraser")
+        {
+            if (_previewStroke != null)
+            {
+                var last = _previewStroke.Points.Count > 0 ? _previewStroke.Points[^1] : pos;
+                if (Math.Abs(last.X - pos.X) < 0.7 && Math.Abs(last.Y - pos.Y) < 0.7) return;
+                _previewStroke.Points.Add(pos);
+            }
+            _paintPoints.Add(ToPx(pos));
+        }
+        else if (_tool == "line" && _previewShape is Line ln)
+        {
+            ln.X2 = pos.X; ln.Y2 = pos.Y;
+        }
+        else if ((_tool == "rect" || _tool == "ellipse") && _previewShape != null)
+        {
+            var a = ToStage(_paintStartPx);
+            Canvas.SetLeft(_previewShape, Math.Min(a.X, pos.X));
+            Canvas.SetTop(_previewShape, Math.Min(a.Y, pos.Y));
+            _previewShape.Width = Math.Abs(pos.X - a.X);
+            _previewShape.Height = Math.Abs(pos.Y - a.Y);
+        }
+    }
+
+    private void FinishPaint(Point pos, bool commit)
+    {
+        _painting = false;
+        Mouse.OverrideCursor = null;
+        if (_stage.IsMouseCaptured) _stage.ReleaseMouseCapture();
+        ClearPreview();
+        var layer = _paintLayer;
+        _paintLayer = null;
+        if (!commit || layer == null) return;
+
+        var px = ToPx(pos);
+        bool ok = true;
+        switch (_tool)
+        {
+            case "brush":
+                _paintPoints.Add(px);
+                ok = PaintEngine.StrokeFile(layer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, CanvasThickness(), _paintPoints, false);
+                break;
+            case "eraser":
+                _paintPoints.Add(px);
+                ok = PaintEngine.StrokeFile(layer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, CanvasThickness(), _paintPoints, true);
+                break;
+            case "line":
+                ok = PaintEngine.LineFile(layer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, CanvasThickness(), _paintStartPx, px);
+                break;
+            case "rect":
+                ok = PaintEngine.RectFile(layer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, CanvasThickness(), _paintStartPx, px);
+                break;
+            case "ellipse":
+                ok = PaintEngine.EllipseFile(layer.SourcePath, _p.CanvasWidth, _p.CanvasHeight, _color, CanvasThickness(), _paintStartPx, px);
+                break;
+        }
+        _paintPoints.Clear();
+        if (ok) AfterPaintCommit();
+        else UiKit.ShowError(_main, L.T("绘制失败"), L.T("无法写入绘制图层文件。请检查工程文件夹是否可写。"));
+    }
+
+    private void AfterPaintCommit()
+    {
+        RebuildCanvas();
+        UpdateTotalInfo();
+        SetStatus(L.T("已绘制。"));
+    }
+
+    private string PromptText(string initial)
+    {
+        var dlg = new Window
+        {
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = Window.GetWindow(this),
+        };
+        UiKit.StyleWindow(dlg, L.T("输入文字"));
+        var tb = UiKit.Input(initial, double.NaN);
+        tb.AcceptsReturn = true;
+        tb.TextWrapping = TextWrapping.Wrap;
+        tb.Height = 80;
+        var ok = UiKit.Btn(L.T("确定"), true, () => { dlg.DialogResult = true; });
+        var cancel = UiKit.Btn(L.T("取消"), false, () => { dlg.DialogResult = false; });
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        ok.Margin = new Thickness(0, 0, 8, 0);
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        var sp = new StackPanel { Margin = new Thickness(16) };
+        var lbl = UiKit.Hint(L.T("输入要绘制的文字。文字绘制在当前选中的绘制图层上。"));
+        lbl.Margin = new Thickness(0, 0, 0, 6);
+        sp.Children.Add(lbl);
+        sp.Children.Add(tb);
+        sp.Children.Add(buttons);
+        dlg.Content = sp;
+        tb.Loaded += (_, __) => { tb.Focus(); tb.SelectAll(); };
+        bool? r = dlg.ShowDialog();
+        return r == true ? tb.Text : null;
+    }
+
+    // ---------------------------------------------------------------- Timeline
+
+    private void RebuildTimeline()
+    {
+        _tlRows.Children.Clear();
+        _tlTotal = Math.Max(0.1, Timing.Total(_p));
+        double total = _tlTotal;
+
+        // Ruler
+        var rulerRow = new Grid();
+        rulerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
+        rulerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var rulerCanvas = new Canvas { Width = TlWidth, Height = 16 };
+        double step = total <= 10 ? 0.5 : total <= 30 ? 1 : total <= 120 ? 5 : 10;
+        for (double t = 0; t <= total + 1e-6; t += step)
+        {
+            double x = t / total * TlWidth;
+            var tick = new Rectangle { Width = 1, Height = 5, Fill = UiKit.Line };
+            Canvas.SetLeft(tick, x);
+            Canvas.SetTop(tick, 10);
+            rulerCanvas.Children.Add(tick);
+            var lbl = new TextBlock
+            {
+                Text = t.ToString("0.#", CultureInfo.InvariantCulture) + "s",
+                FontSize = 9,
+                Foreground = UiKit.Muted,
+            };
+            Canvas.SetLeft(lbl, Math.Min(TlWidth - 28, x + 2));
+            Canvas.SetTop(lbl, 0);
+            rulerCanvas.Children.Add(lbl);
+        }
+        Grid.SetColumn(rulerCanvas, 1);
+        rulerRow.Children.Add(rulerCanvas);
+        _tlRows.Children.Add(rulerRow);
+
+        foreach (var l in _p.Layers)
+        {
+            var row = new Grid { Margin = new Thickness(0, 2, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var name = new TextBlock
+            {
+                Text = (l.IsPaint ? "✏ " : "") + (l.Name ?? ""),
+                FontSize = 11,
+                Foreground = l.Visible ? UiKit.Ink : UiKit.Muted,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = l.Name,
+                Width = 104,
+            };
+            Grid.SetColumn(name, 0);
+            row.Children.Add(name);
+
+            var canvas = new Canvas
+            {
+                Width = TlWidth,
+                Height = 18,
+                Background = Brushes.Transparent,
+                ClipToBounds = false,
+                Tag = l,
+            };
+            Grid.SetColumn(canvas, 1);
+            row.Children.Add(canvas);
+
+            double start = Clamp(l.Start, 0, total);
+            double dur = Timing.HasDuration(l) ? Timing.Duration(l) : Math.Max(0, total - start);
+            double end = Math.Min(total, start + dur);
+            double w = Math.Max(3, (end - start) / total * TlWidth);
+            double left = start / total * TlWidth;
+
+            var rect = new Rectangle
+            {
+                Height = 12,
+                Width = w,
+                RadiusX = 3,
+                RadiusY = 3,
+                Fill = ReferenceEquals(l, _selected) ? UiKit.Accent : UiKit.Brush("#9DB8F0"),
+                Opacity = l.Visible ? 1 : 0.4,
+                ToolTip = l.Name + "  ·  " + L.F("开始 {0:0.##} 秒", l.Start) + "  ·  " + L.F("时长 {0:0.##} 秒", dur),
+                Cursor = Cursors.Hand,
+                Tag = l,
+            };
+            Canvas.SetLeft(rect, left);
+            Canvas.SetTop(rect, 2);
+            canvas.Children.Add(rect);
+
+            var handle = new Rectangle
+            {
+                Height = 12,
+                Width = 6,
+                Fill = Brushes.White,
+                Stroke = UiKit.Muted,
+                StrokeThickness = 1,
+                Opacity = 0.95,
+                Cursor = Cursors.SizeWE,
+                Tag = l,
+            };
+            Canvas.SetLeft(handle, Math.Max(0, left + w - 6));
+            Canvas.SetTop(handle, 2);
+            canvas.Children.Add(handle);
+
+            rect.MouseDown += (s, e) => TimelineBarDown(l, canvas, rect, handle, false, e);
+            handle.MouseDown += (s, e) => TimelineBarDown(l, canvas, rect, handle, true, e);
+            canvas.MouseMove += TimelineMouseMove;
+            canvas.MouseUp += TimelineMouseUp;
+            canvas.MouseDown += (s, e) =>
+            {
+                if (ReferenceEquals(e.OriginalSource, canvas)) SelectLayer(l);
+            };
+            _tlRows.Children.Add(row);
+        }
+    }
+
+    private void TimelineBarDown(Layer layer, Canvas row, Rectangle rect, Rectangle handle, bool resize, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left) return;
+        SelectLayer(layer);
+        _tlRow = row;
+        _tlLayer = layer;
+        _tlRect = rect;
+        _tlHandle = handle;
+        _tlResize = resize;
+        _tlTotal = Math.Max(0.1, Timing.Total(_p));
+        _tlPushed = false;
+        var pos = e.GetPosition(row);
+        _tlGrab = resize ? 0 : pos.X - Clamp(layer.Start, 0, _tlTotal) / _tlTotal * TlWidth;
+        row.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void TimelineMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_tlLayer == null || !ReferenceEquals(sender, _tlRow)) return;
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            TimelineEndDrag(sender);
+            return;
+        }
+        double x = e.GetPosition(_tlRow).X;
+        var l = _tlLayer;
+        double total = _tlTotal;
+        if (_tlResize)
+        {
+            double len = Clamp(x / TlWidth * total - l.Start, 0.05, 1800);
+            if (len != l.Length)
+            {
+                if (!_tlPushed) { PushHistory(); _tlPushed = true; }
+                l.Length = len;
+            }
+        }
+        else
+        {
+            double ns = Clamp((x - _tlGrab) / TlWidth * total, 0, Math.Max(0, total - 0.01));
+            if (Math.Abs(ns - l.Start) > 1e-9)
+            {
+                if (!_tlPushed) { PushHistory(); _tlPushed = true; }
+                l.Start = ns;
+            }
+        }
+
+        // Update bar geometry live.
+        double start = Clamp(l.Start, 0, total);
+        double dur = Timing.HasDuration(l) ? Timing.Duration(l) : Math.Max(0, total - start);
+        double end = Math.Min(total, start + dur);
+        double left = start / total * TlWidth;
+        double w = Math.Max(3, (end - start) / total * TlWidth);
+        Canvas.SetLeft(_tlRect, left);
+        _tlRect.Width = w;
+        Canvas.SetLeft(_tlHandle, Math.Max(0, left + w - 6));
+        RefreshGeometryFields();
+        UpdateTotalInfo();
+    }
+
+    private void TimelineMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_tlLayer == null || !ReferenceEquals(sender, _tlRow)) return;
+        TimelineEndDrag(sender);
+    }
+
+    private void TimelineEndDrag(object sender)
+    {
+        if (_tlLayer == null) return;
+        if (sender is UIElement el && el.IsMouseCaptured) el.ReleaseMouseCapture();
+        var row = _tlLayer;
+        _tlLayer = null; _tlRect = null; _tlHandle = null; _tlRow = null;
+        bool pushed = _tlPushed;
+        _tlPushed = false;
+        RebuildTimeline();
+        RefreshFields();
+        if (pushed) SetStatus(L.T("已调整时间轴。"));
+    }
+
+    // ---------------------------------------------------------------- Import / relocate
+
+    private void OnImport()
+    {
+        string filter = L.T("图片与视频") + "|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.webm;*.mp4;*.mov;*.mkv;*.avi;*.m4v;*.ogv|" +
+                        L.T("图片") + "|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|" +
+                        L.T("视频") + "|*.webm;*.mp4;*.mov;*.mkv;*.avi;*.m4v;*.ogv|" +
+                        L.T("所有文件 (*.*)") + "|*.*";
+        var files = DialogUtil.PickFiles(_main, L.T("导入图片或视频素材"), filter);
+        if (files == null || files.Length == 0) return;
+        _ = ImportFilesAsync(files);
+    }
+
+    private async Task ImportFilesAsync(string[] files)
+    {
+        if (files == null || files.Length == 0) return;
+        Mouse.OverrideCursor = Cursors.Wait;
+        int ok = 0, failed = 0;
+        bool pushed = false;
+        try
+        {
+            string previewDir = Path.Combine(AppState.ProjectDir, "preview");
+            foreach (var raw in files)
+            {
+                string file = raw?.Trim('"') ?? "";
+                if (file.Length == 0) { failed++; continue; }
+                string ext = Path.GetExtension(file).ToLowerInvariant();
+                if (!IsImageExt(ext) && !IsVideoExt(ext)) { failed++; continue; }
+                if (!File.Exists(file)) { failed++; continue; }
+
+                double duration = 0;
+                int w = 0, h = 0;
+                bool timed = false;
+                if (ext == ".gif" || IsVideoExt(ext))
+                {
+                    var info = await Task.Run(() =>
+                    {
+                        double d; int ww, hh;
+                        bool okp = FfmpegService.Probe(file, out d, out ww, out hh);
+                        return (okp, d, ww, hh);
+                    });
+                    if (!info.okp)
+                    {
+                        failed++;
+                        continue;
+                    }
+                    duration = Math.Max(0, info.d);
+                    w = info.ww; h = info.hh;
+                    timed = duration > 0;
+                }
+                else
+                {
+                    if (!MediaUtil.TryGetImageSize(file, out var iw, out var ih)) { failed++; continue; }
+                    w = iw; h = ih;
+                }
+
+                if (!pushed) { PushHistory(); pushed = true; }
+
+                string id = Guid.NewGuid().ToString("N");
+                string preview = "";
+                if (timed)
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(previewDir);
+                        string ppath = Path.Combine(previewDir, id + ".png");
+                        double at = Math.Min(0.5, duration * 0.2);
+                        bool ffOk = await Task.Run(() => FfmpegService.ExtractFrame(file, ppath, at));
+                        if (ffOk && File.Exists(ppath)) preview = ppath;
+                    }
+                    catch { }
+                }
+
+                double aspect = w > 0 && h > 0 ? w / h : 1.0;
+                double cw = _p.CanvasWidth, ch = _p.CanvasHeight;
+                double lw = 0.5;
+                double lh = lw * (cw / ch) / aspect;
+                if (lh > 0.95) { lh = 0.95; lw = lh * aspect / (cw / ch); }
+                lw = Clamp(lw, 0.02, 0.95);
+                lh = Clamp(lh, 0.02, 0.95);
+
+                var layer = new Layer
+                {
+                    Id = id,
+                    Name = Path.GetFileNameWithoutExtension(file),
+                    SourcePath = file,
+                    X = (1 - lw) / 2,
+                    Y = (1 - lh) / 2,
+                    Width = lw,
+                    Height = lh,
+                    Start = 0,
+                    Speed = 1,
+                    BaseDuration = timed ? duration : 0,
+                    Length = 0,
+                    TrimStart = 0,
+                    Opacity = 1,
+                    Visible = true,
+                    Locked = false,
+                    IsPaint = false,
+                    PreviewPath = preview,
+                };
+                _p.Layers.Add(layer);
+                _selected = layer;
+                ok++;
+            }
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+        }
+
+        if (ok > 0)
+        {
+            RebuildAll();
+            UpdateTotalInfo();
+            string msg = L.F("已导入 {0} 个素材。", ok);
+            if (failed > 0) msg += " " + L.F("{0} 个素材未能读取（时长/尺寸未知或格式不支持）。", failed);
+            SetStatus(msg);
+        }
+        else
+        {
+            UiKit.ShowError(_main, L.T("导入失败"),
+                L.T("没有素材被导入。请确认文件格式受支持且（对视频/GIF）ffmpeg 可以读取其时长。"));
+        }
+    }
+
+    private void OnRelocate()
+    {
+        if (_selected == null) return;
+        string filter = L.T("图片与视频") + "|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.webm;*.mp4;*.mov;*.mkv;*.avi;*.m4v;*.ogv|" +
+                        L.T("所有文件 (*.*)") + "|*.*";
+        var file = DialogUtil.PickFile(_main, L.T("重新指定素材文件"), filter);
+        if (string.IsNullOrWhiteSpace(file)) return;
+        string ext = Path.GetExtension(file).ToLowerInvariant();
+        if (!IsImageExt(ext) && !IsVideoExt(ext))
+        {
+            UiKit.ShowError(_main, L.T("不支持的素材"), L.T("不支持的素材格式。"));
+            return;
+        }
+        double duration = 0;
+        int w = 0, h = 0;
+        bool timed = false;
+        if (ext == ".gif" || IsVideoExt(ext))
+        {
+            if (!FfmpegService.Probe(file, out duration, out w, out h))
+            {
+                UiKit.ShowError(_main, L.T("素材读取失败"), L.T("无法读取该视频/GIF 的时长或尺寸。"));
+                return;
+            }
+            duration = Math.Max(0, duration);
+            timed = duration > 0;
+        }
+        else
+        {
+            MediaUtil.TryGetImageSize(file, out w, out h);
+        }
+        PushHistory();
+        var l = _selected;
+        l.SourcePath = file;
+        l.BaseDuration = timed ? duration : 0;
+        l.PreviewPath = "";
+        l.Missing = !File.Exists(file);
+        if (timed)
+        {
+            try
+            {
+                string previewDir = Path.Combine(AppState.ProjectDir, "preview");
+                Directory.CreateDirectory(previewDir);
+                string ppath = Path.Combine(previewDir, l.Id + ".png");
+                if (FfmpegService.ExtractFrame(file, ppath, Math.Min(0.5, duration * 0.2)) && File.Exists(ppath))
+                    l.PreviewPath = ppath;
+            }
+            catch { }
+        }
+        RebuildCanvas();
+        RefreshFields();
+        RebuildTimeline();
+        UpdateTotalInfo();
+        SetStatus(L.T("已重新指定素材。"));
+    }
+
+    // ---------------------------------------------------------------- Commands
+
+    private void SetStatus(string text) => _main.SetStatus(text);
+
+    private bool SaveProject()
+    {
+        if (!TryApplyFields(true)) return false;
+        try
+        {
+            ProjectService.Save(_p, AppState.ProjectDir);
+            AppState.Config.LastProject = AppState.ProjectFile ?? "";
+            ConfigService.Save(AppState.Config);
+            _main.RefreshHeader();
+            return true;
         }
         catch (Exception ex)
         {
-            UiKit.ShowError(_main, "重新指定素材失败", ex.Message);
+            UiKit.ShowError(_main, L.T("保存失败"), ex.Message);
+            return false;
         }
     }
 
     private void OnSave()
     {
-        if (!ApplyFields(true)) return;
-        if (_main.SaveQuietly())
-            _main.SetStatus("工程已保存：" + AppState.ProjectFile);
+        if (!TryApplyFields(true)) return;
+        if (SaveProject())
+            SetStatus(L.F("工程已保存：{0}", AppState.ProjectFile));
     }
 
     private void OnExport()
     {
-        if (!ApplyFields(true)) return;
-        if (!_main.SaveQuietly()) return;
+        if (!TryApplyFields(true)) return;
+        if (!SaveProject()) return;
         _main.ShowExport();
     }
 
     private void OnBack()
     {
-        ApplyFields(false);
-        _main.SaveQuietly();
+        if (!TryApplyFields(true)) return;
+        if (!SaveProject()) return;
         _main.ShowStart();
+    }
+
+    private async void OnPreview()
+    {
+        if (!TryApplyFields(true)) return;
+        if (!SaveProject()) return;
+        string path = Path.Combine(AppState.ProjectDir, "preview", "preview.mp4");
+        SetStatus(L.T("正在生成预览动画（ffmpeg，最多 5 分钟）…"));
+        ExportResult res;
+        try
+        {
+            res = await Task.Run(() => ModBuilder.RenderPreview(_p, AppState.ProjectDir, path,
+                msg => Dispatcher.Invoke(() => SetStatus(msg))));
+        }
+        catch (Exception ex)
+        {
+            UiKit.ShowError(_main, L.T("预览失败"), ex.Message);
+            return;
+        }
+        if (!res.Ok)
+        {
+            UiKit.ShowError(_main, L.T("预览失败"), res.Error ?? L.T("未知错误"));
+            return;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = res.VideoPath, UseShellExecute = true });
+            SetStatus(L.T("预览已生成并用系统默认播放器打开：") + res.VideoPath);
+        }
+        catch (Exception ex)
+        {
+            UiKit.ShowError(_main, L.T("无法打开预览"),
+                res.VideoPath + "\n" + ex.Message + "\n" + L.T("可以手动用播放器打开该文件。"));
+        }
     }
 }

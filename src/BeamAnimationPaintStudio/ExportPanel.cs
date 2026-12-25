@@ -31,10 +31,12 @@ public class ExportPanel : UserControl
         TextWrapping = TextWrapping.NoWrap,
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-        MinHeight = 220,
-        MaxHeight = 300,
+        MinHeight = 200,
+        MaxHeight = 280,
         Padding = new Thickness(8),
     };
+    private readonly TextBlock _adviceText = UiKit.Text("", 12, false, UiKit.Muted, true);
+    private readonly TextBlock _warnText = UiKit.Text("", 12, false, UiKit.Amber, true);
     private readonly TextBlock _resultText = UiKit.Text("", 12, false, UiKit.Muted, true);
     private readonly Button _btnExport;
     private readonly Button _btnBack;
@@ -50,25 +52,29 @@ public class ExportPanel : UserControl
         _p = AppState.Project;
         if (_p == null)
         {
-            Content = UiKit.Text("没有打开的工程。", 14);
+            Content = UiKit.Text(L.T("没有打开的工程。"), 14);
             return;
         }
         if (_p.Export == null) _p.Export = new ExportSettings();
 
-        _btnExport = UiKit.Btn("开始导出", true, OnExport);
-        _btnBack = UiKit.Btn("返回编辑器", false, OnBack);
-        _btnOpenOutput = UiKit.Btn("打开输出文件夹", false, OnOpenOutput);
-        _btnBrowse = UiKit.Btn("浏览…", false, OnBrowse);
+        _btnExport = UiKit.Btn(L.T("开始导出"), true, OnExport);
+        _btnBack = UiKit.Btn(L.T("返回编辑器"), false, OnBack);
+        _btnOpenOutput = UiKit.Btn(L.T("打开输出文件夹"), false, OnOpenOutput);
+        _btnBrowse = UiKit.Btn(L.T("浏览…"), false, OnBrowse);
         _btnOpenOutput.IsEnabled = false;
 
-        var title = UiKit.H1("导出并打包 BeamNG 模组");
-        var subtitle = UiKit.Hint("程序会把 UV 底图与所有图层合成为一段 VP9 WebM 视频，并自动生成 HTML、Lua、jbeam、materials.json，打包成一个可直接放进 mods 文件夹的模组。视频永远静音（-an）。");
+        var title = UiKit.H1(L.T("导出并打包 BeamNG 模组"));
+        var subtitle = UiKit.Hint(L.T("程序会把 UV 底图与所有可见图层合成为一段 VP9 WebM 视频，并自动生成 HTML、Lua、jbeam、materials.json，打包成一个可直接放进 mods 文件夹的模组。视频永远静音（-an）。"));
 
         // Project summary
+        int lw, lh;
+        ModBuilder.ResolveOutputSize(_p, out lw, out lh);
+        double total = Timing.Total(_p);
         string summaryText =
-            "工程：" + _p.Name + "\n" +
-            "车型：" + _p.VehicleName + "（" + _p.VehicleId + "）  ·  变体：" + (_p.VariantLabel ?? "") + "\n" +
-            "UV 画布：" + _p.CanvasWidth + " × " + _p.CanvasHeight + "  ·  图层数：" + (_p.Layers?.Count ?? 0) + "\n" +
+            L.T("工程：") + _p.Name + "\n" +
+            L.T("车型：") + _p.VehicleName + "（" + _p.VehicleId + "）  ·  " + L.T("变体：") + (_p.VariantLabel ?? "") + "\n" +
+            L.T("UV 画布：") + _p.CanvasWidth + " × " + _p.CanvasHeight + "  ·  " + L.T("图层数：") + (_p.Layers?.Count ?? 0) + "  ·  " + L.T("总时长：") + total.ToString("0.###", CultureInfo.InvariantCulture) + " s\n" +
+            L.T("输出分辨率：") + lw + " × " + lh + "\n" +
             "Skin：" + _p.SkinName + "  ·  Mod ID：" + _p.ModId;
         var summary = UiKit.Card(UiKit.VStack(UiKit.Text(summaryText, 13, false, UiKit.Ink, true)), 12);
         summary.Margin = new Thickness(0, 12, 0, 12);
@@ -78,7 +84,7 @@ public class ExportPanel : UserControl
         _bitrateBox.Text = FormatNumber(_p.Export.BitrateMbps > 0 ? _p.Export.BitrateMbps : 4.0);
         _resWBox.Text = _p.Export.ResolutionWidth.ToString(CultureInfo.InvariantCulture);
         _resHBox.Text = _p.Export.ResolutionHeight.ToString(CultureInfo.InvariantCulture);
-        _debugCheck.Content = "在生成的 HTML 中启用调试叠加与 [VTStats] 控制台日志";
+        _debugCheck.Content = L.T("在生成的 HTML 中启用调试叠加与 [VTStats] 控制台日志");
         _debugCheck.IsChecked = _p.Export.Debug;
         _debugCheck.FontSize = 13;
         _debugCheck.VerticalContentAlignment = VerticalAlignment.Center;
@@ -87,16 +93,21 @@ public class ExportPanel : UserControl
         if (string.IsNullOrWhiteSpace(docs)) docs = AppState.ProjectDir;
         _outDirBox.Text = Path.Combine(docs, "BeamAnimationPaintStudio", "exports");
 
+        _fpsBox.TextChanged += (_, __) => UpdateAdvice();
+        _bitrateBox.TextChanged += (_, __) => UpdateAdvice();
+        _resWBox.TextChanged += (_, __) => UpdateAdvice();
+        _resHBox.TextChanged += (_, __) => UpdateAdvice();
+
         var resRow = new StackPanel { Orientation = Orientation.Horizontal };
-        resRow.Children.Add(UiKit.Text("宽", 13, false, UiKit.Muted));
+        resRow.Children.Add(UiKit.Text(L.T("宽"), 13, false, UiKit.Muted));
         resRow.Children.Add(new Border { Width = 6 });
         resRow.Children.Add(_resWBox);
         resRow.Children.Add(new Border { Width = 12 });
-        resRow.Children.Add(UiKit.Text("高", 13, false, UiKit.Muted));
+        resRow.Children.Add(UiKit.Text(L.T("高"), 13, false, UiKit.Muted));
         resRow.Children.Add(new Border { Width = 6 });
         resRow.Children.Add(_resHBox);
         resRow.Children.Add(new Border { Width = 12 });
-        resRow.Children.Add(UiKit.Hint("填 0 表示自动：两者都为 0 用 UV 画布尺寸；只填一个按画布比例算另一个。"));
+        resRow.Children.Add(UiKit.Hint(L.T("填 0 表示自动：两者都为 0 用 UV 画布尺寸；只填一个按画布比例算另一个。")));
 
         var outRow = new StackPanel { Orientation = Orientation.Horizontal };
         outRow.Children.Add(_outDirBox);
@@ -104,13 +115,17 @@ public class ExportPanel : UserControl
         outRow.Children.Add(_btnBrowse);
 
         var settingsStack = new StackPanel();
-        settingsStack.Children.Add(UiKit.H2("导出设置"));
+        settingsStack.Children.Add(UiKit.H2(L.T("导出设置")));
         settingsStack.Children.Add(new Border { Height = 8 });
-        settingsStack.Children.Add(UiKit.FormRow("帧率 (FPS)", _fpsBox, 130));
-        settingsStack.Children.Add(UiKit.FormRow("码率 (Mbps)", _bitrateBox, 130));
-        settingsStack.Children.Add(UiKit.FormRow("分辨率", resRow, 130));
-        settingsStack.Children.Add(UiKit.FormRow("调试日志", _debugCheck, 130));
-        settingsStack.Children.Add(UiKit.FormRow("输出目录", outRow, 130));
+        settingsStack.Children.Add(UiKit.FormRow(L.T("帧率 (FPS)"), _fpsBox, 130));
+        settingsStack.Children.Add(UiKit.FormRow(L.T("码率 (Mbps)"), _bitrateBox, 130));
+        settingsStack.Children.Add(UiKit.FormRow(L.T("分辨率"), resRow, 130));
+        settingsStack.Children.Add(UiKit.FormRow(L.T("调试日志"), _debugCheck, 130));
+        settingsStack.Children.Add(UiKit.FormRow(L.T("输出目录"), outRow, 130));
+        settingsStack.Children.Add(new Border { Height = 4 });
+        settingsStack.Children.Add(_adviceText);
+        settingsStack.Children.Add(new Border { Height = 4 });
+        settingsStack.Children.Add(_warnText);
         var settingsCard = UiKit.Card(settingsStack, 14);
         settingsCard.Margin = new Thickness(0, 0, 0, 12);
 
@@ -126,7 +141,7 @@ public class ExportPanel : UserControl
 
         // Log
         var logStack = new StackPanel();
-        logStack.Children.Add(UiKit.H2("导出日志"));
+        logStack.Children.Add(UiKit.H2(L.T("导出日志")));
         logStack.Children.Add(new Border { Height = 8 });
         logStack.Children.Add(_logBox);
         logStack.Children.Add(new Border { Height = 8 });
@@ -147,6 +162,8 @@ public class ExportPanel : UserControl
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = body,
         };
+
+        UpdateAdvice();
     }
 
     private static string FormatNumber(double v) => v.ToString(NumberFormat, CultureInfo.InvariantCulture);
@@ -157,6 +174,49 @@ public class ExportPanel : UserControl
         string t = (s ?? "").Trim();
         if (double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) return true;
         return double.TryParse(t, NumberStyles.Float, CultureInfo.CurrentCulture, out v);
+    }
+
+    private void UpdateAdvice()
+    {
+        if (_p == null || _adviceText == null) return;
+        int fps = 30;
+        if (int.TryParse((_fpsBox.Text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int f) && f > 0) fps = f;
+        double mbps = 4.0;
+        if (TryNum(_bitrateBox.Text, out double b) && b > 0) mbps = b;
+        int rw = 0, rh = 0;
+        int.TryParse((_resWBox.Text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out rw);
+        int.TryParse((_resHBox.Text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out rh);
+        int cw = _p.CanvasWidth > 0 ? _p.CanvasWidth : 1024;
+        int ch = _p.CanvasHeight > 0 ? _p.CanvasHeight : 1024;
+        int ew, eh;
+        if (rw <= 0 && rh <= 0) { ew = cw; eh = ch; }
+        else if (rw <= 0) { eh = Math.Clamp(rh, 64, 4096); ew = (int)Math.Round(eh * (double)cw / Math.Max(1, ch)); }
+        else if (rh <= 0) { ew = Math.Clamp(rw, 64, 4096); eh = (int)Math.Round(ew * (double)ch / Math.Max(1, cw)); }
+        else { ew = Math.Clamp(rw, 64, 4096); eh = Math.Clamp(rh, 64, 4096); }
+        double recFps = fps > 45 ? 60 : 30;
+        double rec = ModBuilder.RecommendedMbps(ew, eh, (int)recFps);
+        double total = Timing.Total(_p);
+        double sizeMb = total * mbps / 8.0;
+
+        var advise = new List<string>();
+        advise.Add(L.F("推荐：{0} fps，{1} Mbps（输出 {2}×{3}）。", FormatNumber(recFps), FormatNumber(rec), ew, eh));
+        advise.Add(L.F("预计视频大小：约 {0} MB（时长 {1} 秒）。", FormatNumber(sizeMb), FormatNumber(total)));
+        _adviceText.Text = string.Join("\n", advise);
+
+        var warns = new List<string>();
+        if (fps < 1 || fps > 120) warns.Add(L.T("帧率必须在 1 到 120 之间。"));
+        else if (fps < 15) warns.Add(L.T("帧率较低，动画可能明显卡顿（推荐 30 或 60）。"));
+        else if (fps > 60) warns.Add(L.T("帧率高于 60，会明显增加文件大小和游戏加载压力。"));
+        if (Math.Abs(mbps - rec) > rec * 0.25 && mbps < rec)
+            warns.Add(L.F("码率低于推荐值（当前 {0} Mbps，推荐约 {1} Mbps），高动态素材可能变模糊。", FormatNumber(mbps), FormatNumber(rec)));
+        if (mbps < 0.5)
+            warns.Add(L.T("码率过低（低于 0.5 Mbps），画面可能模糊。"));
+        if (ew * eh > cw * ch * 1.5)
+            warns.Add(L.F("输出分辨率高于 UV 画布（{0}×{1}），画面会被放大，可能变模糊。", cw, ch));
+        if (sizeMb > 150)
+            warns.Add(L.T("预计视频文件较大（超过 150 MB），游戏加载和内存占用可能明显增加。"));
+        _warnText.Text = warns.Count > 0 ? "⚠ " + string.Join("\n⚠ ", warns) : "";
+        _warnText.Visibility = warns.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RunOnUi(Action action)
@@ -188,19 +248,19 @@ public class ExportPanel : UserControl
         double mbps = 0;
 
         if (!int.TryParse((_fpsBox.Text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out fps) || fps < 1 || fps > 120)
-            err = "帧率必须是 1 到 120 之间的整数。";
+            err = L.T("帧率必须是 1 到 120 之间的整数。");
         else if (!TryNum(_bitrateBox.Text, out mbps) || mbps < 0.2 || mbps > 200)
-            err = "码率必须在 0.2 到 200 Mbps 之间。";
+            err = L.T("码率必须在 0.2 到 200 Mbps 之间。");
         else if (!int.TryParse((_resWBox.Text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out rw) || rw < 0 || rw > 4096)
-            err = "分辨率宽度必须是 0（自动）到 4096 之间的整数。";
+            err = L.T("分辨率宽度必须是 0（自动）到 4096 之间的整数。");
         else if (!int.TryParse((_resHBox.Text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out rh) || rh < 0 || rh > 4096)
-            err = "分辨率高度必须是 0（自动）到 4096 之间的整数。";
+            err = L.T("分辨率高度必须是 0（自动）到 4096 之间的整数。");
         if (err == null && string.IsNullOrWhiteSpace(_outDirBox.Text))
-            err = "请选择输出目录。";
+            err = L.T("请选择输出目录。");
 
         if (err != null)
         {
-            if (showError) UiKit.ShowError(_main, "导出设置无效", err);
+            if (showError) UiKit.ShowError(_main, L.T("导出设置无效"), err);
             return false;
         }
 
@@ -224,7 +284,7 @@ public class ExportPanel : UserControl
     private void OnBrowse()
     {
         if (_busy) return;
-        string dir = DialogUtil.PickFolder(_main, "选择导出文件夹", _outDirBox.Text);
+        string dir = DialogUtil.PickFolder(_main, L.T("选择导出文件夹"), _outDirBox.Text);
         if (!string.IsNullOrWhiteSpace(dir)) _outDirBox.Text = dir;
     }
 
@@ -237,7 +297,7 @@ public class ExportPanel : UserControl
         try { Directory.CreateDirectory(outDir); }
         catch (Exception ex)
         {
-            UiKit.ShowError(_main, "导出目录无效", ex.Message);
+            UiKit.ShowError(_main, L.T("导出目录无效"), ex.Message);
             return;
         }
         if (!_main.SaveQuietly()) return;
@@ -248,9 +308,9 @@ public class ExportPanel : UserControl
         SetBusy(true);
         _logBox.Clear();
         _resultText.Text = "";
-        AppendLog("开始导出：" + _p.Name + "（" + _p.VehicleId + " / " + _p.VariantLabel + "）");
-        AppendLog("输出目录：" + outDir);
-        _main.SetStatus("正在导出并打包，请稍候…");
+        AppendLog(L.T("开始导出：") + _p.Name + "（" + _p.VehicleId + " / " + _p.VariantLabel + "）");
+        AppendLog(L.T("输出目录：") + outDir);
+        _main.SetStatus(L.T("正在导出并打包，请稍候…"));
 
         var project = _p;
         string projectDir = AppState.ProjectDir;
@@ -264,38 +324,38 @@ public class ExportPanel : UserControl
         }
         catch (Exception ex)
         {
-            AppendLog("异常：" + ex.Message);
-            _main.SetStatus("导出失败。");
-            UiKit.ShowError(_main, "导出失败", ex.Message);
+            AppendLog(L.T("异常：") + ex.Message);
+            _main.SetStatus(L.T("导出失败。"));
+            UiKit.ShowError(_main, L.T("导出失败"), ex.Message);
             SetBusy(false);
             return;
         }
 
         if (res != null && res.Warnings != null)
         {
-            foreach (var w in res.Warnings) AppendLog("警告：" + w);
+            foreach (var w in res.Warnings) AppendLog(L.T("警告：") + w);
         }
 
         if (res != null && res.Ok)
         {
-            AppendLog("导出完成。");
+            AppendLog(L.T("导出完成。"));
             _lastZip = res.ZipPath ?? "";
             _lastFolder = !string.IsNullOrWhiteSpace(res.ModDir)
                 ? Path.GetDirectoryName(res.ModDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? outDir
                 : outDir;
             _resultText.Text =
-                "导出成功。\n模组文件夹：" + res.ModDir + "\n压缩包：" + res.ZipPath + "\n视频：" + res.VideoPath;
-            _main.SetStatus("导出完成：" + res.ZipPath);
+                L.T("导出成功。") + "\n" + L.T("模组文件夹：") + res.ModDir + "\n" + L.T("压缩包：") + res.ZipPath + "\n" + L.T("视频：") + res.VideoPath;
+            _main.SetStatus(L.T("导出完成：") + res.ZipPath);
             try { _main.SaveQuietly(); } catch { }
             _btnOpenOutput.IsEnabled = true;
-            UiKit.ShowInfo(_main, "导出完成", "模组已生成：\n\n" + res.ZipPath + "\n\n把压缩包（或模组文件夹）放进 BeamNG 的 mods 文件夹即可加载。");
+            UiKit.ShowInfo(_main, L.T("导出完成"), L.T("模组已生成：") + "\n\n" + res.ZipPath + "\n\n" + L.T("把压缩包（或模组文件夹）放进 BeamNG 的 mods 文件夹即可加载。"));
         }
         else
         {
-            string error = res?.Error ?? "未知错误";
-            AppendLog("导出失败：" + error);
-            _main.SetStatus("导出失败。");
-            UiKit.ShowError(_main, "导出失败", error);
+            string error = res?.Error ?? L.T("未知错误");
+            AppendLog(L.T("导出失败：") + error);
+            _main.SetStatus(L.T("导出失败。"));
+            UiKit.ShowError(_main, L.T("导出失败"), error);
         }
         SetBusy(false);
     }
@@ -336,7 +396,7 @@ public class ExportPanel : UserControl
         }
         catch (Exception ex)
         {
-            UiKit.ShowError(_main, "打开失败", ex.Message);
+            UiKit.ShowError(_main, L.T("打开失败"), ex.Message);
         }
     }
 }
