@@ -58,7 +58,7 @@ public class EditorPanel : UserControl
     // Right panel
     private readonly ListBox _layerList = new() { Height = 170, FontSize = 12 };
     private readonly StackPanel _propsPanel = new();
-    private readonly TextBox _name = UiKit.Input("", 210);
+    private readonly TextBox _name = UiKit.Input("");
     private readonly TextBox _x = UiKit.Input("", 62);
     private readonly TextBox _y = UiKit.Input("", 62);
     private readonly TextBox _w = UiKit.Input("", 62);
@@ -90,7 +90,8 @@ public class EditorPanel : UserControl
     private readonly StackPanel _tlRows = new();
     private readonly TextBox _tlDurationBox = UiKit.Input("", 60);
     private readonly TextBlock _totalInfo = UiKit.Hint("");
-    private const double TlWidth = 600;
+    private double _tlWidth = 460;
+    private ScrollViewer _tlScroll = null!;
     private double _tlTotal = 1;
     private Canvas _tlRow = null!;
     private Layer _tlLayer;
@@ -116,6 +117,8 @@ public class EditorPanel : UserControl
     };
     private Button _undoBtn = null!, _redoBtn = null!;
     private bool _syncing;
+    private Grid _root = null!;
+    private ColumnDefinition _rightCol = null!;
 
     // State
     private Layer _selected;
@@ -193,7 +196,11 @@ public class EditorPanel : UserControl
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (_main != null) _main.ShellRoot.PreviewKeyDown += OnWindowKey;
-        DispatcherQueue.TryEnqueue(() => { if (_fitMode) UpdateStageLayout(); });
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_fitMode) UpdateStageLayout();
+            UpdateTimelineWidth();
+        });
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -384,28 +391,25 @@ public class EditorPanel : UserControl
 
     private void BuildUi()
     {
-        // Top toolbar
-        var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-        Button AddBtn(string text, bool primary, Action act)
+        // Top toolbar (Fluent subtle buttons; wraps to multiple lines when the window is narrow)
+        Button ToolBtn(string label, Symbol icon, Action act, string tip = null, bool primary = false)
         {
-            var b = UiKit.Btn(text, primary, act);
-            b.Margin = new Thickness(0, 0, 6, 5);
-            b.Padding = new Thickness(10, 4, 10, 4);
-            b.MinHeight = 30;
-            b.FontSize = 12;
-            toolbar.Children.Add(b);
+            var b = UiKit.ToolButton(label, icon, act, tip, primary);
+            b.Margin = new Thickness(0, 0, 2, 0);
             return b;
         }
-        AddBtn(L.T("导入素材…"), true, OnImport);
-        _undoBtn = AddBtn(L.T("撤销"), false, OnUndo);
-        UiKit.Tip(_undoBtn, "Ctrl+Z");
-        _redoBtn = AddBtn(L.T("重做"), false, OnRedo);
-        UiKit.Tip(_redoBtn, "Ctrl+Y / Ctrl+Shift+Z");
-        UiKit.Tip(AddBtn(L.T("保存"), false, OnSave), "Ctrl+S");
-        UiKit.Tip(AddBtn(L.T("导出并打包…"), false, OnExport), "Ctrl+E");
-        AddBtn(L.T("返回首页"), false, OnBack);
-        var helpBtn = AddBtn(L.T("快捷键…"), false, () => _main.ShowShortcuts());
-        UiKit.Tip(helpBtn, "F1");
+        _undoBtn = ToolBtn(L.T("撤销"), Symbol.Undo, OnUndo, "Ctrl+Z");
+        _undoBtn.IsEnabled = false;
+        _redoBtn = ToolBtn(L.T("重做"), Symbol.Redo, OnRedo, "Ctrl+Y / Ctrl+Shift+Z");
+        _redoBtn.IsEnabled = false;
+        var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 4), ItemSpacing = 2, LineSpacing = 4 };
+        toolbar.Children.Add(ToolBtn(L.T("导入素材…"), Symbol.Add, OnImport, null, true));
+        toolbar.Children.Add(ToolBtn(L.T("保存"), Symbol.Save, OnSave, "Ctrl+S"));
+        toolbar.Children.Add(ToolBtn(L.T("导出并打包…"), Symbol.Share, OnExport, "Ctrl+E"));
+        toolbar.Children.Add(_undoBtn);
+        toolbar.Children.Add(_redoBtn);
+        toolbar.Children.Add(ToolBtn(L.T("返回首页"), Symbol.Home, OnBack));
+        toolbar.Children.Add(ToolBtn(L.T("快捷键…"), Symbol.Help, () => _main.ShowShortcuts(), "F1"));
 
         // Canvas zoom row
         var viewRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 8), VerticalAlignment = VerticalAlignment.Center };
@@ -475,10 +479,10 @@ public class EditorPanel : UserControl
         var canvasHost = new Border
         {
             Background = UiKit.Brush("#2B2F36"),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(6),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(8),
             Child = _canvasScroll,
-            MinHeight = 220,
+            MinHeight = 140,
             AllowDrop = true,
         };
         canvasHost.DragOver += (_, e) =>
@@ -550,22 +554,23 @@ public class EditorPanel : UserControl
         _totalInfo.VerticalAlignment = VerticalAlignment.Center;
         tlControls.Children.Add(_totalInfo);
 
-        var tlScroll = new ScrollViewer
+        _tlScroll = new ScrollViewer
         {
             MaxHeight = 150,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = _tlRows,
         };
+        _tlScroll.SizeChanged += (_, __) => UpdateTimelineWidth();
         var timelineCard = new Border
         {
             Background = UiKit.CardBg,
             BorderBrush = UiKit.Line,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 6, 10, 6),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 8, 12, 8),
             Margin = new Thickness(0, 8, 0, 0),
-            Child = new StackPanel { Children = { tlHead, tlTransport, tlControls, tlScroll } },
+            Child = new StackPanel { Children = { tlHead, tlTransport, tlControls, _tlScroll } },
         };
 
         var leftGrid = new Grid();
@@ -584,9 +589,11 @@ public class EditorPanel : UserControl
         _layerList.SelectionChanged += OnLayerSelectionChanged;
         var listBorder = new Border
         {
+            Background = UiKit.LayerBg,
             BorderBrush = UiKit.Line,
             BorderThickness = new Thickness(1),
-            Margin = new Thickness(0, 6, 0, 6),
+            CornerRadius = new CornerRadius(6),
+            Margin = new Thickness(0, 8, 0, 8),
             Child = _layerList,
         };
 
@@ -609,7 +616,7 @@ public class EditorPanel : UserControl
 
         // Fields
         _propsPanel.Children.Add(UiKit.H2(L.T("选中图层属性")));
-        _propsPanel.Children.Add(UiKit.FormRow(L.T("名称"), _name, 90));
+        _propsPanel.Children.Add(UiKit.FormRow(L.T("名称"), _name, 90, true));
 
         FrameworkElement Pair(FrameworkElement a, FrameworkElement b)
         {
@@ -683,23 +690,48 @@ public class EditorPanel : UserControl
         var rightScroll = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new Border { Padding = new Thickness(12), Child = rightPanel },
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = new Border { Padding = new Thickness(16), Child = rightPanel },
         };
         var rightCard = new Border
         {
             Background = UiKit.CardBg,
             BorderBrush = UiKit.Line,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(8),
             Child = rightScroll,
         };
 
         var root = new Grid();
+        _root = root;
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(380) });
+        _rightCol = new ColumnDefinition { Width = new GridLength(360) };
+        root.ColumnDefinitions.Add(_rightCol);
         Grid.SetColumn(leftGrid, 0); root.Children.Add(leftGrid);
         Grid.SetColumn(rightCard, 1); root.Children.Add(rightCard);
+        root.SizeChanged += (_, __) => UpdateResponsiveColumns();
         Content = root;
+    }
+
+    private void UpdateResponsiveColumns()
+    {
+        if (_root == null || _rightCol == null) return;
+        double w = _root.ActualWidth;
+        double target = w < 1000 ? 300 : (w < 1240 ? 330 : 360);
+        if (Math.Abs(_rightCol.Width.Value - target) > 0.5) _rightCol.Width = new GridLength(target);
+    }
+
+    private void UpdateTimelineWidth()
+    {
+        if (_tlScroll == null) return;
+        double avail = _tlScroll.ActualWidth;
+        if (avail < 80) return;
+        double target = Math.Max(120, avail - 112 - 24);
+        if (Math.Abs(target - _tlWidth) < 6) return;
+        _tlWidth = target;
+        if (_tlLayer != null) return; // do not rebuild while dragging a timeline bar
+        RebuildTimeline();
+        UpdatePlayheadUI();
     }
 
     private async void OnFileDrop(object sender, DragEventArgs e)
@@ -852,9 +884,9 @@ public class EditorPanel : UserControl
     {
         if (_p == null) return;
         double total = Math.Max(0.05, Timing.Total(_p));
-        double x = Clamp(_currentTime / total, 0, 1) * TlWidth;
+        double x = Clamp(_currentTime / total, 0, 1) * _tlWidth;
         foreach (var (_, line) in _playheadMarkers)
-            Canvas.SetLeft(line, Math.Clamp(x - 1, 0, TlWidth - 2));
+            Canvas.SetLeft(line, Math.Clamp(x - 1, 0, _tlWidth - 2));
     }
 
     private void ComputeStageSize()
@@ -2060,11 +2092,11 @@ public class EditorPanel : UserControl
         var rulerRow = new Grid();
         rulerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
         rulerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var rulerCanvas = new Canvas { Width = TlWidth, Height = 16 };
+        var rulerCanvas = new Canvas { Width = _tlWidth, Height = 16 };
         double step = total <= 10 ? 0.5 : total <= 30 ? 1 : total <= 120 ? 5 : 10;
         for (double t = 0; t <= total + 1e-6; t += step)
         {
-            double x = t / total * TlWidth;
+            double x = t / total * _tlWidth;
             var tick = new Rectangle { Width = 1, Height = 5, Fill = UiKit.Line };
             Canvas.SetLeft(tick, x);
             Canvas.SetTop(tick, 10);
@@ -2075,7 +2107,7 @@ public class EditorPanel : UserControl
                 FontSize = 9,
                 Foreground = UiKit.Muted,
             };
-            Canvas.SetLeft(lbl, Math.Min(TlWidth - 28, x + 2));
+            Canvas.SetLeft(lbl, Math.Min(_tlWidth - 28, x + 2));
             Canvas.SetTop(lbl, 0);
             rulerCanvas.Children.Add(lbl);
         }
@@ -2107,7 +2139,7 @@ public class EditorPanel : UserControl
 
             var canvas = new Canvas
             {
-                Width = TlWidth,
+                Width = _tlWidth,
                 Height = 18,
                 Background = new SolidColorBrush(Colors.Transparent),
                 Tag = l,
@@ -2118,8 +2150,8 @@ public class EditorPanel : UserControl
             double start = Clamp(l.Start, 0, total);
             double dur = Math.Max(0.05, l.Length);
             double end = Math.Min(total, start + dur);
-            double w = Math.Max(3, (end - start) / total * TlWidth);
-            double left = start / total * TlWidth;
+            double w = Math.Max(3, (end - start) / total * _tlWidth);
+            double left = start / total * _tlWidth;
 
             var rect = new Rectangle
             {
@@ -2179,7 +2211,7 @@ public class EditorPanel : UserControl
         _tlTotal = Math.Max(0.1, Timing.Total(_p));
         _tlPushed = false;
         var pos = e.GetCurrentPoint(row).Position;
-        _tlGrab = resize ? 0 : pos.X - Clamp(layer.Start, 0, _tlTotal) / _tlTotal * TlWidth;
+        _tlGrab = resize ? 0 : pos.X - Clamp(layer.Start, 0, _tlTotal) / _tlTotal * _tlWidth;
         row.CapturePointer(e.Pointer);
         e.Handled = true;
     }
@@ -2197,7 +2229,7 @@ public class EditorPanel : UserControl
         double total = _tlTotal;
         if (_tlResize)
         {
-            double len = Clamp(x / TlWidth * total - l.Start, 0.05, 1800);
+            double len = Clamp(x / _tlWidth * total - l.Start, 0.05, 1800);
             if (len != l.Length)
             {
                 if (!_tlPushed) { PushHistory(); _tlPushed = true; }
@@ -2206,7 +2238,7 @@ public class EditorPanel : UserControl
         }
         else
         {
-            double ns = Clamp((x - _tlGrab) / TlWidth * total, 0, Math.Max(0, total - 0.01));
+            double ns = Clamp((x - _tlGrab) / _tlWidth * total, 0, Math.Max(0, total - 0.01));
             if (Math.Abs(ns - l.Start) > 1e-9)
             {
                 if (!_tlPushed) { PushHistory(); _tlPushed = true; }
@@ -2218,8 +2250,8 @@ public class EditorPanel : UserControl
         double start = Clamp(l.Start, 0, total);
         double dur = Math.Max(0.05, l.Length);
         double end = Math.Min(total, start + dur);
-        double left = start / total * TlWidth;
-        double w = Math.Max(3, (end - start) / total * TlWidth);
+        double left = start / total * _tlWidth;
+        double w = Math.Max(3, (end - start) / total * _tlWidth);
         Canvas.SetLeft(_tlRect, left);
         _tlRect.Width = w;
         Canvas.SetLeft(_tlHandle, Math.Max(0, left + w - 6));

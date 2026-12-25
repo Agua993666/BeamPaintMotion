@@ -463,6 +463,13 @@ public static partial class L
         d["克隆"] = "Clone";
         d["对称位置(%)"] = "Symmetry position (%)";
         d["对称：映射时镜像随本体联动，移动/缩放本层时显示对称线，导出时多生成一份镜像；克隆是按当前对称线和位置生成一个独立图层的动作，完成后两层互不关联。"] = "Symmetry: in map mode the mirror follows this layer; the symmetry line appears while moving or resizing this layer, and export adds one mirrored copy. Clone is a one-shot action that creates an independent layer from the current symmetry line and position; afterwards the two layers are unrelated.";
+        d["首页"] = "Home";
+        d["导出"] = "Export";
+        d["工程信息"] = "Project";
+        d["车辆与 UV"] = "Vehicle & UV";
+        d["内置车型目录"] = "Built-in catalog";
+        d["上次打开的工程"] = "Last opened project";
+        d["{0} 款车型；实际可用车型、变体与 UV 会在新建工程时从游戏目录动态扫描。"] = "{0} vehicles; actual available vehicles, variants and UVs are scanned dynamically from the game directory when creating a project.";
         return d;
     }
 }

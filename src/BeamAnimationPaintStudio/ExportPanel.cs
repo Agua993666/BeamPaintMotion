@@ -21,7 +21,7 @@ public class ExportPanel : UserControl
     private readonly TextBox _resWBox = UiKit.Input("", 100);
     private readonly TextBox _resHBox = UiKit.Input("", 100);
     private readonly CheckBox _debugCheck = new();
-    private readonly TextBox _outDirBox = UiKit.Input("", 560);
+    private readonly TextBox _outDirBox = UiKit.Input("");
     private readonly TextBox _logBox;
     private readonly TextBlock _adviceText = UiKit.Text("", 12, false, UiKit.Muted, true);
     private readonly TextBlock _warnText = UiKit.Text("", 12, false, UiKit.Amber, true);
@@ -49,15 +49,16 @@ public class ExportPanel : UserControl
         {
             IsReadOnly = true,
             AcceptsReturn = true,
-            FontFamily = new FontFamily("Consolas, Microsoft YaHei UI"),
+            FontFamily = UiKit.MonoFont,
             FontSize = 12,
-            Background = UiKit.Brush("#FAFBFC"),
+            Background = UiKit.LayerBg,
             BorderBrush = UiKit.Line,
             Foreground = UiKit.Ink,
+            CornerRadius = new CornerRadius(6),
             TextWrapping = TextWrapping.NoWrap,
             MinHeight = 200,
-            MaxHeight = 280,
-            Padding = new Thickness(8),
+            MaxHeight = 300,
+            Padding = new Thickness(10),
         };
         ScrollViewer.SetVerticalScrollBarVisibility(_logBox, ScrollBarVisibility.Auto);
         ScrollViewer.SetHorizontalScrollBarVisibility(_logBox, ScrollBarVisibility.Auto);
@@ -69,7 +70,8 @@ public class ExportPanel : UserControl
         _btnOpenOutput.IsEnabled = false;
 
         var title = UiKit.H1(L.T("导出并打包 BeamNG 模组"));
-        var subtitle = UiKit.Hint(L.T("程序会把 UV 底图与所有可见图层合成为一段 VP9 WebM 视频，并自动生成 HTML、Lua、jbeam、materials.json，打包成一个可直接放进 mods 文件夹的模组。视频永远静音（-an）。"));
+        var subtitle = UiKit.Text(L.T("程序会把 UV 底图与所有可见图层合成为一段 VP9 WebM 视频，并自动生成 HTML、Lua、jbeam、materials.json，打包成一个可直接放进 mods 文件夹的模组。视频永远静音（-an）。"), 14, false, UiKit.Muted, true);
+        subtitle.Margin = new Thickness(0, 8, 0, 0);
 
         // Project summary
         int lw, lh;
@@ -104,68 +106,72 @@ public class ExportPanel : UserControl
         _resWBox.TextChanged += (_, __) => UpdateAdvice();
         _resHBox.TextChanged += (_, __) => UpdateAdvice();
 
-        var resRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var resRow = new WrapPanel { ItemSpacing = 6, LineSpacing = 4 };
         resRow.Children.Add(UiKit.Text(L.T("宽"), 13, false, UiKit.Muted));
-        resRow.Children.Add(new Border { Width = 6 });
         resRow.Children.Add(_resWBox);
-        resRow.Children.Add(new Border { Width = 12 });
         resRow.Children.Add(UiKit.Text(L.T("高"), 13, false, UiKit.Muted));
-        resRow.Children.Add(new Border { Width = 6 });
         resRow.Children.Add(_resHBox);
-        resRow.Children.Add(new Border { Width = 12 });
-        resRow.Children.Add(UiKit.Hint(L.T("填 0 表示自动：两者都为 0 用 UV 画布尺寸；只填一个按画布比例算另一个。")));
+        var resStack = new StackPanel { Spacing = 4 };
+        resStack.Children.Add(resRow);
+        resStack.Children.Add(UiKit.Hint(L.T("填 0 表示自动：两者都为 0 用 UV 画布尺寸；只填一个按画布比例算另一个。")));
 
-        var outRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var outRow = new Grid { ColumnSpacing = 8 };
+        outRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        outRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         outRow.Children.Add(_outDirBox);
-        _btnBrowse.Margin = new Thickness(8, 0, 0, 0);
+        Grid.SetColumn(_btnBrowse, 1);
         outRow.Children.Add(_btnBrowse);
 
         var settingsStack = new StackPanel();
         settingsStack.Children.Add(UiKit.H2(L.T("导出设置")));
-        settingsStack.Children.Add(new Border { Height = 8 });
-        settingsStack.Children.Add(UiKit.FormRow(L.T("帧率 (FPS)"), _fpsBox, 130));
-        settingsStack.Children.Add(UiKit.FormRow(L.T("码率 (Mbps)"), _bitrateBox, 130));
-        settingsStack.Children.Add(UiKit.FormRow(L.T("分辨率"), resRow, 130));
-        settingsStack.Children.Add(UiKit.FormRow(L.T("调试日志"), _debugCheck, 130));
-        settingsStack.Children.Add(UiKit.FormRow(L.T("输出目录"), outRow, 130));
-        settingsStack.Children.Add(new Border { Height = 4 });
+        var settingsForm = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+        settingsForm.Children.Add(UiKit.FormRow(L.T("帧率 (FPS)"), _fpsBox, 130));
+        settingsForm.Children.Add(UiKit.FormRow(L.T("码率 (Mbps)"), _bitrateBox, 130));
+        settingsForm.Children.Add(UiKit.FormRow(L.T("分辨率"), resStack, 130));
+        settingsForm.Children.Add(UiKit.FormRow(L.T("调试日志"), _debugCheck, 130));
+        settingsForm.Children.Add(UiKit.FormRow(L.T("输出目录"), outRow, 130, true));
+        settingsStack.Children.Add(settingsForm);
         settingsStack.Children.Add(_adviceText);
-        settingsStack.Children.Add(new Border { Height = 4 });
+        _adviceText.Margin = new Thickness(0, 2, 0, 0);
         settingsStack.Children.Add(_warnText);
-        var settingsCard = UiKit.Card(settingsStack, 14);
-        settingsCard.Margin = new Thickness(0, 0, 0, 12);
+        _warnText.Margin = new Thickness(0, 4, 0, 0);
+        var settingsCard = UiKit.Card(settingsStack, 20);
 
         // Buttons
-        var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var b in new[] { _btnExport, _btnBack, _btnOpenOutput })
-        {
-            b.Margin = new Thickness(0, 0, 8, 0);
-            actions.Children.Add(b);
-        }
-        var actionsCard = UiKit.Card(actions, 12);
-        actionsCard.Margin = new Thickness(0, 0, 0, 12);
+        var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
+        actions.Children.Add(_btnExport);
+        actions.Children.Add(_btnBack);
+        actions.Children.Add(_btnOpenOutput);
 
         // Log
         var logStack = new StackPanel();
         logStack.Children.Add(UiKit.H2(L.T("导出日志")));
-        logStack.Children.Add(new Border { Height = 8 });
+        _logBox.Margin = new Thickness(0, 10, 0, 0);
         logStack.Children.Add(_logBox);
-        logStack.Children.Add(new Border { Height = 8 });
+        _resultText.Margin = new Thickness(0, 8, 0, 0);
         logStack.Children.Add(_resultText);
-        var logCard = UiKit.Card(logStack, 14);
+        var logCard = UiKit.Card(logStack, 20);
 
-        var body = new StackPanel();
+        summary.Margin = new Thickness(0);
+
+        var body = new StackPanel
+        {
+            MaxWidth = 1040,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Spacing = 14,
+            Padding = new Thickness(0, 4, 0, 16),
+        };
         body.Children.Add(title);
-        body.Children.Add(new Border { Height = 4 });
         body.Children.Add(subtitle);
         body.Children.Add(summary);
         body.Children.Add(settingsCard);
-        body.Children.Add(actionsCard);
+        body.Children.Add(actions);
         body.Children.Add(logCard);
 
         Content = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = body,
         };
 

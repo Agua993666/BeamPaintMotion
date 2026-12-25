@@ -11,19 +11,19 @@ namespace Baps;
 public class SetupPanel : UserControl
 {
     private readonly MainWindow _main;
-    private readonly TextBox _name = UiKit.Input("", 380);
-    private readonly TextBox _parent = UiKit.Input("", 380);
-    private readonly ComboBox _vehicleCombo = UiKit.Combo(440);
-    private readonly ComboBox _variantCombo = UiKit.Combo(440);
+    private readonly TextBox _name = UiKit.Input("");
+    private readonly TextBox _parent = UiKit.Input("");
+    private readonly ComboBox _vehicleCombo = UiKit.Combo();
+    private readonly ComboBox _variantCombo = UiKit.Combo();
     private readonly StackPanel _variantBlock = new();
     private readonly StackPanel _officialBlock = new();
     private readonly StackPanel _customBlock = new();
     private readonly RadioButton _modeOfficial = new() { Content = L.T("官方车辆（从游戏目录读取）"), IsChecked = true, Margin = new Thickness(0, 0, 18, 0), VerticalContentAlignment = VerticalAlignment.Center, GroupName = "setupMode" };
     private readonly RadioButton _modeCustom = new() { Content = L.T("自定义 mod 车辆"), VerticalContentAlignment = VerticalAlignment.Center, GroupName = "setupMode" };
-    private readonly TextBox _customId = UiKit.Input("", 240);
-    private readonly TextBox _customName = UiKit.Input("", 320);
-    private readonly TextBox _customPackage = UiKit.Input("", 420);
-    private readonly TextBox _customUv = UiKit.Input("", 420);
+    private readonly TextBox _customId = UiKit.Input("");
+    private readonly TextBox _customName = UiKit.Input("");
+    private readonly TextBox _customPackage = UiKit.Input("");
+    private readonly TextBox _customUv = UiKit.Input("");
     private readonly TextBlock _customInfo = UiKit.Hint("");
     private readonly TextBlock _vehicleInfo = UiKit.Hint("");
     private readonly TextBlock _scanStatus = UiKit.Hint("");
@@ -38,11 +38,12 @@ public class SetupPanel : UserControl
         _main = main;
 
         var title = UiKit.H1(L.T("新建工程"));
-        var desc = UiKit.Hint(L.T(
+        var desc = UiKit.Text(L.T(
             "先在“车辆”中选择大体车型；如果该车型有多个 UV（车身/变体/附件），下方会出现第二个下拉框供选择变体。\n" +
             "工程信息确认并点击创建后，程序才会从游戏车辆包中读取所选 UV 并复制到工程文件夹（仅读取路径的阶段不会读取贴图）。\n" +
-            "也可以创建自定义 mod 车辆工程：手动填写车辆 ID，并提供 UV 底图（不提供则使用黑色画布）。自定义车辆不要求官方游戏目录。"));
-        desc.Margin = new Thickness(0, 6, 0, 12);
+            "也可以创建自定义 mod 车辆工程：手动填写车辆 ID，并提供 UV 底图（不提供则使用黑色画布）。自定义车辆不要求官方游戏目录。"),
+            14, false, UiKit.Muted, true);
+        desc.Margin = new Thickness(0, 8, 0, 0);
 
         _vehicleCombo.SelectionChanged += (_, __) => OnVehicleChanged();
         _variantCombo.SelectionChanged += (_, __) => UpdateVariantInfo();
@@ -50,57 +51,70 @@ public class SetupPanel : UserControl
         _modeCustom.Checked += (_, __) => ApplyMode();
 
         var browse = UiKit.Btn(L.T("浏览…"), false, OnBrowseParent);
-        browse.Margin = new Thickness(8, 0, 0, 0);
-        var parentRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var parentRow = new Grid { ColumnSpacing = 8 };
+        parentRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        parentRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         parentRow.Children.Add(_parent);
+        Grid.SetColumn(browse, 1);
         parentRow.Children.Add(browse);
 
-        var modeRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var modeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         modeRow.Children.Add(_modeOfficial);
         modeRow.Children.Add(_modeCustom);
 
-        var form = new StackPanel();
-        form.Children.Add(UiKit.FormRow(L.T("来源"), modeRow));
-        form.Children.Add(UiKit.FormRow(L.T("工程名称"), _name));
-        form.Children.Add(UiKit.FormRow(L.T("保存位置"), parentRow));
+        // Project card
+        var projectCard = new StackPanel();
+        projectCard.Children.Add(UiKit.H3(L.T("工程信息")));
+        var projectForm = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+        projectForm.Children.Add(UiKit.FormRow(L.T("来源"), modeRow, 140, true));
+        projectForm.Children.Add(UiKit.FormRow(L.T("工程名称"), _name, 140, true));
+        projectForm.Children.Add(UiKit.FormRow(L.T("保存位置"), parentRow, 140, true));
+        projectCard.Children.Add(projectForm);
+
+        // Vehicle & UV card
+        var vehicleCard = new StackPanel();
+        vehicleCard.Children.Add(UiKit.H3(L.T("车辆与 UV")));
 
         // Official vehicle block
-        _officialBlock.Children.Add(UiKit.FormRow(L.T("车辆"), _vehicleCombo));
-        var lblVariant = UiKit.Text(L.T("变体 / UV"), 13);
-        lblVariant.Margin = new Thickness(0, 0, 0, 6);
-        _variantBlock.Children.Add(lblVariant);
-        _variantBlock.Children.Add(_variantCombo);
-        _variantBlock.Margin = new Thickness(0, 0, 0, 10);
+        _officialBlock.Children.Add(UiKit.FormRow(L.T("车辆"), _vehicleCombo, 140, true));
+        _variantBlock.Children.Add(UiKit.FormRow(L.T("变体 / UV"), _variantCombo, 140, true));
         _variantBlock.Visibility = Visibility.Collapsed;
         _officialBlock.Children.Add(_variantBlock);
-        _officialBlock.Children.Add(UiKit.FormRow(L.T("UV 信息"), _vehicleInfo));
+        _officialBlock.Children.Add(UiKit.FormRow(L.T("UV 信息"), _vehicleInfo, 140, true));
         _scanStatus.Margin = new Thickness(0, 4, 0, 0);
         _officialBlock.Children.Add(_scanStatus);
-        form.Children.Add(_officialBlock);
+        _officialBlock.Margin = new Thickness(0, 10, 0, 0);
+        vehicleCard.Children.Add(_officialBlock);
 
         // Custom vehicle block
-        var pkgRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var pkgRow = new Grid { ColumnSpacing = 8 };
+        pkgRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        pkgRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        pkgRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         pkgRow.Children.Add(_customPackage);
         var btnPkgZip = UiKit.Btn(L.T("选择 zip…"), false, PickPackageZip);
-        btnPkgZip.Margin = new Thickness(8, 0, 0, 0);
-        var btnPkgDir = UiKit.Btn(L.T("选择文件夹…"), false, PickPackageDir);
-        btnPkgDir.Margin = new Thickness(8, 0, 0, 0);
+        Grid.SetColumn(btnPkgZip, 1);
         pkgRow.Children.Add(btnPkgZip);
+        var btnPkgDir = UiKit.Btn(L.T("选择文件夹…"), false, PickPackageDir);
+        Grid.SetColumn(btnPkgDir, 2);
         pkgRow.Children.Add(btnPkgDir);
 
-        var uvRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var uvRow = new Grid { ColumnSpacing = 8 };
+        uvRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        uvRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         uvRow.Children.Add(_customUv);
         var btnUv = UiKit.Btn(L.T("选择 UV 图片…"), false, PickCustomUv);
-        btnUv.Margin = new Thickness(8, 0, 0, 0);
+        Grid.SetColumn(btnUv, 1);
         uvRow.Children.Add(btnUv);
 
-        _customBlock.Children.Add(UiKit.FormRow(L.T("车辆 ID"), _customId));
-        _customBlock.Children.Add(UiKit.FormRow(L.T("显示名称"), _customName));
-        _customBlock.Children.Add(UiKit.FormRow(L.T("车辆包"), pkgRow));
-        _customBlock.Children.Add(UiKit.FormRow(L.T("UV 底图"), uvRow));
-        _customBlock.Children.Add(UiKit.FormRow(L.T("说明"), _customInfo));
+        _customBlock.Children.Add(UiKit.FormRow(L.T("车辆 ID"), _customId, 140, true));
+        _customBlock.Children.Add(UiKit.FormRow(L.T("显示名称"), _customName, 140, true));
+        _customBlock.Children.Add(UiKit.FormRow(L.T("车辆包"), pkgRow, 140, true));
+        _customBlock.Children.Add(UiKit.FormRow(L.T("UV 底图"), uvRow, 140, true));
+        _customBlock.Children.Add(UiKit.FormRow(L.T("说明"), _customInfo, 140, true));
         _customBlock.Visibility = Visibility.Collapsed;
-        form.Children.Add(_customBlock);
+        _customBlock.Margin = new Thickness(0, 10, 0, 0);
+        vehicleCard.Children.Add(_customBlock);
 
         _create = UiKit.Btn(L.T("创建工程并复制 UV"), true, OnCreate);
         _create.IsEnabled = false;
@@ -110,23 +124,27 @@ public class SetupPanel : UserControl
             _main.SaveQuietly();
             _main.ShowStart();
         });
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-        _create.Margin = new Thickness(0, 0, 8, 0);
-        _rescan.Margin = new Thickness(0, 0, 8, 0);
-        actions.Children.Add(_create);
-        actions.Children.Add(_rescan);
-        actions.Children.Add(back);
+        var actions = UiKit.HStack(8, _create, _rescan, back);
+        actions.Margin = new Thickness(0, 4, 0, 0);
 
-        var panel = new StackPanel();
+        var panel = new StackPanel
+        {
+            MaxWidth = 1040,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Spacing = 14,
+            Padding = new Thickness(0, 4, 0, 16),
+        };
         panel.Children.Add(title);
         panel.Children.Add(desc);
-        panel.Children.Add(UiKit.Card(form, 18));
+        panel.Children.Add(UiKit.Card(projectCard, 20));
+        panel.Children.Add(UiKit.Card(vehicleCard, 20));
         panel.Children.Add(actions);
 
         Content = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new Border { Padding = new Thickness(4), Child = panel },
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = panel,
         };
 
         _parent.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BeamAnimationPaintStudio");

@@ -15,20 +15,43 @@ using WinRT.Interop;
 
 namespace Baps;
 
+/// <summary>Fluent Design 主题与控件工厂。颜色优先取 WinUI 主题资源，取不到时回退到浅色 Fluent 色值。</summary>
 public static class UiKit
 {
-    public static readonly FontFamily Font = new FontFamily("Microsoft YaHei UI, Segoe UI");
+    public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI");
+    public static readonly FontFamily MonoFont = new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI");
 
-    public static readonly SolidColorBrush Ink = Brush("#1F2430");
-    public static readonly SolidColorBrush Muted = Brush("#6B7280");
-    public static readonly SolidColorBrush Accent = Brush("#2F6FED");
-    public static readonly SolidColorBrush AccentDark = Brush("#1F55C7");
-    public static readonly SolidColorBrush Line = Brush("#D9DDE4");
-    public static readonly SolidColorBrush PanelBg = Brush("#F4F6FA");
-    public static readonly SolidColorBrush CardBg = Brush("#FFFFFF");
-    public static readonly SolidColorBrush Green = Brush("#1E9E5A");
-    public static readonly SolidColorBrush Red = Brush("#D14343");
-    public static readonly SolidColorBrush Amber = Brush("#B7791F");
+    private static Color SystemAccent()
+    {
+        // 使用 Fluent 浅色主题的默认强调色（系统可能把强调色设为黑色，浅色界面下不美观）。
+        return Color.FromArgb(255, 0x00, 0x5F, 0xB8);
+    }
+
+    private static Color Darken(Color c, double factor)
+    {
+        return Color.FromArgb(c.A,
+            (byte)Math.Max(0, Math.Round(c.R * factor)),
+            (byte)Math.Max(0, Math.Round(c.G * factor)),
+            (byte)Math.Max(0, Math.Round(c.B * factor)));
+    }
+
+    // 界面固定为浅色 Fluent 主题：使用明确的浅色色值，避免跟随系统深色主题导致文字不可见。
+    private static readonly Color AccentColor = SystemAccent();
+
+    public static readonly Brush Ink = new SolidColorBrush(Color.FromArgb(0xE4, 0, 0, 0));
+    public static readonly Brush Muted = new SolidColorBrush(Color.FromArgb(0x9E, 0, 0, 0));
+    public static readonly Brush Accent = new SolidColorBrush(AccentColor);
+    public static readonly Brush AccentDark = new SolidColorBrush(Darken(AccentColor, 0.85));
+    public static readonly Brush Line = new SolidColorBrush(Color.FromArgb(0x1A, 0, 0, 0));
+    public static readonly Brush ControlLine = new SolidColorBrush(Color.FromArgb(0x1F, 0, 0, 0));
+    public static readonly Brush PanelBg = new SolidColorBrush(Color.FromArgb(255, 0xF3, 0xF3, 0xF3));
+    public static readonly Brush CardBg = new SolidColorBrush(Color.FromArgb(0xB3, 255, 255, 255));
+    public static readonly Brush LayerBg = new SolidColorBrush(Color.FromArgb(0x80, 255, 255, 255));
+    public static readonly Brush Green = new SolidColorBrush(Color.FromArgb(255, 0x0F, 0x7B, 0x0F));
+    public static readonly Brush Red = new SolidColorBrush(Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
+    public static readonly Brush Amber = new SolidColorBrush(Color.FromArgb(255, 0x9D, 0x5D, 0x00));
+    public static readonly Brush White = new SolidColorBrush(Colors.White);
+    public static readonly Brush Transparent = new SolidColorBrush(Colors.Transparent);
 
     public static SolidColorBrush Brush(string hex)
     {
@@ -51,41 +74,70 @@ public static class UiKit
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
+    public static double GetScale(Window w)
+    {
+        try
+        {
+            IntPtr hwnd = WindowNative.GetWindowHandle(w);
+            uint dpi = GetDpiForWindow(hwnd);
+            if (dpi > 0) return dpi / 96.0;
+        }
+        catch { }
+        return 1.0;
+    }
+
+    /// <summary>窗口外观：浅色 Fluent 主题 + Mica 背景（不支持的平台自动回退）。</summary>
     public static void StyleWindow(Window w, string title)
     {
         w.Title = title;
+        try { w.SystemBackdrop = new MicaBackdrop(); } catch { }
+        try
+        {
+            var tb = w.AppWindow.TitleBar;
+            tb.PreferredTheme = TitleBarTheme.Light;
+            tb.BackgroundColor = Color.FromArgb(255, 0xF3, 0xF3, 0xF3);
+            tb.ForegroundColor = Color.FromArgb(0xE4, 0, 0, 0);
+            tb.ButtonBackgroundColor = Colors.Transparent;
+            tb.ButtonInactiveBackgroundColor = Colors.Transparent;
+            tb.ButtonForegroundColor = Color.FromArgb(0xE4, 0, 0, 0);
+            tb.ButtonInactiveForegroundColor = Color.FromArgb(0x9E, 0, 0, 0);
+            tb.ButtonHoverBackgroundColor = Color.FromArgb(0x0F, 0, 0, 0);
+            tb.ButtonPressedBackgroundColor = Color.FromArgb(0x1A, 0, 0, 0);
+        }
+        catch { }
         if (w.Content is FrameworkElement fe)
         {
             fe.RequestedTheme = ElementTheme.Light;
+            if (fe is Control c) c.FontFamily = Font;
         }
-        if (w.Content is Control c)
+    }
+
+    /// <summary>把最小尺寸（DIP）按当前窗口 DPI 换算为物理像素设置到 OverlappedPresenter。</summary>
+    public static void ApplyMinSize(Window w, double minWidthDip, double minHeightDip)
+    {
+        try
         {
-            c.FontFamily = Font;
+            double scale = GetScale(w);
+            if (w.AppWindow.Presenter is OverlappedPresenter op)
+            {
+                op.PreferredMinimumWidth = (int)Math.Round(minWidthDip * scale);
+                op.PreferredMinimumHeight = (int)Math.Round(minHeightDip * scale);
+            }
         }
+        catch { }
     }
 
     /// <summary>以 DIP 为单位设置窗口大小并按当前 DPI 居中，同时设置最小尺寸。</summary>
     public static void SizeWindow(Window w, double width, double height, double minWidth, double minHeight)
     {
-        IntPtr hwnd = WindowNative.GetWindowHandle(w);
-        double scale = 1.0;
+        double scale = GetScale(w);
+        ApplyMinSize(w, minWidth, minHeight);
         try
         {
-            uint dpi = GetDpiForWindow(hwnd);
-            if (dpi > 0) scale = dpi / 96.0;
+            AppWindow aw = w.AppWindow;
+            aw.Resize(new SizeInt32((int)Math.Round(width * scale), (int)Math.Round(height * scale)));
         }
         catch { }
-        AppWindow aw = w.AppWindow;
-        try
-        {
-            if (aw.Presenter is OverlappedPresenter op)
-            {
-                op.PreferredMinimumWidth = (int)Math.Round(minWidth * scale);
-                op.PreferredMinimumHeight = (int)Math.Round(minHeight * scale);
-            }
-        }
-        catch { }
-        aw.Resize(new SizeInt32((int)Math.Round(width * scale), (int)Math.Round(height * scale)));
         CenterWindow(w);
     }
 
@@ -119,8 +171,24 @@ public static class UiKit
         catch { return false; }
     }
 
+    // ---------- styles ----------
+    public static Style AppStyle(string key)
+    {
+        try
+        {
+            if (Application.Current != null)
+            {
+                var r = Application.Current.Resources;
+                object v = r[key];
+                if (v is Style s) return s;
+            }
+        }
+        catch { }
+        return null;
+    }
+
     // ---------- controls ----------
-    public static TextBlock Text(string text, double size = 13, bool bold = false, Brush color = null, bool wrap = false)
+    public static TextBlock Text(string text, double size = 14, bool bold = false, Brush color = null, bool wrap = false)
     {
         return new TextBlock
         {
@@ -133,8 +201,9 @@ public static class UiKit
         };
     }
 
-    public static TextBlock H1(string text) => Text(text, 22, true);
-    public static TextBlock H2(string text) => Text(text, 15, true);
+    public static TextBlock H1(string text) => Text(text, 28, true);
+    public static TextBlock H2(string text) => Text(text, 18, true);
+    public static TextBlock H3(string text) => Text(text, 14, true);
     public static TextBlock Hint(string text) => Text(text, 12, false, Muted, true);
 
     public static Button Btn(string text, bool primary = false, Action onClick = null)
@@ -144,15 +213,83 @@ public static class UiKit
             Content = text ?? "",
             FontFamily = Font,
             FontSize = 13,
-            Padding = new Thickness(14, 6, 14, 6),
             MinHeight = 32,
-            BorderThickness = new Thickness(1),
-            Background = primary ? Accent : CardBg,
-            Foreground = primary ? new SolidColorBrush(Colors.White) : Ink,
-            BorderBrush = primary ? Accent : Line,
-            CornerRadius = new CornerRadius(4),
         };
-        if (onClick != null) b.Click += (_, __) => onClick();
+        if (primary)
+        {
+            var style = AppStyle("AccentButtonStyle");
+            if (style != null)
+            {
+                b.Style = style;
+            }
+            else
+            {
+                b.Background = Accent;
+                b.Foreground = White;
+                b.BorderBrush = Accent;
+            }
+        }
+        b.Click += (_, __) => onClick?.Invoke();
+        return b;
+    }
+
+    /// <summary>Fluent 工具栏按钮：图标 + 文本；默认是透明底（subtle）样式，主按钮使用 AccentButtonStyle。</summary>
+    public static Button ToolButton(string label, Symbol icon, Action onClick, string tip = null, bool primary = false)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        Brush fg = primary ? White : Ink;
+        sp.Children.Add(new SymbolIcon(icon) { VerticalAlignment = VerticalAlignment.Center, Foreground = fg });
+        sp.Children.Add(new TextBlock
+        {
+            Text = label ?? "",
+            FontFamily = Font,
+            FontSize = 13,
+            Foreground = fg,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var b = new Button
+        {
+            Content = sp,
+            FontFamily = Font,
+            FontSize = 13,
+            MinHeight = 34,
+            Padding = new Thickness(10, 5, 12, 5),
+        };
+        if (primary)
+        {
+            var style = AppStyle("AccentButtonStyle");
+            if (style != null)
+            {
+                b.Style = style;
+            }
+            else
+            {
+                b.Background = Accent;
+                b.Foreground = White;
+                b.BorderBrush = Accent;
+            }
+        }
+        else
+        {
+            b.Background = Transparent;
+            b.BorderThickness = new Thickness(0);
+        }
+        if (!string.IsNullOrEmpty(tip)) Tip(b, tip);
+        b.Click += (_, __) => onClick?.Invoke();
+        return b;
+    }
+
+    public static Button IconButton(Symbol symbol, string tip, Action onClick)
+    {
+        var b = new Button
+        {
+            Content = new SymbolIcon(symbol) { Symbol = symbol },
+            MinHeight = 32,
+            MinWidth = 36,
+            Padding = new Thickness(8, 4, 8, 4),
+        };
+        if (!string.IsNullOrEmpty(tip)) Tip(b, tip);
+        b.Click += (_, __) => onClick?.Invoke();
         return b;
     }
 
@@ -163,36 +300,46 @@ public static class UiKit
             Text = text ?? "",
             FontFamily = Font,
             FontSize = 13,
-            Padding = new Thickness(6, 4, 6, 4),
-            MinHeight = 30,
+            MinHeight = 32,
             VerticalContentAlignment = VerticalAlignment.Center,
         };
         if (!double.IsNaN(width) && width > 0) t.Width = width;
         return t;
     }
 
-    public static ComboBox Combo(double width = 280)
+    public static ComboBox Combo(double width = double.NaN)
     {
-        return new ComboBox
+        var c = new ComboBox
         {
-            Width = width,
-            MinHeight = 30,
+            MinHeight = 32,
             FontFamily = Font,
             FontSize = 13,
             VerticalContentAlignment = VerticalAlignment.Center,
         };
+        if (!double.IsNaN(width) && width > 0) c.Width = width;
+        return c;
     }
 
-    public static Border Card(UIElement child, double pad = 16)
+    public static Border Card(UIElement child, double pad = 16, double cornerRadius = 8)
     {
         return new Border
         {
             Background = CardBg,
             BorderBrush = Line,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(cornerRadius),
             Padding = new Thickness(pad),
             Child = child,
+        };
+    }
+
+    public static Border Divider(double top = 4, double bottom = 4)
+    {
+        return new Border
+        {
+            Height = 1,
+            Background = Line,
+            Margin = new Thickness(0, top, 0, bottom),
         };
     }
 
@@ -203,14 +350,16 @@ public static class UiKit
         return sp;
     }
 
-    public static StackPanel HStack(params UIElement[] children)
+    public static StackPanel HStack(double spacing, params UIElement[] children)
     {
-        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = spacing };
         foreach (var c in children) if (c != null) sp.Children.Add(c);
         return sp;
     }
 
-    public static Grid FormRow(string label, UIElement control, double labelWidth = 118)
+    public static StackPanel HStack(params UIElement[] children) => HStack(8, children);
+
+    public static Grid FormRow(string label, UIElement control, double labelWidth = 118, bool stretch = false)
     {
         var g = new Grid { Margin = new Thickness(0, 0, 0, 10) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelWidth) });
@@ -220,7 +369,8 @@ public static class UiKit
         Grid.SetColumn(lbl, 0);
         g.Children.Add(lbl);
         control.SetValue(Grid.ColumnProperty, 1);
-        if (control is FrameworkElement fe) fe.HorizontalAlignment = HorizontalAlignment.Left;
+        if (control is FrameworkElement fe)
+            fe.HorizontalAlignment = stretch ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
         g.Children.Add(control);
         return g;
     }
