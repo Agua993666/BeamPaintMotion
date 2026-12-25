@@ -1544,6 +1544,18 @@ public class EditorPanel : UserControl
         RebuildTimeline();
     }
 
+    private void ClearSelection()
+    {
+        if (_selected == null) return;
+        _selected = null;
+        _syncing = true;
+        _layerList.SelectedItem = null;
+        _syncing = false;
+        RefreshFields();
+        UpdateAllVisuals();
+        RebuildTimeline();
+    }
+
     private void RefreshFields()
     {
         _syncing = true;
@@ -1922,7 +1934,12 @@ public class EditorPanel : UserControl
         PausePlayback();
 
         var hit = HitTest(pos);
-        if (hit == null) return;
+        if (hit == null)
+        {
+            ClearSelection();
+            e.Handled = true;
+            return;
+        }
         SelectLayer(hit);
         if (hit.Locked) return;
 
