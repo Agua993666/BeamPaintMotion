@@ -492,6 +492,8 @@ public static partial class L
         d["选择应用的界面语言。"] = "Choose the interface language of the application.";
         d["主题切换将在后续版本提供。"] = "Theme switching will be available in a later version.";
         d["编辑界面"] = "Editor";
+        d["折叠侧栏"] = "Collapse sidebar";
+        d["展开侧栏"] = "Expand sidebar";
         return d;
     }
 }

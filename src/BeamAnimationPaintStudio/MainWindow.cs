@@ -26,9 +26,11 @@ public class MainWindow : Window
     private readonly Border _simpleFrame;
     private readonly Grid _bodyHost = new();
     private NavigationView _workspace;
+    private Grid _workspaceHost;
     private NavigationViewItem _navEditor;
     private NavigationViewItem _navExport;
     private Button _btnPaneBack;
+    private Button _btnPaneToggle;
     private TextBlock _paneTitle;
     private TextBlock _paneVehicle;
     private StackPanel _paneInfo;
@@ -207,12 +209,29 @@ public class MainWindow : Window
             Height = 36,
             Padding = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
             Background = UiKit.Transparent,
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(4),
         };
         _btnPaneBack.Click += (_, __) => ShowStart();
+
+        _btnPaneToggle = new Button
+        {
+            Content = new FontIcon { Glyph = "\uE700", FontSize = 14 },
+            Width = 40,
+            Height = 36,
+            Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Background = UiKit.Transparent,
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(4),
+        };
+        _btnPaneToggle.Click += (_, __) =>
+        {
+            if (_workspace != null) _workspace.IsPaneOpen = !_workspace.IsPaneOpen;
+        };
 
         _paneTitle = UiKit.Text("", 14, true);
         _paneTitle.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -232,11 +251,9 @@ public class MainWindow : Window
         info.Children.Add(_paneTitle);
         info.Children.Add(vehicleTag);
         _paneInfo = info;
-        var header = new Grid { ColumnSpacing = 4, Margin = new Thickness(0, 2, 8, 12) };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.Children.Add(_btnPaneBack);
-        Grid.SetColumn(info, 1);
+        // Pane header shows only project info; the back button is an overlay so it
+        // stays visible when the pane is collapsed to the compact icon rail.
+        var header = new Grid { Margin = new Thickness(44, 2, 8, 12) };
         header.Children.Add(info);
 
         _workspace = new NavigationView
@@ -246,7 +263,7 @@ public class MainWindow : Window
             IsPaneVisible = true,
             OpenPaneLength = 260,
             CompactPaneLength = 48,
-            IsPaneToggleButtonVisible = true,
+            IsPaneToggleButtonVisible = false,
             IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
             IsSettingsVisible = false,
             IsTitleBarAutoPaddingEnabled = false,
@@ -259,6 +276,16 @@ public class MainWindow : Window
         _workspace.SelectionChanged += (_, __) => OnWorkspaceSelectionChanged();
         _workspace.PaneOpened += (_, __) => OnPaneCompactState(false);
         _workspace.PaneClosed += (_, __) => OnPaneCompactState(true);
+
+        _btnPaneBack.Margin = new Thickness(8, 4, 0, 0);
+        _btnPaneToggle.Margin = new Thickness(8, 0, 0, 8);
+        var overlay = new Grid();
+        overlay.Children.Add(_btnPaneBack);
+        overlay.Children.Add(_btnPaneToggle);
+        _workspaceHost = new Grid();
+        _workspaceHost.Children.Add(_workspace);
+        _workspaceHost.Children.Add(overlay);
+
         UpdateWorkspaceTexts();
         ApplyPaneCompactState(AppState.Config.NavPaneCollapsed);
     }
@@ -275,6 +302,18 @@ public class MainWindow : Window
     {
         if (_paneInfo != null)
             _paneInfo.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        if (_navEditor != null)
+            _navEditor.Margin = new Thickness(0, collapsed ? 48 : 0, 0, 0);
+        UpdatePaneToggleText();
+    }
+
+    private void UpdatePaneToggleText()
+    {
+        if (_btnPaneToggle == null) return;
+        bool open = _workspace == null || _workspace.IsPaneOpen;
+        string text = open ? L.T("折叠侧栏") : L.T("展开侧栏");
+        UiKit.Tip(_btnPaneToggle, text);
+        AutomationProperties.SetName(_btnPaneToggle, text);
     }
 
     private void OnWorkspaceSelectionChanged()
@@ -298,6 +337,7 @@ public class MainWindow : Window
         UiKit.Tip(_navExport, L.T("导出"));
         UiKit.Tip(_btnPaneBack, L.T("返回首页"));
         AutomationProperties.SetName(_btnPaneBack, L.T("返回首页"));
+        UpdatePaneToggleText();
         UpdatePaneHeader();
     }
 
@@ -330,10 +370,10 @@ public class MainWindow : Window
     private void ShowWorkspace(ShellPage page, UIElement panel)
     {
         EnsureWorkspace();
-        if (_bodyHost.Children.Count != 1 || !ReferenceEquals(_bodyHost.Children[0], _workspace))
+        if (_bodyHost.Children.Count != 1 || !ReferenceEquals(_bodyHost.Children[0], _workspaceHost))
         {
             _bodyHost.Children.Clear();
-            _bodyHost.Children.Add(_workspace);
+            _bodyHost.Children.Add(_workspaceHost);
         }
         _page = page;
         _navSync = true;
