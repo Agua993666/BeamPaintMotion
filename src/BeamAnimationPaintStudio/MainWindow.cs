@@ -26,12 +26,9 @@ public class MainWindow : Window
     private NavigationViewItem _navExport;
     private ShellPage _page = ShellPage.Start;
     private readonly TextBlock _status = UiKit.Text("", 12, false, UiKit.Muted);
-    private readonly TextBlock _titleText;
+    private readonly TitleBar _titleBar;
     private readonly Grid _root;
-    private readonly Grid _titleDrag;
-    private readonly Button _btnBack;
     private readonly Button _btnSettings;
-    private readonly ColumnDefinition _captionCol;
     private readonly List<ShellPage> _backHistory = new();
     private bool _navigatingBack;
     private bool _dialogOpen;
@@ -54,40 +51,15 @@ public class MainWindow : Window
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        // ---- custom title bar: back button on the far left, app title, settings button left of the system caption buttons ----
-        var titleRow = new Grid { Height = 40 };
-        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _captionCol = new ColumnDefinition { Width = new GridLength(140) };
-        titleRow.ColumnDefinitions.Add(_captionCol);
-
-        // WinUI 风格标题栏返回按钮（不可后退时禁用变灰）
-        _btnBack = UiKit.IconButton(Symbol.Back, L.T("返回上一页"), NavigateBack);
-        _btnBack.MinWidth = 0;
-        _btnBack.MinHeight = 0;
-        _btnBack.Width = 36;
-        _btnBack.Height = 32;
-        _btnBack.Padding = new Thickness(0);
-        _btnBack.BorderThickness = new Thickness(0);
-        _btnBack.Background = UiKit.Transparent;
-        _btnBack.VerticalAlignment = VerticalAlignment.Center;
-        _btnBack.Margin = new Thickness(4, 0, 0, 0);
-        _btnBack.IsEnabled = false;
-        Grid.SetColumn(_btnBack, 0);
-        titleRow.Children.Add(_btnBack);
-
-        _titleDrag = new Grid
+        // ---- WinUI 官方 TitleBar 控件：返回按钮、标题、右侧设置按钮，最小化/最大化/关闭由系统处理 ----
+        _titleBar = new TitleBar
         {
-            Background = UiKit.Transparent,
-            VerticalAlignment = VerticalAlignment.Stretch,
+            Height = 40,
+            IsPaneToggleButtonVisible = false,
+            IsBackButtonVisible = true,
+            IsBackButtonEnabled = false,
         };
-        _titleText = UiKit.Text(AppState.AppTitle, 12.5, true);
-        _titleText.VerticalAlignment = VerticalAlignment.Center;
-        _titleText.Margin = new Thickness(6, 0, 0, 0);
-        _titleDrag.Children.Add(_titleText);
-        Grid.SetColumn(_titleDrag, 1);
-        titleRow.Children.Add(_titleDrag);
+        _titleBar.BackRequested += (_, __) => NavigateBack();
 
         _btnSettings = new Button
         {
@@ -95,7 +67,7 @@ public class MainWindow : Window
             Width = 40,
             Height = 28,
             Padding = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Top,
+            VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
             Background = UiKit.Transparent,
             BorderThickness = new Thickness(0),
@@ -103,11 +75,10 @@ public class MainWindow : Window
             Margin = new Thickness(0),
         };
         _btnSettings.Click += (_, __) => ShowSettingsDialog();
-        Grid.SetColumn(_btnSettings, 2);
-        titleRow.Children.Add(_btnSettings);
+        _titleBar.RightHeader = _btnSettings;
 
-        Grid.SetRow(titleRow, 0);
-        _root.Children.Add(titleRow);
+        Grid.SetRow(_titleBar, 0);
+        _root.Children.Add(_titleBar);
 
         // ---- content host: every page (home, setup, editor, export) lives inside the
         // NavigationView workspace so the left pane is always available ----
@@ -141,7 +112,7 @@ public class MainWindow : Window
         try
         {
             ExtendsContentIntoTitleBar = true;
-            SetTitleBar(_titleDrag);
+            SetTitleBar(_titleBar);
         }
         catch { }
 
@@ -150,46 +121,46 @@ public class MainWindow : Window
         _root.Loaded += (_, __) =>
         {
             UiKit.ApplyMinSize(this, MinWindowWidth, MinWindowHeight);
-            UpdateCaptionInset();
-            try { SetTitleBar(_titleDrag); } catch { }
+            try { SetTitleBar(_titleBar); } catch { }
             try
             {
                 if (_root.XamlRoot != null)
                     _root.XamlRoot.Changed += (_, ___ ) =>
                     {
                         UiKit.ApplyMinSize(this, MinWindowWidth, MinWindowHeight);
-                        UpdateCaptionInset();
+                        DispatcherQueue.TryEnqueue(() => ApplyTitleBarPadding());
                     };
             }
             catch { }
             ShowStart();
+            DispatcherQueue.TryEnqueue(() => ApplyTitleBarPadding());
+            _titleBar.SizeChanged += (_, __) => ApplyTitleBarPadding();
         };
         AppWindow.Closing += OnClosing;
         UiKit.SizeWindow(this, 1280, 840, MinWindowWidth, MinWindowHeight);
     }
 
-    private void UpdateCaptionInset()
+    /// <summary>WinUI 1.8 的 TitleBar 在非 100% 缩放下把 AppWindow.TitleBar.RightInset（物理像素）直接写入
+    /// RightPaddingColumn（期望 DIP），会把右侧内容推得过左；这里按实际缩放换算回 DIP。</summary>
+    private void ApplyTitleBarPadding()
     {
         try
         {
-            // AppWindow.TitleBar.RightInset is in physical pixels; convert to DIP so our
-            // settings button sits flush against the system minimize button.
-            double scale = UiKit.GetScale(this);
-            if (scale <= 0) scale = 1;
-            double insetDip = Math.Max(0, AppWindow.TitleBar.RightInset) / scale;
-            _captionCol.Width = new GridLength(insetDip);
+            var scale = _root.XamlRoot?.RasterizationScale ?? 1.0;
+            if (scale <= 0) scale = 1.0;
+            if (VisualTreeHelper.GetChild(_titleBar, 0) is Grid g && g.ColumnDefinitions.Count >= 12)
+            {
+                var insetDip = AppWindow.TitleBar.RightInset / scale;
+                if (Math.Abs(g.ColumnDefinitions[11].Width.Value - insetDip) > 0.01)
+                    g.ColumnDefinitions[11].Width = new GridLength(insetDip);
+            }
         }
-        catch
-        {
-            _captionCol.Width = new GridLength(130);
-        }
+        catch { }
     }
 
     /// <summary>Refresh texts of the shell after a language change.</summary>
     private void ApplyLanguageTexts()
     {
-        UiKit.Tip(_btnBack, L.T("返回上一页"));
-        AutomationProperties.SetName(_btnBack, L.T("返回上一页"));
         UiKit.Tip(_btnSettings, L.T("设置"));
         AutomationProperties.SetName(_btnSettings, L.T("设置"));
         UpdateWorkspaceTexts();
@@ -302,7 +273,7 @@ public class MainWindow : Window
 
     private void UpdateBackState()
     {
-        if (_btnBack != null) _btnBack.IsEnabled = _backHistory.Count > 0;
+        if (_titleBar != null) _titleBar.IsBackButtonEnabled = _backHistory.Count > 0;
     }
 
     /// <summary>标题栏返回按钮：回到上一个访问过的页面。</summary>
@@ -879,14 +850,14 @@ public class MainWindow : Window
     {
         var p = AppState.Project;
         string title = p == null ? AppState.AppTitle : AppState.AppTitle + "  —  " + p.Name;
-        if (_titleText != null)
+        if (_titleBar != null)
         {
-            _titleText.Text = title;
+            _titleBar.Title = title;
             string tip = L.T("游戏目录：") + (string.IsNullOrWhiteSpace(GameDir) ? L.T("（未设置）") : GameDir) +
                           "\n" + (p == null
                               ? L.T("当前没有打开的工程")
                               : L.T("当前工程：") + p.Name + "  ·  " + p.VehicleName + "（" + p.VehicleId + "） / " + (p.VariantLabel ?? ""));
-            UiKit.Tip(_titleText, tip);
+            UiKit.Tip(_titleBar, tip);
         }
         try { Title = title; } catch { }
         UpdateNavEnabled();
