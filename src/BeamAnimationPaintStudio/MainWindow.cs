@@ -24,11 +24,11 @@ public class MainWindow : Window
     private NavigationViewItem _navHome;
     private NavigationViewItem _navEditor;
     private NavigationViewItem _navExport;
+    private NavigationViewItem _navSettings;
     private ShellPage _page = ShellPage.Start;
     private readonly TextBlock _status = UiKit.Text("", 12, false, UiKit.Muted);
     private readonly TitleBar _titleBar;
     private readonly Grid _root;
-    private readonly Button _btnSettings;
     private readonly List<ShellPage> _backHistory = new();
     private bool _navigatingBack;
     private bool _dialogOpen;
@@ -60,22 +60,6 @@ public class MainWindow : Window
             IsBackButtonEnabled = false,
         };
         _titleBar.BackRequested += (_, __) => NavigateBack();
-
-        _btnSettings = new Button
-        {
-            Content = new FontIcon { Glyph = "\uE713", FontSize = 16 },
-            Width = 40,
-            Height = 40,
-            Padding = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Background = UiKit.Transparent,
-            BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(0),
-            Margin = new Thickness(0),
-        };
-        _btnSettings.Click += (_, __) => ShowSettingsDialog();
-        _titleBar.RightHeader = _btnSettings;
 
         Grid.SetRow(_titleBar, 0);
         _root.Children.Add(_titleBar);
@@ -162,8 +146,6 @@ public class MainWindow : Window
     /// <summary>Refresh texts of the shell after a language change.</summary>
     private void ApplyLanguageTexts()
     {
-        UiKit.Tip(_btnSettings, L.T("设置"));
-        AutomationProperties.SetName(_btnSettings, L.T("设置"));
         UpdateWorkspaceTexts();
         RefreshHeader();
     }
@@ -181,6 +163,8 @@ public class MainWindow : Window
         _navEditor.Icon = new FontIcon { Glyph = "\uE70F", FontSize = 16 };
         _navExport = new NavigationViewItem { Tag = "export" };
         _navExport.Icon = new SymbolIcon { Symbol = Symbol.Share };
+        _navSettings = new NavigationViewItem { Tag = "settings" };
+        _navSettings.Icon = new FontIcon { Glyph = "\uE713", FontSize = 16 };
 
         _workspace = new NavigationView
         {
@@ -199,6 +183,7 @@ public class MainWindow : Window
         _workspace.MenuItems.Add(_navHome);
         _workspace.MenuItems.Add(_navEditor);
         _workspace.MenuItems.Add(_navExport);
+        _workspace.FooterMenuItems.Add(_navSettings);
         _workspace.ItemInvoked += (_, args) =>
         {
             if (args.InvokedItemContainer is NavigationViewItem item && item.Tag is string tag)
@@ -206,6 +191,7 @@ public class MainWindow : Window
                 if (tag == "home") { if (_page != ShellPage.Start) ShowStart(); }
                 else if (tag == "editor") { if (_page != ShellPage.Editor) ShowEditor(); }
                 else if (tag == "export") { if (_page != ShellPage.Export) ShowExport(); }
+                else if (tag == "settings") ShowSettingsDialog();
             }
         };
         _workspace.PaneOpened += (_, __) => OnPaneCompactState(false);
@@ -235,7 +221,22 @@ public class MainWindow : Window
         UiKit.Tip(_navHome, L.T("主页"));
         UiKit.Tip(_navEditor, L.T("设计"));
         UiKit.Tip(_navExport, L.T("导出"));
+        if (_navSettings != null)
+        {
+            _navSettings.Content = L.T("设置");
+            AutomationProperties.SetName(_navSettings, L.T("设置"));
+            UiKit.Tip(_navSettings, L.T("设置"));
+        }
         UpdateNavEnabled();
+    }
+
+    /// <summary>点击底部“设置”入口后，把导航选中项恢复到当前页面。</summary>
+    private void RestoreNavSelection()
+    {
+        if (_workspace == null) return;
+        _workspace.SelectedItem = _page == ShellPage.Editor ? (object)_navEditor
+            : _page == ShellPage.Export ? _navExport
+            : _navHome;
     }
 
     private void UpdateNavEnabled()
@@ -517,7 +518,11 @@ public class MainWindow : Window
         _dialogOpen = true;
         try { await dlg.ShowAsync(); }
         catch { }
-        finally { _dialogOpen = false; }
+        finally
+        {
+            _dialogOpen = false;
+            RestoreNavSelection();
+        }
     }
 
     private bool PickAndApplyGameDir()
