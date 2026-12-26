@@ -368,7 +368,7 @@ public static partial class L
         d["Steam 清单显示游戏未处于完全安装状态（StateFlags={0}）。"] = "The Steam manifest shows the game is not fully installed (StateFlags={0}).";
         d["（文件不存在）"] = "(file not found)";
         d["▶ 视频（正在准备预览…）"] = "▶ Video (preparing preview…)";
-        d["保存时间：{0}"] = "Saved: {0}";
+        d["修改时间：{0}"] = "Modified: {0}";
         d["播放"] = "Play";
         d["播完停在最后一帧"] = "Hold last frame";
         d["车辆：{0} / {1}"] = "Vehicle: {0} / {1}";
