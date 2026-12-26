@@ -480,38 +480,6 @@ public class MainWindow : Window
                 pagePanel.Children.Add(pick);
                 pagePanel.Children.Add(pathError);
             }
-            else if (page == "window")
-            {
-                AddHeader(L.T("窗口"));
-                AddParagraph(L.T("选择应用启动时的窗口大小与位置。"));
-                var center = new RadioButton
-                {
-                    Content = L.T("每次启动居中（显示器工作区的 80%）"),
-                    GroupName = "bapsWindow",
-                    IsChecked = !AppState.Config.WindowRemember,
-                };
-                center.Click += (_, __) =>
-                {
-                    if (!AppState.Config.WindowRemember) return;
-                    AppState.Config.WindowRemember = false;
-                    ConfigService.Save(AppState.Config);
-                };
-                var remember = new RadioButton
-                {
-                    Content = L.T("恢复上次窗口大小与位置"),
-                    GroupName = "bapsWindow",
-                    IsChecked = AppState.Config.WindowRemember,
-                };
-                remember.Click += (_, __) =>
-                {
-                    if (AppState.Config.WindowRemember) return;
-                    AppState.Config.WindowRemember = true;
-                    ConfigService.Save(AppState.Config);
-                };
-                pagePanel.Children.Add(center);
-                pagePanel.Children.Add(remember);
-                AddParagraph(L.T("“恢复上次”会在正常关闭窗口时记住位置和大小；窗口处于最大化或最小化时不更新记录。"));
-            }
             else if (page == "lang")
             {
                 AddHeader(L.T("语言"));
@@ -555,15 +523,45 @@ public class MainWindow : Window
                     pagePanel.Children.Add(rb);
                 }
                 AddParagraph(L.T("选择“跟随系统”时，界面会随 Windows 的深色/浅色应用模式自动切换。"));
-            }
-            else if (page == "opensource")
-            {
-                AddHeader(L.T("使用的开源项目"));
-                pagePanel.Children.Add(BuildOpenSourceContent());
+                var winHead = UiKit.H3(L.T("窗口行为"));
+                winHead.Margin = new Thickness(0, 16, 0, 0);
+                pagePanel.Children.Add(winHead);
+                AddParagraph(L.T("选择应用启动时的窗口大小与位置。"));
+                var center = new RadioButton
+                {
+                    Content = L.T("每次启动居中（显示器工作区的 80%）"),
+                    GroupName = "bapsWindow",
+                    IsChecked = !AppState.Config.WindowRemember,
+                };
+                center.Click += (_, __) =>
+                {
+                    if (!AppState.Config.WindowRemember) return;
+                    AppState.Config.WindowRemember = false;
+                    ConfigService.Save(AppState.Config);
+                };
+                var remember = new RadioButton
+                {
+                    Content = L.T("恢复上次窗口大小与位置"),
+                    GroupName = "bapsWindow",
+                    IsChecked = AppState.Config.WindowRemember,
+                };
+                remember.Click += (_, __) =>
+                {
+                    if (AppState.Config.WindowRemember) return;
+                    AppState.Config.WindowRemember = true;
+                    ConfigService.Save(AppState.Config);
+                };
+                pagePanel.Children.Add(center);
+                pagePanel.Children.Add(remember);
+                AddParagraph(L.T("“恢复上次”会在正常关闭窗口时记住位置和大小；窗口处于最大化或最小化时不更新记录。"));
             }
             else
             {
                 pagePanel.Children.Add(BuildAboutContent());
+                var osHead = UiKit.H3(L.T("使用的开源项目"));
+                osHead.Margin = new Thickness(0, 16, 0, 2);
+                pagePanel.Children.Add(osHead);
+                pagePanel.Children.Add(BuildOpenSourceContent());
             }
 
             TimeSpan duration = TimeSpan.FromMilliseconds(PageTransitionMs);
@@ -628,10 +626,8 @@ public class MainWindow : Window
                 if (key == page) selectRow = item;
             }
             AddItem("path", L.T("路径调整"), Symbol.Folder);
-            AddItem("window", L.T("窗口"), Symbol.Setting);
             AddItem("lang", L.T("语言"), Symbol.Globe);
             AddItem("theme", L.T("个性化"), Symbol.Repair);
-            AddItem("opensource", L.T("使用的开源项目"), Symbol.Document);
             AddItem("about", L.T("关于"), Symbol.Message);
 
             pageHost = new Grid();
@@ -643,7 +639,7 @@ public class MainWindow : Window
             BuildPage();
 
             if (selectRow != null) list.SelectedItem = selectRow;
-            string[] order = { "path", "window", "lang", "theme", "opensource", "about" };
+            string[] order = { "path", "lang", "theme", "about" };
             list.SelectionChanged += (_, __) =>
             {
                 if (pageHost == null) return;

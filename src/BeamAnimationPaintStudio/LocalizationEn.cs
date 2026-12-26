@@ -476,7 +476,7 @@ public static partial class L
         d["{0} 款车型；实际可用车型、变体与 UV 会在新建工程时从游戏目录动态扫描。"] = "{0} vehicles; actual available vehicles, variants and UVs are scanned dynamically from the game directory when creating a project.";
         d["设置"] = "Settings";
         d["路径调整"] = "Change paths";
-        d["窗口"] = "Window";
+        d["窗口行为"] = "Window behavior";
         d["选择应用启动时的窗口大小与位置。"] = "Choose the window size and position on startup.";
         d["每次启动居中（显示器工作区的 80%）"] = "Center on launch (80% of the display work area)";
         d["恢复上次窗口大小与位置"] = "Restore the last window size and position";
@@ -484,7 +484,6 @@ public static partial class L
         d["当前游戏目录："] = "Current game directory: ";
         d["选择游戏目录…"] = "Choose game directory…";
         d["语言"] = "Language";
-        d["主题"] = "Theme";
         d["个性化"] = "Personalization";
         d["浅色"] = "Light";
         d["深色"] = "Dark";
