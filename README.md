@@ -50,10 +50,15 @@ BeamNG.drive 动画涂装制作工具：在类似 paint.net 的编辑器里，�
   最终用户无需另行安装 .NET 或 Windows App SDK 运行时。
 - BeamNG.drive 0.41（Steam 版；首次启动会自动定位游戏并校验 Steam 库与 appmanifest）。
   自定义 mod 车辆工程不依赖官方游戏目录。
-- ffmpeg（仅 `ffmpeg.exe` 即可，不需要 ffprobe；程序依次查找 `BAPS_FFMPEG` 环境变量、
-  程序目录、`C:\Program Files\TRCCCAP\`、`C:\Program Files (x86)\TRCCCAP\`、
-  `C:\ffmpeg\bin\`、`C:\Program Files\ffmpeg\bin\` 和 PATH）。
-  本机实际路径为 `C:\Program Files\TRCCCAP\ffmpeg.exe`，需要 libvpx-vp9 编码器。
+- ffmpeg（`ffmpeg.exe` 必需，`ffprobe.exe` 可选）：程序只检查固定位置（`BAPS_FFMPEG` /
+  `BAPS_FFPROBE` 环境变量、程序目录及其 `ffmpeg\` 子目录、`%LOCALAPPDATA%\BeamAnimationPaintStudio\ffmpeg\`、
+  `%LOCALAPPDATA%\Microsoft\WinGet\Links\`、`%USERPROFILE%\scoop\shims\`、
+  `%ProgramData%\chocolatey\bin\`、`C:\Program Files\TRCCCAP\`、`C:\Program Files (x86)\TRCCCAP\`、
+  `C:\ffmpeg\bin\`、`C:\Program Files\ffmpeg\bin\` 和 PATH），不做任何递归扫盘。
+  本机已有 `C:\Program Files\TRCCCAP\ffmpeg.exe`，直接使用；若全部找不到，启动后在后台从
+  GitHub（eugeneware/ffmpeg-static b6.1.1 的 `ffmpeg-win32-x64.gz` / `ffprobe-win32-x64.gz`，
+  下载后校验 SHA256）下载并解压到程序安装目录的 `ffmpeg\` 文件夹（该目录不可写时回退到
+  `%LOCALAPPDATA%\BeamAnimationPaintStudio\ffmpeg\`），状态栏会提示下载进度与结果。需要 libvpx-vp9 编码器。
 
 ## 构建
 

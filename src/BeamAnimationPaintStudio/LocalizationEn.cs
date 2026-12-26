@@ -498,8 +498,14 @@ public static partial class L
         d["用于构建桌面界面的界面框架。"] = "UI framework used to build the desktop interface.";
         d["应用运行时与基础类库。"] = "Application runtime and base class libraries.";
         d["构建 Windows 应用所需的工具集。"] = "Toolset required to build the Windows app.";
-        d["用于 VP9 WebM 视频编码与视频帧提取；由系统中已安装的 FFmpeg 提供，本软件不随附。"] = "Used for VP9 WebM video encoding and video frame extraction; provided by the FFmpeg installed on the system and not bundled with this software.";
+        d["用于 VP9 WebM 视频编码与视频帧提取；优先使用系统中已安装的 FFmpeg，未找到时会从 GitHub 下载静态构建并保存到程序安装目录的 ffmpeg 文件夹。"] = "Used for VP9 WebM video encoding and video frame extraction; uses the FFmpeg installed on the system when available, otherwise downloads a static build from GitHub into the ffmpeg folder of the program directory.";
         d["各项目的完整许可条款与源码请见其官方网站。"] = "See each project's official website for complete license terms and source code.";
+        d["未找到 FFmpeg，正在从 GitHub 下载…"] = "FFmpeg not found. Downloading from GitHub…";
+        d["正在下载 {0}… {1}%"] = "Downloading {0}… {1}%";
+        d["FFmpeg 已下载并启用。"] = "FFmpeg downloaded and enabled.";
+        d["FFmpeg 下载失败：{0}"] = "Failed to download FFmpeg: {0}";
+        d["下载文件校验失败。"] = "Downloaded file failed verification.";
+        d["下载完成但未能启用 FFmpeg。"] = "Download finished but FFmpeg could not be enabled.";
         d["新建工程将从这里设置的游戏目录扫描车型与 UV。"] = "New projects scan vehicles and UVs from the game directory configured here.";
         d["选择应用的界面语言。"] = "Choose the interface language of the application.";
         d["选择界面使用的主题。"] = "Choose the theme used by the interface.";

@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 
 namespace Baps;
@@ -8,28 +11,218 @@ public static class FfmpegService
 {
     public static string FfmpegPath { get; private set; } = "";
     public static string FfprobePath { get; private set; } = "";
+    public static string LastError { get; private set; } = "";
+    public static bool IsDownloading { get; private set; }
+
+    /// <summary>缺失 FFmpeg 时从 GitHub 下载的静态构建（eugeneware/ffmpeg-static b6.1.1，Gyan essentials）。</summary>
+    private const string DownloadBaseUrl = "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/";
+    private const string FfmpegAsset = "ffmpeg-win32-x64.gz";
+    private const string FfprobeAsset = "ffprobe-win32-x64.gz";
+    private const string FfmpegSha256 = "8883A3DFFBD0A16CF4EF95206EA05283F78908DBFB118F73C83F4951DCC06D77";
+    private const string FfprobeSha256 = "F309E6223AD89D2FE54BCCD420A7709B66FD27540674E92309578ED491A43C8D";
+    private const string DownloadFolderName = "ffmpeg";
+
+    private static readonly HttpClient Http = CreateHttpClient();
+    private static readonly object EnsureGate = new();
+    private static Task<bool> _ensureTask;
+
+    private static HttpClient CreateHttpClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("BeamAnimationPaintStudio/1.0");
+        return client;
+    }
 
     public static void Init()
     {
-        FfmpegPath = FindTool("ffmpeg.exe", new[]
+        FfmpegPath = FindTool("ffmpeg.exe", ExplicitCandidates("ffmpeg.exe", null));
+        FfprobePath = FindTool("ffprobe.exe", ExplicitCandidates("ffprobe.exe", FfmpegPath));
+    }
+
+    /// <summary>固定位置的候选列表（环境变量、程序目录、下载目录、常见安装位置与 PATH），不做任何递归扫盘。</summary>
+    private static List<string> ExplicitCandidates(string fileName, string ffmpegPath)
+    {
+        var list = new List<string>();
+        void Add(string path)
         {
-            Environment.GetEnvironmentVariable("BAPS_FFMPEG"),
-            Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe"),
-            @"C:\Program Files\TRCCCAP\ffmpeg.exe",
-            @"C:\Program Files (x86)\TRCCCAP\ffmpeg.exe",
-            @"C:\ffmpeg\bin\ffmpeg.exe",
-            @"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
-        });
-        FfprobePath = FindTool("ffprobe.exe", new[]
+            if (!string.IsNullOrWhiteSpace(path)) list.Add(path);
+        }
+        bool isProbe = fileName.StartsWith("ffprobe", StringComparison.OrdinalIgnoreCase);
+        Add(Environment.GetEnvironmentVariable(isProbe ? "BAPS_FFPROBE" : "BAPS_FFMPEG"));
+        string baseDir = AppContext.BaseDirectory;
+        Add(Path.Combine(baseDir, fileName));
+        Add(Path.Combine(baseDir, DownloadFolderName, fileName));
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrEmpty(local))
         {
-            Environment.GetEnvironmentVariable("BAPS_FFPROBE"),
-            Path.Combine(AppContext.BaseDirectory, "ffprobe.exe"),
-            string.IsNullOrEmpty(FfmpegPath) ? null : Path.Combine(Path.GetDirectoryName(FfmpegPath) ?? "", "ffprobe.exe"),
-            @"C:\Program Files\TRCCCAP\ffprobe.exe",
-            @"C:\Program Files (x86)\TRCCCAP\ffprobe.exe",
-            @"C:\ffmpeg\bin\ffprobe.exe",
-            @"C:\Program Files\ffmpeg\bin\ffprobe.exe",
-        });
+            Add(Path.Combine(local, "BeamAnimationPaintStudio", DownloadFolderName, fileName));
+            Add(Path.Combine(local, "Microsoft", "WinGet", "Links", fileName));
+        }
+        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrEmpty(profile))
+            Add(Path.Combine(profile, "scoop", "shims", fileName));
+        string common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        if (!string.IsNullOrEmpty(common))
+            Add(Path.Combine(common, "chocolatey", "bin", fileName));
+        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        if (!string.IsNullOrEmpty(pf))
+        {
+            Add(Path.Combine(pf, "TRCCCAP", fileName));
+            Add(Path.Combine(pf, "ffmpeg", "bin", fileName));
+        }
+        string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        if (!string.IsNullOrEmpty(pf86))
+        {
+            Add(Path.Combine(pf86, "TRCCCAP", fileName));
+            Add(Path.Combine(pf86, "ffmpeg", "bin", fileName));
+        }
+        Add(@"C:\ffmpeg\bin\" + fileName);
+        if (isProbe && !string.IsNullOrEmpty(ffmpegPath))
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(ffmpegPath);
+                if (!string.IsNullOrEmpty(dir)) Add(Path.Combine(dir, fileName));
+            }
+            catch { }
+        }
+        return list;
+    }
+
+    /// <summary>本机是否已有可用的 ffmpeg.exe。</summary>
+    public static bool HasFfmpeg => !string.IsNullOrWhiteSpace(FfmpegPath) && File.Exists(FfmpegPath);
+
+    /// <summary>下载目标：优先程序安装目录下的 ffmpeg 子文件夹；不可写时回退到 LocalAppData。</summary>
+    private static string ResolveDownloadDir()
+    {
+        try
+        {
+            string target = Path.Combine(AppContext.BaseDirectory, DownloadFolderName);
+            Directory.CreateDirectory(target);
+            string probe = Path.Combine(target, ".write-test-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllBytes(probe, Array.Empty<byte>());
+            File.Delete(probe);
+            return target;
+        }
+        catch { }
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string fallback = Path.Combine(local, "BeamAnimationPaintStudio", DownloadFolderName);
+        Directory.CreateDirectory(fallback);
+        return fallback;
+    }
+
+    /// <summary>
+    /// 本机找不到 FFmpeg 时，从 GitHub 下载静态构建到程序安装目录并启用。
+    /// 多个调用共享同一次下载；失败后下次调用会重试。
+    /// </summary>
+    public static Task<bool> EnsureAsync(Action<string> status = null)
+    {
+        lock (EnsureGate)
+        {
+            if (HasFfmpeg) return Task.FromResult(true);
+            Init();
+            if (HasFfmpeg) return Task.FromResult(true);
+            if (_ensureTask == null || _ensureTask.IsFaulted || (_ensureTask.IsCompleted && !_ensureTask.Result))
+            {
+                LastError = "";
+                _ensureTask = DownloadAsync(status);
+            }
+            return _ensureTask;
+        }
+    }
+
+    private static async Task<bool> DownloadAsync(Action<string> status)
+    {
+        IsDownloading = true;
+        try
+        {
+            string dir = ResolveDownloadDir();
+            string ffmpegExe = Path.Combine(dir, "ffmpeg.exe");
+            string ffprobeExe = Path.Combine(dir, "ffprobe.exe");
+            if (!await DownloadAssetAsync(FfmpegAsset, FfmpegSha256, ffmpegExe, "FFmpeg", status))
+                return false;
+            // ffprobe 可选；下载失败不影响 ffmpeg 使用（Probe 有 ffmpeg 兜底）。
+            try { await DownloadAssetAsync(FfprobeAsset, FfprobeSha256, ffprobeExe, "ffprobe", status); } catch { }
+            Init();
+            if (!HasFfmpeg)
+            {
+                LastError = L.T("下载完成但未能启用 FFmpeg。");
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+            return false;
+        }
+        finally
+        {
+            IsDownloading = false;
+        }
+    }
+
+    private static async Task<bool> DownloadAssetAsync(string assetName, string expectedSha256, string destPath, string label, Action<string> status)
+    {
+        string url = DownloadBaseUrl + assetName;
+        string tmpGz = destPath + ".download";
+        string tmpOut = destPath + ".tmp";
+        try
+        {
+            string dir = Path.GetDirectoryName(destPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            using (var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
+            {
+                response.EnsureSuccessStatusCode();
+                long total = response.Content.Headers.ContentLength ?? -1;
+                using var net = await response.Content.ReadAsStreamAsync();
+                using var output = File.Create(tmpGz);
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                byte[] buffer = new byte[81920];
+                long done = 0;
+                int lastPct = -1;
+                int read;
+                while ((read = await net.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                {
+                    await output.WriteAsync(buffer, 0, read);
+                    hash.AppendData(buffer, 0, read);
+                    done += read;
+                    if (total > 0)
+                    {
+                        int pct = (int)(done * 100 / total);
+                        if (pct >= lastPct + 5 || pct == 100)
+                        {
+                            lastPct = pct;
+                            status?.Invoke(L.F("正在下载 {0}… {1}%", label, pct));
+                        }
+                    }
+                }
+                await output.FlushAsync();
+                string actual = Convert.ToHexString(hash.GetHashAndReset());
+                if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    LastError = L.T("下载文件校验失败。");
+                    return false;
+                }
+            }
+            using (var gz = new GZipStream(File.OpenRead(tmpGz), CompressionMode.Decompress))
+            using (var outFs = File.Create(tmpOut))
+            {
+                await gz.CopyToAsync(outFs);
+            }
+            File.Move(tmpOut, destPath, true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+            return false;
+        }
+        finally
+        {
+            try { if (File.Exists(tmpGz)) File.Delete(tmpGz); } catch { }
+            try { if (File.Exists(tmpOut)) File.Delete(tmpOut); } catch { }
+        }
     }
 
     private static string FindTool(string fileName, IEnumerable<string> explicitCandidates)

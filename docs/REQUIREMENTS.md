@@ -389,6 +389,12 @@ FullTest ALL TESTS PASSED（`_probe/fulltest_out_mica.txt`）。
 “手动选择目录…”打开 Win32 文件夹选择器（窗口类 `#32770`，标题“浏览文件夹”），取消后仍保持“自动寻找游戏失败”而非误标为“手动目录校验失败”（修复前取消也会把标签改成手动）；
 语言切换为 English 后标题 `First launch: locating BeamNG.drive`、`Auto game discovery failed:` 与按钮文本正常（截图 `_probe/firstrun2_fail.png`、`firstrun2_fail_en.png`）；点击“退出”窗口关闭、进程退出。
 
+FFmpeg 检测与自动下载复查（175% DPI，隔离构建临时让检测只认程序下载目录，模拟本机没有 FFmpeg；`_probe/t_ffmpeg.ps1`）：
+本机已有 FFmpeg 时（`C:\Program Files\TRCCCAP\ffmpeg.exe`）启动不产生任何下载相关状态文本、状态栏保持“就绪。”且程序目录下不创建 `ffmpeg\` 文件夹（`_probe/ffmpeg_existing.png`）；
+模拟缺失后启动，状态栏依次出现“未找到 FFmpeg，正在从 GitHub 下载…”，“正在下载 FFmpeg… 4%/34%/64%/94%/100%”、“正在下载 ffprobe… 4%/34%/64%/74%/94%”、“FFmpeg 已下载并启用。”（`_probe/ffmpeg_progress.png`、`ffmpeg_downloaded.png`），
+并在隔离程序目录生成 `ffmpeg\ffmpeg.exe`（82,797,568 字节）与 `ffprobe.exe`（82,668,032 字节），`ffmpeg -version` 输出 `ffmpeg version 6.1.1-essentials_build-www.gyan.dev`；下载源为 eugeneware/ffmpeg-static b6.1.1（SHA256 校验）。
+检测仅检查固定候选路径与 PATH，无任何磁盘递归扫描。check_keys 445/542/0，FullTest 输出 `_probe/fulltest_out_ffmpeg.txt`。
+
 已知差异：不生成 extra/玻璃/内饰/轮胎等非车身材质；自定义车辆 skin part 命名按 `<JBeam>_skin_<skin>`
 规则生成，特殊 mod 需人工核对；编辑器实时预览的视频/GIF 为 ffmpeg 抽取的 12 fps 低分辨率缓存帧
 （最多前 180 秒），仅用于编辑观察，导出仍按原素材完整处理；未做游戏内自动化测试；exe 未签名。

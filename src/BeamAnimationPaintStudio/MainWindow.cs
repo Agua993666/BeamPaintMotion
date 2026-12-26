@@ -130,6 +130,7 @@ public class MainWindow : Window
             ShowStart();
             DispatcherQueue.TryEnqueue(() => ApplyTitleBarPadding());
             _titleBar.SizeChanged += (_, __) => ApplyTitleBarPadding();
+            EnsureFfmpegInBackground();
         };
         AppWindow.Closing += OnClosing;
         bool restored = false;
@@ -907,9 +908,34 @@ public class MainWindow : Window
         Entry("Windows App SDK / WinUI 3", L.T("用于构建桌面界面的界面框架。"));
         Entry(".NET 10", L.T("应用运行时与基础类库。"));
         Entry("Microsoft.Windows.SDK.BuildTools", L.T("构建 Windows 应用所需的工具集。"));
-        Entry("FFmpeg", L.T("用于 VP9 WebM 视频编码与视频帧提取；由系统中已安装的 FFmpeg 提供，本软件不随附。"));
+        Entry("FFmpeg", L.T("用于 VP9 WebM 视频编码与视频帧提取；优先使用系统中已安装的 FFmpeg，未找到时会从 GitHub 下载静态构建并保存到程序安装目录的 ffmpeg 文件夹。"));
         panel.Children.Add(UiKit.Hint(L.T("各项目的完整许可条款与源码请见其官方网站。")));
         return panel;
+    }
+
+    /// <summary>本机没有 FFmpeg 时在后台从 GitHub 下载到程序安装目录，并用状态栏提示进度。</summary>
+    private void EnsureFfmpegInBackground()
+    {
+        if (FfmpegService.HasFfmpeg) return;
+        void Report(string text) => DispatcherQueue.TryEnqueue(() => SetStatus(text));
+        Report(L.T("未找到 FFmpeg，正在从 GitHub 下载…"));
+        _ = Task.Run(async () =>
+        {
+            bool ok;
+            string error = "";
+            try
+            {
+                ok = await FfmpegService.EnsureAsync(Report);
+                error = FfmpegService.LastError;
+            }
+            catch (Exception ex)
+            {
+                ok = false;
+                error = ex.Message;
+            }
+            if (ok) Report(L.T("FFmpeg 已下载并启用。"));
+            else Report(L.F("FFmpeg 下载失败：{0}", error));
+        });
     }
 
     // ---------- language / status ----------
