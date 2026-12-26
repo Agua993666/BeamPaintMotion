@@ -690,13 +690,15 @@ public class EditorPanel : UserControl
             Spacing = 6,
             HorizontalAlignment = HorizontalAlignment.Left,
         };
-        propsHeader.Children.Add(UiKit.H2(L.T("选中图层属性")));
+        // 与上方“图层”标题同字号（14 半粗），标题与下方输入区的间距和标题与上方按钮行的间距一致。
+        propsHeader.Children.Add(UiKit.Text(L.T("选中图层属性"), 14, true));
         propsHeader.Children.Add(UiKit.HelpIcon(L.T(
             "位置/大小用画布百分比；X/Y 为左上角；旋转角度顺时针为正，镜像按图层中心翻转。\n" +
             "每层长度必须大于 0 秒；工程时间轴上方设置工程总时长。\n" +
             "动画素材可选择循环播放，或播完后停在最后一帧。不透明度为 0–100%。\n" +
             "锁定的图层不能在画布上拖动或缩放。\n" +
             "拖动右下角手柄缩放时按住 Shift 可按原比例缩放。")));
+        propsHeader.Margin = new Thickness(0, 0, 0, 16);
         _propsPanel.Children.Add(propsHeader);
         FrameworkElement Pair(FrameworkElement a, FrameworkElement b)
         {

@@ -335,6 +335,13 @@ public static class UiKit
             b.Resources["ButtonBorderBrushDisabled"] = Transparent;
         }
         if (!string.IsNullOrEmpty(tip)) Tip(b, tip);
+        // 内容用了显式前景色，系统禁用态不会自动变灰，这里统一用透明度表现禁用外观。
+        void ApplyDisabledLook()
+        {
+            sp.Opacity = b.IsEnabled ? 1 : 0.35;
+        }
+        b.IsEnabledChanged += (_, __) => ApplyDisabledLook();
+        ApplyDisabledLook();
         b.Click += (_, __) => onClick?.Invoke();
         return b;
     }
