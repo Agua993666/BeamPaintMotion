@@ -106,6 +106,9 @@ public class StartPanel : UserControl
             hero.Resources["ButtonBackgroundPressed"] = UiKit.Brush("#F0F0F0");
             hero.Resources["ButtonBorderBrushPointerOver"] = UiKit.Accent;
             hero.Resources["ButtonBorderBrushPressed"] = UiKit.AccentDark;
+            // Material 卡片式轻微投影（与工程卡片同款）。
+            hero.Shadow = new ThemeShadow();
+            hero.Translation = new Vector3(0, 0, 8);
         }
         catch { }
         hero.Click += (_, __) => _main.ShowSetup();
