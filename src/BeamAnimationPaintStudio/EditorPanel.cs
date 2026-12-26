@@ -1646,8 +1646,8 @@ public class EditorPanel : UserControl
         double start = Math.Max(0, l.Start);
         double end = Timing.End(l);
         bool inWindow = t >= start - 1e-9 && t <= end + 1e-9;
-        bool selectedForEdit = !mirror && !_playing && ReferenceEquals(l, _selected);
-        bool show = l.Visible && (inWindow || selectedForEdit);
+        // 画布始终严格按当前预览时间显示（所见即所得）：暂停时也不再额外显示时间窗外的选中图层。
+        bool show = l.Visible && inWindow;
         v.Root.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show)
         {
@@ -1683,7 +1683,7 @@ public class EditorPanel : UserControl
         {
             if (m.VideoFrames != null && m.VideoFrames.Length > 0)
             {
-                double local = inWindow ? t - start : 0;
+                double local = t - start;
                 double dur = l.BaseDuration > 0 ? l.BaseDuration : m.SourceDuration;
                 if (dur <= 0) dur = m.VideoFrames.Length / (double)FfmpegService.PreviewFps;
                 double st = LocalSourceTime(l, local, dur);
