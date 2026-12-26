@@ -19,6 +19,7 @@ public class StartPanel : UserControl
     private const double CardPadding = 16;
     private const double ThumbWidth = CardWidth - 2 - CardPadding * 2;
     private const double ThumbHeight = 180;
+    private const double ThumbCornerRadius = 8;
 
     public StartPanel(MainWindow main)
     {
@@ -404,6 +405,7 @@ public class StartPanel : UserControl
         Background = UiKit.Brush("#0E0F11"),
         BorderBrush = UiKit.Brush("#DEDEDE"),
         BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(ThumbCornerRadius),
         Child = child,
     };
 
