@@ -1809,31 +1809,47 @@ public class EditorPanel : UserControl
         RefreshLayerRowColors();
     }
 
-    /// <summary>列表项选中时是深灰底、白色文字；未选中恢复常规颜色。</summary>
+    /// <summary>列表项选中时显示左侧圆角强调色指示条 + 浅灰底，文字保持常规颜色（WinUI ListView 风格）。</summary>
     private void RefreshLayerRowColors()
     {
         foreach (var obj in _layerList.Items)
         {
             if (obj is not ListBoxItem item || item.Tag is not Layer l) continue;
             bool selected = ReferenceEquals(l, _selected);
-            item.Background = selected ? UiKit.Brush("#4E5257") : UiKit.Transparent;
+            item.Background = selected ? UiKit.Brush("#E6EBF2") : UiKit.Transparent;
             if (item.Content is not Grid row || row.Children.Count == 0 || row.Children[0] is not Grid content) continue;
+            if (content.Children.Count > 0 && content.Children[0] is Border indicator)
+                indicator.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
             if (row.Children.Count > 1 && row.Children[1] is Border sep)
-                sep.Background = selected ? UiKit.Brush("#70767C") : UiKit.Line;
+                sep.Background = UiKit.Line;
             foreach (var child in content.Children)
             {
                 if (child is TextBlock tb)
-                    tb.Foreground = selected ? UiKit.White : (l.Visible ? UiKit.Ink : UiKit.Muted);
+                    tb.Foreground = l.Visible ? UiKit.Ink : UiKit.Muted;
             }
         }
     }
 
     private ListBoxItem BuildLayerRow(Layer l)
     {
-        var content = new Grid { Margin = new Thickness(4, 3, 4, 3) };
+        var content = new Grid { Margin = new Thickness(2, 3, 4, 3) };
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        // WinUI 风格选中指示器：左侧圆角强调色竖条
+        var indicator = new Border
+        {
+            Width = 4,
+            Height = 20,
+            CornerRadius = new CornerRadius(2),
+            Background = UiKit.Accent,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(5, 0, 9, 0),
+            Visibility = Visibility.Collapsed,
+        };
+        Grid.SetColumn(indicator, 0);
+        content.Children.Add(indicator);
 
         var cb = new CheckBox
         {
@@ -1842,7 +1858,7 @@ public class EditorPanel : UserControl
             Margin = new Thickness(0, 0, 6, 0),
         };
         UiKit.Tip(cb, L.T("显示/隐藏"));
-        Grid.SetColumn(cb, 0);
+        Grid.SetColumn(cb, 1);
         content.Children.Add(cb);
         cb.Click += (_, __) =>
         {
@@ -1869,7 +1885,7 @@ public class EditorPanel : UserControl
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
         UiKit.Tip(tb, l.SourcePath ?? "");
-        Grid.SetColumn(tb, 1);
+        Grid.SetColumn(tb, 2);
         content.Children.Add(tb);
 
         var row = new Grid();
@@ -1894,7 +1910,7 @@ public class EditorPanel : UserControl
         // 自定义模板去掉了系统选中高亮（浅蓝），这里自己提供悬停反馈
         item.PointerEntered += (_, __) =>
         {
-            if (!ReferenceEquals(l, _selected) && !_syncing) item.Background = UiKit.Brush("#ECEEF1");
+            if (!ReferenceEquals(l, _selected) && !_syncing) item.Background = UiKit.Brush("#F1F4F8");
         };
         item.PointerExited += (_, __) =>
         {
