@@ -332,17 +332,27 @@ public class MainWindow : Window
             layer.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(PageTransitionMs) };
         }
         _currentPageLayer = layer;
-        _pageHost.Children.Add(layer);
         if (!animate)
         {
+            _pageHost.Children.Add(layer);
             if (old != null) _pageHost.Children.Remove(old);
             return;
         }
-        layer.Loaded += (_, __) =>
+        // 先订阅 Loaded 再加入可视树：Loaded 可能在 Children.Add 时同步触发，
+        // 若漏掉该事件，该层会一直停在 Opacity=0。
+        bool layerShown = false;
+        void ShowLayer()
         {
+            if (layerShown) return;
+            layerShown = true;
+            layer.Loaded -= OnLayerLoaded;
             layer.Opacity = 1;
             layer.Translation = Vector3.Zero;
-        };
+        }
+        void OnLayerLoaded(object s, RoutedEventArgs e) => ShowLayer();
+        layer.Loaded += OnLayerLoaded;
+        _pageHost.Children.Add(layer);
+        if (layer.IsLoaded) ShowLayer();
         if (old != null && _pageHost.Children.Contains(old))
         {
             old.Opacity = 0;
@@ -572,12 +582,21 @@ public class MainWindow : Window
                 panel.Translation = new Vector3(dir * PageSlideDistance, 0, 0);
                 panel.OpacityTransition = new ScalarTransition { Duration = duration };
                 panel.TranslationTransition = new Vector3Transition { Duration = duration };
-                pageHost.Children.Add(panel);
-                panel.Loaded += (_, __) =>
+                // Loaded 可能在 Children.Add 时同步触发（切换“关于”页曾出现）：
+                // 必须先订阅再入树，否则新面板停在 Opacity=0，页内文字不可见。
+                bool panelShown = false;
+                void ShowPanel()
                 {
+                    if (panelShown) return;
+                    panelShown = true;
+                    panel.Loaded -= OnPanelLoaded;
                     panel.Opacity = 1;
                     panel.Translation = Vector3.Zero;
-                };
+                }
+                void OnPanelLoaded(object s, RoutedEventArgs e) => ShowPanel();
+                panel.Loaded += OnPanelLoaded;
+                pageHost.Children.Add(panel);
+                if (panel.IsLoaded) ShowPanel();
                 old.OpacityTransition = new ScalarTransition { Duration = duration };
                 old.TranslationTransition = new Vector3Transition { Duration = duration };
                 old.Opacity = 0;

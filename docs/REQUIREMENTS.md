@@ -417,6 +417,11 @@ FFmpeg 检测与自动下载复查（175% DPI，隔离构建临时让检测只�
 「关于」页含 `关于此版本` 与 `使用的开源项目` 条目（Windows App SDK / WinUI 3、FFmpeg 等，`_probe/sg_settings_about.png`）；关闭弹窗后文本恢复；
 `LocalizationEn.cs` 删除不再使用的 `窗口`/`主题` 两条英文词条、新增 `窗口行为`=Window behavior；check_keys 447/543/0，FullTest 输出 `_probe/fulltest_out_settingsmerge.txt`。
 
+设置“关于”页文字不显示修复复查（`_probe/t_aboutbug.ps1`，隔离版 `_probe/build_aboutbug`；真实版 `_probe/t_aboutbug_final.ps1`，175% DPI）：
+根因：`BuildPage`/`SwitchPage` 在 `Children.Add(panel)` 之后才订阅 `Loaded`；WinUI 有时在加入可视树时同步触发 `Loaded`，漏掉后新面板永久停留在 `Opacity=0`，文字不可见（切到“关于”页时复现；调试日志显示 `built page=about` 后没有 `loaded`）。
+修复：改为先订阅 `Loaded` 再 `Children.Add`，并用 `IsLoaded` 兜底（`ShowPanel`/`ShowLayer` 一次性恢复 `Opacity=1`、`Translation=0`）；主页面 `SwitchPage` 与设置弹窗 `BuildPage` 同步修正。
+验证：路径调整→语言→关于、路径调整→个性化→关于均正常显示（`_probe/aboutbugfinal_theme_about.png`、`aboutbugfinal_lang_about.png`，内容区亮像素 1250；过渡中帧 120ms 仍可见），隔离版连续 3 次运行稳定；check_keys 447/543/0；FullTest 输出 `_probe/fulltest_out_aboutfix.txt`（ALL TESTS PASSED）；真实 Release 构建 0 警告 0 错误。
 已知差异：不生成 extra/玻璃/内饰/轮胎等非车身材质；自定义车辆 skin part 命名按 `<JBeam>_skin_<skin>`
 规则生成，特殊 mod 需人工核对；编辑器实时预览的视频/GIF 为 ffmpeg 抽取的 12 fps 低分辨率缓存帧
 （最多前 180 秒），仅用于编辑观察，导出仍按原素材完整处理；未做游戏内自动化测试；exe 未签名。
+
