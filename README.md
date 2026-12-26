@@ -69,7 +69,9 @@ exe 未签名，首次可能遇到 SmartScreen 提示，选择“更多信息 �
    找不到时可手动选择目录或重试；之后每次启动只检查已保存路径是否有效，失效时提示重新定位。
    设置弹窗中“路径调整”页可修改游戏路径。校验未通过时仍可使用自定义 mod 车辆。
    首页“**已保存的工程**”列出所有保存过的工程（默认保存目录扫描 + 最近打开记录），可一键打开
-   或从列表移除（不会删除磁盘上的工程文件）。
+   或从列表移除（不会删除磁盘上的工程文件）。在工程卡片上点**右键**可打开菜单：**编辑工程信息**（工程名称、
+   作者、版本、描述、标签、直接下载、下载链接、涂装名称；保存后写回该工程的 `project.baps`，并用于导出的
+   `mod_info.json`）或**打开文件所在路径**（在资源管理器中选中该工程的 `project.baps`）。
 2. **新建工程**：
    - **官方车辆**：选择工程名和保存位置后，程序扫描游戏 `content\vehicles\*.zip`，从各车
      `info.json` 动态检测可驾驶车辆（Car / Truck / Heavy Machinery）及 UV 变体；多 UV 车辆
@@ -131,7 +133,8 @@ exe 未签名，首次可能遇到 SmartScreen 提示，选择“更多信息 �
      （包括属性输入框与下拉框，只有“名称”输入框中保留空格输入）；输入框聚焦时其余组合快捷键不生效。
      界面内实时预览已取代单独的“预览动画”按钮。
    - **保存**：写入工程文件 `<工程目录>\project.baps`；工程引用素材源文件本身，不复制素材。
-4. **导出并打包**：设置帧率（1–120，默认 30）、码率（0.2–200 Mbps，默认 4）、输出宽高
+4. **导出并打包**：设置涂装名称（导出皮肤/部件名；留空自动生成 `baps_<ModId>`，只保留字母、数字、下划线）、
+   帧率（1–120，默认 30）、码率（0.2–200 Mbps，默认 4）、输出宽高
    （0=自动：都 0 用 UV 画布尺寸，只填一个按画布比例推导）、调试开关、输出目录。
    面板实时给出**推荐帧率/码率**（推荐帧率 30/60，码率 ≈ 宽×高×fps×0.08/1e6 Mbps）与
    **预计文件大小**，并提示：帧率 <15 或 >60、码率低于推荐值 25% 以上、码率 <0.5 Mbps、
@@ -148,10 +151,12 @@ exe 未签名，首次可能遇到 SmartScreen 提示，选择“更多信息 �
 - 工程文件：`<工程目录>\project.baps`（UTF-8 JSON）。请整体保留工程目录，尤其是 `uv\`、
   `preview\` 子目录（旧工程可能还有 `paint\`）。
 - 工程记录：车型/变体、UV 来源（zip 与条目路径）、扫描时的游戏版本、ModId/SkinName、
-  图层列表、导出设置、自定义车辆包路径、总时长等。
+  作者/模组版本/描述/标签/直接下载/下载链接（`mod_info.json` 字段）、图层列表、导出设置、
+  自定义车辆包路径、总时长等。
 - 导出结果默认位于 `我的文档\BeamAnimationPaintStudio\exports\`。
-- 模组内容：`mod_info.json`、`README.txt`、`vehicles\<车辆>\<皮肤>.webm / .html / .jbeam /
-  .materials.json`、`lua\vehicle\extensions\auto\<皮肤>.lua`。
+- 模组内容：`mod_info.json`（`name`/`author`/`version`/`description`/`tags`/`directDownload`/`downloadURL`
+  取自工程信息，作者同时写入 jbeam 的 `information.authors`）、`README.txt`、`vehicles\<车辆>\<皮肤>.webm /
+  .html / .jbeam / .materials.json`、`lua\vehicle\extensions\auto\<皮肤>.lua`。
 
 ## 本版范围与已知差异
 
@@ -201,7 +206,7 @@ dotnet build .\_probe\FullTest\FullTest.csproj -c Release -p:Platform=x64 -m:1 -
 ```
 
 `_probe\check_keys.ps1` 可检查源码中 `L.T/L.F` 用到的文案是否都已在
-`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 405 个使用、489 条字典、缺失 0。
+`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 433 个使用、516 条字典、缺失 0。
 
 ## 数据与测试资料
 

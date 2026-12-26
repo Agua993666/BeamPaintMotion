@@ -16,6 +16,7 @@ public class ExportPanel : UserControl
 
     private readonly MainWindow _main;
     private readonly Project _p;
+    private readonly TextBox _skinNameBox = UiKit.Input("", 320);
     private readonly TextBox _fpsBox = UiKit.Input("", 90);
     private readonly TextBox _bitrateBox = UiKit.Input("", 100);
     private readonly TextBox _resWBox = UiKit.Input("", 100);
@@ -84,6 +85,7 @@ public class ExportPanel : UserControl
         summary.Margin = new Thickness(0, 12, 0, 12);
 
         // Settings
+        _skinNameBox.Text = _p.SkinName ?? "";
         _fpsBox.Text = (_p.Export.Fps > 0 ? _p.Export.Fps : 30).ToString(CultureInfo.InvariantCulture);
         _bitrateBox.Text = FormatNumber(_p.Export.BitrateMbps > 0 ? _p.Export.BitrateMbps : 4.0);
         _resWBox.Text = _p.Export.ResolutionWidth.ToString(CultureInfo.InvariantCulture);
@@ -118,9 +120,14 @@ public class ExportPanel : UserControl
         Grid.SetColumn(_btnBrowse, 1);
         outRow.Children.Add(_btnBrowse);
 
+        var skinStack = new StackPanel { Spacing = 4 };
+        skinStack.Children.Add(_skinNameBox);
+        skinStack.Children.Add(UiKit.Hint(L.T("导出模组的皮肤/部件名；留空自动生成 baps_<模组ID>，只保留字母、数字、下划线。")));
+
         var settingsStack = new StackPanel();
         settingsStack.Children.Add(UiKit.H2(L.T("导出设置")));
         var settingsForm = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+        settingsForm.Children.Add(UiKit.FormRow(L.T("涂装名称"), skinStack, 130));
         settingsForm.Children.Add(UiKit.FormRow(L.T("帧率 (FPS)"), _fpsBox, 130));
         settingsForm.Children.Add(UiKit.FormRow(L.T("码率 (Mbps)"), _bitrateBox, 130));
         settingsForm.Children.Add(UiKit.FormRow(L.T("分辨率"), resStack, 130));
@@ -269,6 +276,7 @@ public class ExportPanel : UserControl
         _p.Export.ResolutionWidth = rw;
         _p.Export.ResolutionHeight = rh;
         _p.Export.Debug = _debugCheck.IsChecked == true;
+        _p.SkinName = (_skinNameBox.Text ?? "").Trim();
         return true;
     }
 

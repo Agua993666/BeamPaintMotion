@@ -112,6 +112,18 @@ public class Project
     public int CanvasWidth { get; set; } = 1024;
     public int CanvasHeight { get; set; } = 1024;
     public string GameVersion { get; set; } = "";
+    /// <summary>模组作者（mod_info.json 的 author 与 jbeam information.authors）；留空时回退为 BeamAnimationPaintStudio。</summary>
+    public string Author { get; set; } = "";
+    /// <summary>模组版本（mod_info.json 的 version）；留空时回退为 0.1.0。</summary>
+    public string ModVersion { get; set; } = "";
+    /// <summary>模组描述（mod_info.json 的 description）；留空时按车辆自动生成。</summary>
+    public string Description { get; set; } = "";
+    /// <summary>模组标签（mod_info.json 的 tags），用逗号或分号分隔。</summary>
+    public string Tags { get; set; } = "";
+    /// <summary>mod_info.json 的 directDownload。</summary>
+    public bool DirectDownload { get; set; } = false;
+    /// <summary>mod_info.json 的 downloadURL。</summary>
+    public string DownloadUrl { get; set; } = "";
     public string UvSourceZip { get; set; } = "";
     public string UvSourceEntry { get; set; } = "";
     public string SkinName { get; set; } = "";

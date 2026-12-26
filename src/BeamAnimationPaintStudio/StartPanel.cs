@@ -222,6 +222,28 @@ public class StartPanel : UserControl
         Grid.SetColumn(remove, 1);
         grid.Children.Add(remove);
 
+        var menu = new MenuFlyout();
+        var editInfo = new MenuFlyoutItem
+        {
+            Text = L.T("编辑工程信息"),
+            Icon = new FontIcon { Glyph = "\uE70F" },
+            IsEnabled = exists,
+        };
+        editInfo.Click += (_, __) =>
+        {
+            try { _main.ShowProjectInfoDialog(itemLocal.Path); }
+            catch (Exception ex) { UiKit.ShowError(_main, L.T("编辑工程信息失败"), ex.Message); }
+        };
+        menu.Items.Add(editInfo);
+        var openLocation = new MenuFlyoutItem
+        {
+            Text = L.T("打开文件所在路径"),
+            Icon = new FontIcon { Glyph = "\uE838" },
+            IsEnabled = exists,
+        };
+        openLocation.Click += (_, __) => _main.OpenProjectLocation(itemLocal.Path);
+        menu.Items.Add(openLocation);
+
         return new Border
         {
             Width = 360,
@@ -230,6 +252,7 @@ public class StartPanel : UserControl
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
             Child = grid,
+            ContextFlyout = menu,
         };
     }
 }

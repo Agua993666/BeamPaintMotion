@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -535,6 +536,161 @@ public class MainWindow : Window
         try { await dlg.ShowAsync(); }
         catch { }
         finally { _dialogOpen = false; }
+    }
+
+    /// <summary>在资源管理器中选中工程文件所在位置（文件不存在时改为打开所在文件夹）。</summary>
+    public void OpenProjectLocation(string projectFile)
+    {
+        try
+        {
+            string full = string.IsNullOrWhiteSpace(projectFile) ? "" : Path.GetFullPath(projectFile);
+            if (full.Length > 0 && File.Exists(full))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + full + "\"") { UseShellExecute = true });
+                return;
+            }
+            string dir = full.Length > 0 ? (Path.GetDirectoryName(full) ?? "") : "";
+            if (dir.Length > 0 && Directory.Exists(dir))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + dir + "\"") { UseShellExecute = true });
+                return;
+            }
+            UiKit.ShowError(this, L.T("工程文件不存在"), projectFile ?? "");
+        }
+        catch (Exception ex)
+        {
+            UiKit.ShowError(this, L.T("打开文件所在路径失败"), ex.Message);
+        }
+    }
+
+    /// <summary>从主页工程卡片的右键菜单打开：编辑该工程的工程信息（mod_info.json 字段、涂装名称等）并写回工程文件。</summary>
+    public async void ShowProjectInfoDialog(string projectFile)
+    {
+        if (_dialogOpen) return;
+        if (string.IsNullOrWhiteSpace(projectFile) || !File.Exists(projectFile))
+        {
+            UiKit.ShowError(this, L.T("工程文件不存在"), projectFile ?? "");
+            return;
+        }
+        Project p;
+        try { p = ProjectService.Load(projectFile); }
+        catch (Exception ex)
+        {
+            UiKit.ShowError(this, L.T("读取工程文件失败"), ex.Message);
+            return;
+        }
+        if (p == null)
+        {
+            UiKit.ShowError(this, L.T("读取工程文件失败"), projectFile);
+            return;
+        }
+        string fullPath = Path.GetFullPath(projectFile);
+
+        var nameBox = UiKit.Input(p.Name ?? "");
+        var authorBox = UiKit.Input(p.Author ?? "");
+        var versionBox = UiKit.Input(p.ModVersion ?? "");
+        var descBox = new TextBox
+        {
+            Text = p.Description ?? "",
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 13,
+            MinHeight = 72,
+            MaxHeight = 140,
+            PlaceholderText = L.T("模组描述（留空时自动生成）"),
+        };
+        var tagsBox = UiKit.Input(p.Tags ?? "");
+        tagsBox.PlaceholderText = L.T("用逗号分隔，例如：Paint, Livery");
+        var directCheck = new CheckBox
+        {
+            Content = L.T("允许直接下载（directDownload）"),
+            IsChecked = p.DirectDownload,
+            FontSize = 13,
+            VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        var urlBox = UiKit.Input(p.DownloadUrl ?? "");
+        var skinBox = UiKit.Input(p.SkinName ?? "");
+        skinBox.PlaceholderText = L.T("留空自动生成 baps_<模组ID>");
+
+        var panel = new StackPanel { Spacing = 0, Width = 500 };
+        var title = UiKit.H3(L.T("模组信息（写入 mod_info.json）"));
+        title.Margin = new Thickness(0, 0, 0, 2);
+        panel.Children.Add(title);
+        var note = UiKit.Hint(L.T("这些内容会写入导出模组的 mod_info.json；工程名称、涂装名称同时用于导出文件命名。"));
+        note.Margin = new Thickness(0, 0, 0, 10);
+        panel.Children.Add(note);
+        panel.Children.Add(UiKit.FormRow(L.T("工程名称"), nameBox, 96, true));
+        panel.Children.Add(UiKit.FormRow(L.T("作者"), authorBox, 96, true));
+        panel.Children.Add(UiKit.FormRow(L.T("版本"), versionBox, 96, true));
+        panel.Children.Add(UiKit.FormRow(L.T("描述"), descBox, 96, true));
+        panel.Children.Add(UiKit.FormRow(L.T("标签"), tagsBox, 96, true));
+        panel.Children.Add(UiKit.FormRow(L.T("直接下载"), directCheck, 96, true));
+        panel.Children.Add(UiKit.FormRow(L.T("下载链接"), urlBox, 96, true));
+        panel.Children.Add(UiKit.FormRow(L.T("涂装名称"), skinBox, 96, true));
+        var fileHint = UiKit.Hint(L.T("工程文件：") + fullPath);
+        fileHint.Margin = new Thickness(0, 4, 0, 0);
+        panel.Children.Add(fileHint);
+
+        var sv = new ScrollViewer
+        {
+            MaxHeight = 600,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = panel,
+        };
+        var dlg = new ContentDialog
+        {
+            Title = L.T("编辑工程信息"),
+            Content = sv,
+            PrimaryButtonText = L.T("保存"),
+            CloseButtonText = L.T("取消"),
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = _root.XamlRoot,
+            Style = UiKit.AppStyle("DefaultContentDialogStyle"),
+        };
+        try
+        {
+            dlg.Resources["ContentDialogMaxWidth"] = 620.0;
+            dlg.Resources["ContentDialogMinWidth"] = 560.0;
+        }
+        catch { }
+
+        _dialogOpen = true;
+        ContentDialogResult result = ContentDialogResult.None;
+        try { result = await dlg.ShowAsync(); }
+        catch { }
+        finally { _dialogOpen = false; }
+        if (result != ContentDialogResult.Primary) return;
+
+        string newName = (nameBox.Text ?? "").Trim();
+        if (newName.Length == 0)
+        {
+            UiKit.ShowError(this, L.T("工程信息无效"), L.T("工程名称不能为空。"));
+            return;
+        }
+        p.Name = newName;
+        p.Author = (authorBox.Text ?? "").Trim();
+        p.ModVersion = (versionBox.Text ?? "").Trim();
+        p.Description = (descBox.Text ?? "").Trim();
+        p.Tags = (tagsBox.Text ?? "").Trim();
+        p.DirectDownload = directCheck.IsChecked == true;
+        p.DownloadUrl = (urlBox.Text ?? "").Trim();
+        p.SkinName = (skinBox.Text ?? "").Trim();
+        try
+        {
+            ProjectService.Save(p, Path.GetDirectoryName(fullPath) ?? "");
+        }
+        catch (Exception ex)
+        {
+            UiKit.ShowError(this, L.T("保存工程文件失败"), ex.Message);
+            return;
+        }
+        ConfigService.RememberProject(p, fullPath);
+        if (string.Equals(AppState.ProjectFile, fullPath, StringComparison.OrdinalIgnoreCase))
+            AppState.Project = p;
+        RefreshHeader();
+        if (_page == ShellPage.Start) ShowStart();
+        SetStatus(L.T("已更新工程信息。"));
     }
 
     private StackPanel BuildShortcutsContent()

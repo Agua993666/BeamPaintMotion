@@ -208,9 +208,14 @@ public static class ModBuilder
                 res.Warnings.Add(L.F("自定义/未收录车辆：皮肤部件名与材质键按惯例生成（{0}）。若游戏内未出现该皮肤，请在对应的车辆 mod 中核对皮肤部件命名与材质前缀。", partName));
 
             // Paint part.
+            string modAuthor = string.IsNullOrWhiteSpace(project.Author) ? "BeamAnimationPaintStudio" : project.Author.Trim();
+            string modVersion = string.IsNullOrWhiteSpace(project.ModVersion) ? "0.1.0" : project.ModVersion.Trim();
+            string modDescription = string.IsNullOrWhiteSpace(project.Description)
+                ? ("Animated paint for " + project.VehicleName + " (" + project.VehicleId + ")").Trim()
+                : project.Description.Trim();
             var info = new JsonObject
             {
-                ["authors"] = "BeamAnimationPaintStudio",
+                ["authors"] = modAuthor,
                 ["name"] = string.IsNullOrWhiteSpace(project.Name) ? "BAPS Video Paint" : project.Name,
                 ["value"] = 10000,
             };
@@ -244,13 +249,18 @@ public static class ModBuilder
             WriteText(luaPath, lua);
 
             // mod_info.json and README.
+            var modTags = new JsonArray();
+            foreach (string tagName in SplitModTags(project.Tags)) modTags.Add(tagName);
+            if (modTags.Count == 0) modTags.Add("Paint");
             var modInfo = new JsonObject
             {
                 ["name"] = string.IsNullOrWhiteSpace(project.Name) ? "BAPS Video Paint" : project.Name,
-                ["author"] = "BeamAnimationPaintStudio",
-                ["version"] = "0.1.0",
-                ["description"] = ("Animated paint for " + project.VehicleName + " (" + project.VehicleId + ")").Trim(),
-                ["tags"] = new JsonArray("Paint"),
+                ["author"] = modAuthor,
+                ["version"] = modVersion,
+                ["description"] = modDescription,
+                ["tags"] = modTags,
+                ["directDownload"] = project.DirectDownload,
+                ["downloadURL"] = (project.DownloadUrl ?? "").Trim(),
             };
             WriteText(Path.Combine(modDir, "mod_info.json"), modInfo.ToJsonString(JsonUtil.WriteOpts));
 
@@ -259,6 +269,8 @@ public static class ModBuilder
             readme.AppendLine("==============================================");
             readme.AppendLine();
             readme.AppendLine(L.F("工程：{0}", project.Name));
+            readme.AppendLine(L.F("作者：{0}", modAuthor));
+            readme.AppendLine(L.F("版本：{0}", modVersion));
             readme.AppendLine(L.F("车辆：{0}（{1}） / {2}", project.VehicleName, project.VehicleId, project.VariantLabel ?? ""));
             readme.AppendLine(L.F("皮肤：{0}（选择喷漆时可见，部件名 {1}）", skinName, partName));
             readme.AppendLine(L.F("调试叠加：{0}", (project.Export?.Debug ?? false) ? L.T("开启") : L.T("关闭")));
@@ -479,6 +491,22 @@ public static class ModBuilder
     {
         ".webm", ".mp4", ".mov", ".mkv", ".avi", ".m4v", ".ogv",
     };
+
+    /// <summary>把工程里的标签文本（逗号/分号/换行分隔）拆成去重后的标签列表。</summary>
+    private static List<string> SplitModTags(string input)
+    {
+        var list = new List<string>();
+        foreach (string raw in Regex.Split(input ?? "", @"[,;，；\r\n]+"))
+        {
+            string t = raw.Trim();
+            if (t.Length == 0) continue;
+            bool exists = false;
+            foreach (string x in list)
+                if (string.Equals(x, t, StringComparison.OrdinalIgnoreCase)) { exists = true; break; }
+            if (!exists) list.Add(t);
+        }
+        return list;
+    }
 
     private static string MakeModId(string input)
     {

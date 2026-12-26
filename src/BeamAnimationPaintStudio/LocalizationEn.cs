@@ -498,6 +498,33 @@ public static partial class L
         d["编辑界面"] = "Editor";
         d["主页"] = "Home";
         d["导入素材、调整图层与时间轴，在画布上拖动或缩放图层；右侧可编辑选中图层的属性。"] = "Import media, adjust layers and the timeline, and drag or resize layers on the canvas; edit the selected layer's properties on the right.";
+        d["编辑工程信息"] = "Edit project info";
+        d["打开文件所在路径"] = "Open file location";
+        d["编辑工程信息失败"] = "Failed to edit project info";
+        d["工程文件不存在"] = "Project file not found";
+        d["读取工程文件失败"] = "Failed to read project file";
+        d["打开文件所在路径失败"] = "Failed to open file location";
+        d["模组信息（写入 mod_info.json）"] = "Mod info (written to mod_info.json)";
+        d["这些内容会写入导出模组的 mod_info.json；工程名称、涂装名称同时用于导出文件命名。"] = "These values are written to the exported mod's mod_info.json; the project name and skin name are also used for export file naming.";
+        d["作者"] = "Author";
+        d["版本"] = "Version";
+        d["描述"] = "Description";
+        d["标签"] = "Tags";
+        d["用逗号分隔，例如：Paint, Livery"] = "Separate with commas, e.g. Paint, Livery";
+        d["模组描述（留空时自动生成）"] = "Mod description (auto-generated when empty)";
+        d["直接下载"] = "Direct download";
+        d["允许直接下载（directDownload）"] = "Allow direct download (directDownload)";
+        d["下载链接"] = "Download URL";
+        d["涂装名称"] = "Skin name";
+        d["留空自动生成 baps_<模组ID>"] = "Leave empty to auto-generate baps_<Mod ID>";
+        d["工程文件："] = "Project file: ";
+        d["工程信息无效"] = "Invalid project info";
+        d["工程名称不能为空。"] = "Project name cannot be empty.";
+        d["保存工程文件失败"] = "Failed to save project file";
+        d["已更新工程信息。"] = "Project info updated.";
+        d["导出模组的皮肤/部件名；留空自动生成 baps_<模组ID>，只保留字母、数字、下划线。"] = "Skin/part name of the exported mod; leave empty to auto-generate baps_<Mod ID>; only letters, digits and underscores are kept.";
+        d["作者：{0}"] = "Author: {0}";
+        d["版本：{0}"] = "Version: {0}";
         return d;
     }
 }
