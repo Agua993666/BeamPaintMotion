@@ -201,7 +201,12 @@ public static class UiKit
         };
     }
 
-    public static TextBlock H1(string text) => Text(text, 28, true);
+    public static TextBlock H1(string text)
+    {
+        var t = Text(text, 28, true);
+        t.FontWeight = FontWeights.Bold;
+        return t;
+    }
     public static TextBlock H2(string text) => Text(text, 18, true);
     public static TextBlock H3(string text) => Text(text, 14, true);
     public static TextBlock Hint(string text) => Text(text, 12, false, Muted, true);
