@@ -13,14 +13,16 @@ namespace Baps;
 public class ExportPanel : UserControl
 {
     private const string NumberFormat = "0.###";
+    // 导出设置里所有数值/名称输入框统一宽度，保证左右边缘与分辨率 "宽 × 高" 输入块对齐。
+    private const double FieldWidth = 224;
 
     private readonly MainWindow _main;
     private readonly Project _p;
-    private readonly TextBox _skinNameBox = UiKit.Input("", 320);
-    private readonly TextBox _fpsBox = UiKit.Input("", 90);
-    private readonly TextBox _bitrateBox = UiKit.Input("", 100);
-    private readonly TextBox _resWBox = UiKit.Input("", 100);
-    private readonly TextBox _resHBox = UiKit.Input("", 100);
+    private readonly TextBox _skinNameBox = UiKit.Input("", FieldWidth);
+    private readonly TextBox _fpsBox = UiKit.Input("", FieldWidth);
+    private readonly TextBox _bitrateBox = UiKit.Input("", FieldWidth);
+    private readonly TextBox _resWBox = UiKit.Input("");
+    private readonly TextBox _resHBox = UiKit.Input("");
     private readonly CheckBox _debugCheck = new();
     private readonly TextBox _outDirBox = UiKit.Input("");
     private readonly TextBox _logBox;
@@ -104,10 +106,16 @@ public class ExportPanel : UserControl
         _resWBox.TextChanged += (_, __) => UpdateAdvice();
         _resHBox.TextChanged += (_, __) => UpdateAdvice();
 
-        var resRow = new WrapPanel { ItemSpacing = 6, LineSpacing = 4 };
-        resRow.Children.Add(UiKit.Text(L.T("宽"), 13, false, UiKit.Muted));
+        var resRow = new Grid { Width = FieldWidth, ColumnSpacing = 8, HorizontalAlignment = HorizontalAlignment.Left };
+        resRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        resRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        resRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         resRow.Children.Add(_resWBox);
-        resRow.Children.Add(UiKit.Text(L.T("高"), 13, false, UiKit.Muted));
+        var resTimes = UiKit.Text("×", 13, false, UiKit.Muted);
+        resTimes.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(resTimes, 1);
+        resRow.Children.Add(resTimes);
+        Grid.SetColumn(_resHBox, 2);
         resRow.Children.Add(_resHBox);
         var resStack = new StackPanel { Spacing = 4 };
         resStack.Children.Add(resRow);
@@ -120,14 +128,12 @@ public class ExportPanel : UserControl
         Grid.SetColumn(_btnBrowse, 1);
         outRow.Children.Add(_btnBrowse);
 
-        var skinStack = new StackPanel { Spacing = 4 };
-        skinStack.Children.Add(_skinNameBox);
-        skinStack.Children.Add(UiKit.Hint(L.T("导出模组的皮肤/部件名；留空自动生成 baps_<模组ID>，只保留字母、数字、下划线。")));
+        var skinHelp = UiKit.HelpIcon(L.T("导出模组的皮肤/部件名；留空自动生成 baps_<模组ID>，只保留字母、数字、下划线。"));
 
         var settingsStack = new StackPanel();
         settingsStack.Children.Add(UiKit.H2(L.T("导出设置")));
         var settingsForm = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
-        settingsForm.Children.Add(UiKit.FormRow(L.T("涂装名称"), skinStack, 130));
+        settingsForm.Children.Add(UiKit.FormRow(L.T("涂装名称"), _skinNameBox, 130, false, 13, skinHelp));
         settingsForm.Children.Add(UiKit.FormRow(L.T("帧率 (FPS)"), _fpsBox, 130));
         settingsForm.Children.Add(UiKit.FormRow(L.T("码率 (Mbps)"), _bitrateBox, 130));
         settingsForm.Children.Add(UiKit.FormRow(L.T("分辨率"), resStack, 130));

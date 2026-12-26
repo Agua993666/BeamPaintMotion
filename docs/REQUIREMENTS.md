@@ -229,7 +229,8 @@
   `directDownload`/`downloadURL`，作者同时写入 jbeam `information.authors`、`README.txt` 增加作者与版本行；
   留空时回退 `BeamAnimationPaintStudio` / `0.1.0` / 自动生成描述 / `["Paint"]`）；
 - 导出：VP9 WebM 单文件、永远静音、帧率/码率/分辨率/调试开关、涂装名称（导出皮肤/部件名，留空自动生成
-  `baps_<ModId>`，只保留字母、数字、下划线）、推荐值与警告、官方车身材质克隆与
+  `baps_<ModId>`，只保留字母、数字、下划线；说明以小问号图标悬停显示）、分辨率以“输入框 × 输入框”呈现、
+  所有设置输入框左右边缘垂直对齐、推荐值与警告、官方车身材质克隆与
   可选变体（含货箱）、自动生成 HTML/Lua/jbeam/materials.json 并打包 zip 和文件夹（文件名取工程名，
   非法字符替换 `_`）；自定义车辆车辆包定位与临时打包；
 - 验证：`_probe\FullTest` 无头测试全部通过（本地化、显式时间语义与旧工程迁移、官方车与
@@ -284,6 +285,9 @@
   “打开文件所在路径”在资源管理器中选中测试工程目录；导出页新增“涂装名称”输入框并显示 test_skin_rm
   （`_probe/mi_export.png`）；测试脚本 `_probe/t_modinfo.ps1`。FullTest 新增 `export: default mod_info fallbacks`、
   `custom: jbeam author from project`、`custom: mod_info fields` 三项断言并通过（`_probe/fulltest_out_modinfo.txt`）。
+  导出设置版式微调后 GUI 复查（175% DPI）：涂装名称/帧率/码率/分辨率四组输入框左缘（2244px）与右缘（2636px）对齐，
+  分辨率显示为 [2048] × [0] 两个输入框；涂装名称标签后为小问号图标，悬停弹出说明 ToolTip
+  （`_probe/exp_ui_top.png`、`_probe/exp_ui_tooltip.png`，脚本 `_probe/t_export_ui.ps1`、`_probe/t_export_tip.ps1`）。
 
 已知差异：不生成 extra/玻璃/内饰/轮胎等非车身材质；自定义车辆 skin part 命名按 `<JBeam>_skin_<skin>`
 规则生成，特殊 mod 需人工核对；编辑器实时预览的视频/GIF 为 ffmpeg 抽取的 12 fps 低分辨率缓存帧

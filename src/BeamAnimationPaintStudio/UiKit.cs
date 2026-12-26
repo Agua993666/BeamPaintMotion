@@ -500,20 +500,60 @@ public static class UiKit
 
     public static StackPanel HStack(params UIElement[] children) => HStack(8, children);
 
-    public static Grid FormRow(string label, UIElement control, double labelWidth = 118, bool stretch = false, double labelSize = 13)
+    public static Grid FormRow(string label, UIElement control, double labelWidth = 118, bool stretch = false, double labelSize = 13, UIElement labelExtra = null)
     {
         var g = new Grid { Margin = new Thickness(0, 0, 0, 10) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelWidth) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var lbl = Text(label, labelSize);
-        lbl.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(lbl, 0);
-        g.Children.Add(lbl);
+        if (labelExtra != null)
+        {
+            var lblRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 4,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+            lblRow.Children.Add(Text(label, labelSize));
+            lblRow.Children.Add(labelExtra);
+            Grid.SetColumn(lblRow, 0);
+            g.Children.Add(lblRow);
+        }
+        else
+        {
+            var lbl = Text(label, labelSize);
+            lbl.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(lbl, 0);
+            g.Children.Add(lbl);
+        }
         control.SetValue(Grid.ColumnProperty, 1);
         if (control is FrameworkElement fe)
             fe.HorizontalAlignment = stretch ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
         g.Children.Add(control);
         return g;
+    }
+
+    /// <summary>小问号帮助图标（悬停显示说明）。</summary>
+    public static Border HelpIcon(string tip)
+    {
+        var icon = new FontIcon
+        {
+            Glyph = "\uE897",
+            FontSize = 12,
+            Foreground = Muted,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var b = new Border
+        {
+            Background = Transparent,
+            Width = 16,
+            Height = 16,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = icon,
+        };
+        Tip(b, tip);
+        return b;
     }
 
     public static void Tip(DependencyObject el, object tip)
