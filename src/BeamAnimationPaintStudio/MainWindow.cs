@@ -388,12 +388,24 @@ public class MainWindow : Window
                 };
                 UiKit.Tip(pathBox, GameDir);
                 pagePanel.Children.Add(pathBox);
+                var pathError = UiKit.Text("", 13, false, UiKit.Red, true);
+                pathError.Visibility = Visibility.Collapsed;
                 var pick = UiKit.Btn(L.T("选择游戏目录…"), false, () =>
                 {
-                    if (PickAndApplyGameDir()) BuildPage();
+                    string err = null;
+                    if (PickAndApplyGameDir(e => err = e))
+                    {
+                        BuildPage();
+                    }
+                    else if (!string.IsNullOrWhiteSpace(err))
+                    {
+                        pathError.Text = err;
+                        pathError.Visibility = Visibility.Visible;
+                    }
                 });
                 pick.HorizontalAlignment = HorizontalAlignment.Left;
                 pagePanel.Children.Add(pick);
+                pagePanel.Children.Add(pathError);
             }
             else if (page == "window")
             {
@@ -599,7 +611,7 @@ public class MainWindow : Window
         }
     }
 
-    private bool PickAndApplyGameDir()
+    private bool PickAndApplyGameDir(Action<string> onError = null)
     {
         string initial = AppState.Config.GameDir ?? "";
         var folder = DialogUtil.PickFolder(this, L.T("选择 BeamNG.drive 安装目录"), initial);
@@ -607,7 +619,8 @@ public class MainWindow : Window
         var lookup = SteamLocator.ValidateManual(folder);
         if (!lookup.Ok)
         {
-            UiKit.ShowError(this, L.T("目录校验失败"), lookup.Error);
+            if (onError != null) onError(lookup.Error);
+            else UiKit.ShowError(this, L.T("目录校验失败"), lookup.Error);
             return false;
         }
         App.SaveLookup(lookup);

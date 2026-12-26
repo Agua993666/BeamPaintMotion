@@ -169,7 +169,7 @@
 ## 11. 实现状态（2026-12-26）
 
 界面层采用 **WinUI 3（Windows App SDK 1.8 + .NET 10，未打包自包含 x64）** 与 **Fluent Design**
-（WinUI 官方 `TitleBar` 控件：标题栏高 48 DIP（`AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall`，系统最小化/最大化/关闭按钮为大号款式）、内置返回按钮（记录页面访问历史、逐级返回上一页，无可返回历史时禁用）、`Title`、设置入口位于左侧导航栏最下方（`NavigationView.FooterMenuItems`，齿轮 FontIcon 16 号，含文本“设置”，折叠时仅显示齿轮图标，点击打开设置弹窗，关闭后导航选中项恢复到当前页面），系统最小化/最大化/关闭按钮；高 DPI 下按光栅化缩放修正模板 `RightPaddingColumn` 宽度（`RightInset` 物理像素 ÷ 缩放）；页面内容使用主题色与 Mica 材质（Windows 11 上 `MicaBackdrop` + 透明根背景 + 半透明卡片/面板/导航栏，透出桌面模糊背景，不支持时回退主题实色）；设置弹窗：`ContentDialog` 内左侧分类列表 + 右侧内容面板；所有页面共用 WinUI `NavigationView` 左侧栏）实现；此前的 WPF（.NET 6）
+（WinUI 官方 `TitleBar` 控件：标题栏高 48 DIP（`AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall`，系统最小化/最大化/关闭按钮为大号款式）、内置返回按钮（记录页面访问历史、逐级返回上一页，无可返回历史时禁用）、`Title`、设置入口位于左侧导航栏最下方（`NavigationView.FooterMenuItems`，齿轮 FontIcon 16 号，含文本“设置”，折叠时仅显示齿轮图标，点击打开设置弹窗，关闭后导航选中项恢复到当前页面），系统最小化/最大化/关闭按钮；高 DPI 下按光栅化缩放修正模板 `RightPaddingColumn` 宽度（`RightInset` 物理像素 ÷ 缩放）；页面内容使用主题色与 Mica 材质（Windows 11 上 `MicaBackdrop` + 透明根背景 + 半透明卡片/面板/导航栏，透出桌面模糊背景，不支持时回退主题实色）；设置弹窗：`ContentDialog` 内左侧分类列表 + 右侧内容面板；所有页面共用 WinUI `NavigationView` 左侧栏；错误与完成提示统一使用 WinUI `ContentDialog`（`ShowMessageAsync`：图标标题 + 可选中正文 + “确定”按钮，随主题切换），不再使用 Win32 `MessageBox`；设置弹窗内“选择游戏目录…”校验失败改为页面内红字提示）实现；此前的 WPF（.NET 6）
 版本已迁移替换。高 DPI 与窗口自适应：清单声明 Per-Monitor V2 DPI 感知，窗口尺寸与最小尺寸按当前 DPI
 换算为物理像素（最小 900×600 DIP）；启动时默认按主显示器工作区（`DisplayArea.WorkArea`，不含任务栏）宽高 80% 设置窗口大小并居中（`AppWindow.MoveAndResize`，小于最小尺寸时取最小尺寸且不超过工作区），
 设置弹窗“窗口”页可选择「每次启动居中（显示器工作区的 80%）」或「恢复上次窗口大小与位置」（`AppConfig.WindowRemember` 等字段；恢复时按保存的物理像素位置/大小，夹回对应显示器工作区并遵守最小尺寸；正常关闭时记录，最大化/最小化时不更新），编辑器内容根容器横向拉伸并随窗口宽度自适应，工具栏/时间轴控制行使用换行面板，
@@ -372,13 +372,16 @@ FullTest ALL TESTS PASSED（`_probe/fulltest_out_mica.txt`）。
 新建工程“模组信息”与必填校验复查（175% DPI，`_probe/t_setupinfo.ps1`）：主页“新建工程”进入新建工程页，可见 8 个输入框
 （工程名称 / 保存位置 / 作者 / 版本（默认 `0.1.0`）/ 描述 / 标签 / 下载链接 / 涂装名称）与 `directDownload` 复选框，
 标签行带星号必填（`*` 文本 3 个：工程名称、作者、版本），说明文字含“带 * 的为必填项。”（`_probe/setupinfo_filled.png`）；
-作者留空时点击“创建工程并复制 UV”弹出 MessageBox 标题 模组信息无效、内容 请填写作者。（Win32 `FindWindow`/`ChildContains` 验证
-`authorErrorDlg=True`、`authorErrorMsg=True`，主窗口被模态框阻塞期间 UIA 查询会超时故改用 Win32）；填写完整后创建成功：
+作者留空时点击“创建工程并复制 UV”弹出 WinUI `ContentDialog`（标题 模组信息无效、内容 请填写作者。、“确定”按钮），
+`_probe/t_msgdlg.ps1` 用 UIA 断言 `模组信息无效` / `请填写作者。` / `确定` 均存在并在点击确定后关闭（`_probe/msgdlg_error.png`）；填写完整后创建成功：
 窗口标题 `BeamAnimationPaintStudio  —  setupinfotest`，`project.baps` 中
 `Author=测试作者A | ModVersion=2.1.0 | Description=这是测试描述 | Tags=Paint, Test; 涂装 | DirectDownload=True | DownloadUrl=https://example.com/dl.zip | SkinName=test_skin_si`，
 工程目录生成 `cover.png`（`coverExists=True`，`_probe/setupinfo_created.png`）；编辑工程信息对话框（`_probe/t_projinfo.ps1`）同样显示
-3 个必填星号与“带 * 的为必填项。”说明、7 个输入框，作者为空时保存弹出 模组信息无效 / 请填写作者。（`_probe/projinfo_dialog.png`、
+3 个必填星号与“带 * 的为必填项。”说明、7 个输入框，作者为空时保存弹出 WinUI `ContentDialog` 模组信息无效 / 请填写作者。且“确定”按钮存在
+（`_probe/t_projinfo.ps1` 输出 `editAuthorErrorDlg=True`、`editAuthorErrorMsg=True`、`editAuthorErrorOk=True`；`_probe/projinfo_dialog.png`、
 `_probe/projinfo_after.png`）；check_keys 438 使用 / 536 字典 / 缺失 0，FullTest ALL TESTS PASSED（`_probe/fulltest_out_setupinfo.txt`）。
+
+提示信息改用 WinUI `ContentDialog` 复查（175% DPI）：`UiKit.ShowError/ShowInfo` 改为经 `ShowMessageAsync` 以 `ContentDialog` 显示（图标标题 + 可选中正文 + “确定”按钮，随主题切换，不再调用 Win32 `MessageBoxW`）；`_probe/t_msgdlg.ps1` 中新建工程作者留空点击创建后 UIA 文本 `模组信息无效`、`请填写作者。` 与按钮 `确定` 均 found=True，点击后弹窗关闭（`_probe/msgdlg_error.png`、`msgdlg_after.png`），真实构建复测 `_probe/t_msgdlg_final.ps1` 相同（`_probe/msgdlg_final_error.png`、`msgdlg_final_after.png`）；设置弹窗“选择游戏目录…”校验失败改为页面内红字提示（避免与已打开的设置 `ContentDialog` 冲突）；check_keys 439 使用 / 536 字典 / 缺失 0，FullTest ALL TESTS PASSED（`_probe/fulltest_out_msgdlg.txt`）。
 
 已知差异：不生成 extra/玻璃/内饰/轮胎等非车身材质；自定义车辆 skin part 命名按 `<JBeam>_skin_<skin>`
 规则生成，特殊 mod 需人工核对；编辑器实时预览的视频/GIF 为 ffmpeg 抽取的 12 fps 低分辨率缓存帧

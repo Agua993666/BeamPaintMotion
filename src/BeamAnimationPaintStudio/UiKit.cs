@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Text;
@@ -894,29 +895,87 @@ public static class UiKit
         return null;
     }
 
-    // ---------- message boxes ----------
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+    // ---------- message dialogs (WinUI ContentDialog) ----------
 
-    private static IntPtr HwndOf(Window owner)
+    /// <summary>用 WinUI ContentDialog 显示提示/错误信息。WinUI 同一 XamlRoot 同时只允许一个 ContentDialog，
+    /// 如果当前已有对话框打开，则短暂等待其关闭后再显示。</summary>
+    public static async Task ShowMessageAsync(Window owner, string title, string message, bool error)
     {
         try
         {
-            if (owner != null) return WindowNative.GetWindowHandle(owner);
-            if (App.MainWindowInstance != null) return WindowNative.GetWindowHandle(App.MainWindowInstance);
+            var win = owner ?? App.MainWindowInstance;
+            if (win == null) return;
+            var fe = win.Content as FrameworkElement;
+            if (fe == null) return;
+            var xroot = fe.XamlRoot;
+            if (xroot == null) return;
+
+            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+            header.Children.Add(new FontIcon
+            {
+                Glyph = error ? "\uE783" : "\uE946",
+                FontSize = 18,
+                Foreground = error ? Red : Accent,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            header.Children.Add(new TextBlock
+            {
+                Text = title ?? "",
+                FontSize = 20,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            var body = new TextBlock
+            {
+                Text = message ?? "",
+                FontSize = 14,
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 460,
+                IsTextSelectionEnabled = true,
+            };
+            var content = new ScrollViewer
+            {
+                MaxHeight = 380,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = body,
+            };
+            var dlg = new ContentDialog
+            {
+                Title = header,
+                Content = content,
+                CloseButtonText = L.T("确定"),
+                DefaultButton = ContentDialogButton.Close,
+                RequestedTheme = CurrentTheme,
+                XamlRoot = xroot,
+                Style = AppStyle("DefaultContentDialogStyle"),
+            };
+            for (int attempt = 0; attempt < 200; attempt++)
+            {
+                try
+                {
+                    await dlg.ShowAsync();
+                    return;
+                }
+                catch
+                {
+                    if (fe.XamlRoot == null) return;
+                    await Task.Delay(150);
+                }
+            }
         }
         catch { }
-        return IntPtr.Zero;
     }
 
     public static void ShowError(Window owner, string title, string message)
     {
-        MessageBoxW(HwndOf(owner), message ?? "", title ?? "", 0x10 /* MB_ICONERROR */ | 0x10000 /* MB_SETFOREGROUND */);
+        _ = ShowMessageAsync(owner, title, message, true);
     }
 
     public static void ShowInfo(Window owner, string title, string message)
     {
-        MessageBoxW(HwndOf(owner), message ?? "", title ?? "", 0x40 /* MB_ICONINFORMATION */ | 0x10000);
+        _ = ShowMessageAsync(owner, title, message, false);
     }
 }
 
