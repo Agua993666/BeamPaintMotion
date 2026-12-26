@@ -400,6 +400,11 @@ FFmpeg 检测与自动下载复查（175% DPI，隔离构建临时让检测只�
 模拟缺失时依次显示“正在检测 FFmpeg…”→“正在下载 FFmpeg… 4% … 100%”→（ffprobe 进度）→“FFmpeg 已下载并启用。”（`_probe/setupff_downloading.png`、`setupff_done.png`），
 程序目录生成 `ffmpeg\ffmpeg.exe`（82,797,568 字节）。check_keys 447/544/0，FullTest 输出 `_probe/fulltest_out_setupff.txt`。
 
+页面切换动画复查（175% DPI，`_probe/t_pagetrans.ps1`、`_probe/t_pagetrans_video.ps1`）：
+主页 → 新建工程（前进）的过渡中帧同时可见新页面自右侧约 40 DIP 滑入淡入、旧页面淡出左移（`_probe/pt_fwd_04.png`、`pt_fwd_tile.png`），
+点击标题栏返回按钮回到主页时方向相反（`_probe/pt_back_tile.png`），动画时长 240ms（`_probe/pt_pagetrans.gif` 为录制回放）；
+同一页面原地刷新不播放动画；check_keys 447/544/0，FullTest 输出 `_probe/fulltest_out_pagetrans.txt`。
+
 已知差异：不生成 extra/玻璃/内饰/轮胎等非车身材质；自定义车辆 skin part 命名按 `<JBeam>_skin_<skin>`
 规则生成，特殊 mod 需人工核对；编辑器实时预览的视频/GIF 为 ffmpeg 抽取的 12 fps 低分辨率缓存帧
 （最多前 180 秒），仅用于编辑观察，导出仍按原素材完整处理；未做游戏内自动化测试；exe 未签名。

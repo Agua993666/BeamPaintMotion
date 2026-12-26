@@ -2,11 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Numerics;
+using System.Threading.Tasks;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 using Windows.Graphics;
 using Windows.System;
 
@@ -22,6 +25,9 @@ public class MainWindow : Window
 
     private readonly Grid _bodyHost = new();
     private Grid _workspaceHost;
+    private Border _pageBorder;
+    private Grid _pageHost;
+    private UIElement _currentPageLayer;
     private NavigationView _workspace;
     private NavigationViewItem _navHome;
     private NavigationViewItem _navEditor;
@@ -219,6 +225,16 @@ public class MainWindow : Window
 
         _workspaceHost = new Grid();
         _workspaceHost.Children.Add(_workspace);
+        // 页面容器常驻，切换页面时用 UIElement 隐式过渡做淡入 + 平移
+        _pageHost = new Grid();
+        _pageHost.SizeChanged += (_, e) =>
+            _pageHost.Clip = new RectangleGeometry { Rect = new Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
+        _pageBorder = new Border
+        {
+            Padding = new Thickness(UiKit.PageSidePadding, UiKit.WorkspaceTopPadding, UiKit.PageSidePadding, UiKit.WorkspaceBottomPadding),
+            Child = _pageHost,
+        };
+        _workspace.Content = _pageBorder;
         UpdateWorkspaceTexts();
     }
 
@@ -267,6 +283,9 @@ public class MainWindow : Window
         _navExport.IsEnabled = hasProject;
     }
 
+    private const int PageTransitionMs = 240;
+    private const float PageSlideDistance = 40f;
+
     private void ShowWorkspace(ShellPage page, UIElement panel)
     {
         EnsureWorkspace();
@@ -275,6 +294,8 @@ public class MainWindow : Window
             _bodyHost.Children.Clear();
             _bodyHost.Children.Add(_workspaceHost);
         }
+        bool back = _navigatingBack;
+        bool samePage = _currentPageLayer != null && page == _page;
         if (!_navigatingBack && page != _page)
         {
             _backHistory.Add(_page);
@@ -284,13 +305,57 @@ public class MainWindow : Window
         _workspace.SelectedItem = page == ShellPage.Editor ? (object)_navEditor
             : page == ShellPage.Export ? _navExport
             : _navHome;
-        _workspace.Content = new Border
-        {
-            Padding = new Thickness(UiKit.PageSidePadding, UiKit.WorkspaceTopPadding, UiKit.PageSidePadding, UiKit.WorkspaceBottomPadding),
-            Child = panel,
-        };
+        SwitchPage(panel, back, !samePage);
         UpdateNavEnabled();
         UpdateBackState();
+    }
+
+    /// <summary>切换页面内容，用 UIElement 的隐式过渡（Opacity/Translation）做淡入平移；
+    /// 返回上一页时方向相反。原地刷新同一页面时不做动画。</summary>
+    private void SwitchPage(UIElement panel, bool back, bool animate)
+    {
+        UIElement old = _currentPageLayer;
+        for (int i = _pageHost.Children.Count - 1; i >= 0; i--)
+        {
+            if (!ReferenceEquals(_pageHost.Children[i], old)) _pageHost.Children.RemoveAt(i);
+        }
+        int dir = back ? -1 : 1;
+        var layer = new Grid
+        {
+            Opacity = animate ? 0 : 1,
+            Translation = animate ? new Vector3(dir * PageSlideDistance, 0, 0) : Vector3.Zero,
+        };
+        layer.Children.Add(panel);
+        if (animate)
+        {
+            layer.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(PageTransitionMs) };
+            layer.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(PageTransitionMs) };
+        }
+        _currentPageLayer = layer;
+        _pageHost.Children.Add(layer);
+        if (!animate)
+        {
+            if (old != null) _pageHost.Children.Remove(old);
+            return;
+        }
+        layer.Loaded += (_, __) =>
+        {
+            layer.Opacity = 1;
+            layer.Translation = Vector3.Zero;
+        };
+        if (old != null && _pageHost.Children.Contains(old))
+        {
+            old.Opacity = 0;
+            old.Translation = new Vector3(-dir * PageSlideDistance * 0.6f, 0, 0);
+            _ = Task.Delay(PageTransitionMs + 40).ContinueWith(_ =>
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (!ReferenceEquals(_currentPageLayer, old) && _pageHost.Children.Contains(old))
+                        _pageHost.Children.Remove(old);
+                });
+            });
+        }
     }
 
     private void UpdateBackState()
