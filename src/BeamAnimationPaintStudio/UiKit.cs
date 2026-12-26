@@ -219,8 +219,8 @@ public static class UiKit
     public const double WorkspaceTopPadding = 4;
     public const double WorkspaceBottomPadding = 8;
     /// <summary>所有页面统一的左右边距：上边距在版式上是 16 DIP，但 28 号标题的行高会在文字上方多出约 9.7 DIP 的视觉留白（视觉约 25.7 DIP），
-    /// 因此左右内边距取 33 DIP，加上字形左侧留白后视觉约 36 DIP，约为上边距视觉的 1.4 倍，看起来比上边距大。</summary>
-    public const double PageSidePadding = 33;
+    /// 因此左右内边距取 40 DIP，加上字形左侧留白后视觉约 43 DIP，明显大于上边距的视觉留白。</summary>
+    public const double PageSidePadding = 40;
 
     /// <summary>统一页面内容容器：与编辑页一样左对齐并占满工作区，统一上/下留白与块间距。</summary>
     public static StackPanel PageStack(double spacing = PageContentSpacing)
