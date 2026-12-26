@@ -27,7 +27,15 @@
     <EnableDefaultApplicationDefinition>true</EnableDefaultApplicationDefinition>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
+    <!-- 只引用实际使用的 Windows App SDK 组件（WinUI / DWrite 及其传递依赖），
+         不引用打包了 AI / ML / Widgets 的总包，也不引用 .Runtime 包本身
+         （它的 MSIX 自带全量运行时资源），避免把 onnxruntime、DirectML 等 40 多 MB
+         无关文件带进发布目录。 -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.Base" Version="1.8.251216001" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="1.8.260803002" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="1.8.260708001" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="1.8.260803003" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="1.8.25122902" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="data\**\*" CopyToOutputDirectory="PreserveNewest" />
@@ -36,5 +44,18 @@
   </ItemGroup>
   <Target Name="CopyAppPriToPublish" AfterTargets="Publish">
     <Copy SourceFiles="$(TargetDir)$(AssemblyName).pri" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" Condition="Exists('$(TargetDir)$(AssemblyName).pri')" />
+  </Target>
+  <!-- WinUI 自带 79 种语言的 .mui 资源，界面只支持中文和英文，发布后删掉其余语言目录以显著减少文件数量。 -->
+  <Target Name="PruneUnusedCultureResources" AfterTargets="Publish">
+    <ItemGroup>
+      <_PublishDirEntry Include="$([System.IO.Directory]::GetDirectories('$(PublishDir)'))" />
+    </ItemGroup>
+    <ItemGroup>
+      <_PublishCultureDir Include="@(_PublishDirEntry)" />
+      <!-- 只保留界面支持的语言：中文（zh-CN / zh-TW）与英文（en-US / en-us / en-GB）。 -->
+      <_PublishCultureDir Remove="@(_PublishCultureDir)" Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){1,2}$'))" />
+      <_PublishCultureDir Remove="@(_PublishCultureDir)" Condition="'%(Filename)' == 'zh-CN' Or '%(Filename)' == 'zh-TW' Or '%(Filename)' == 'en-US' Or '%(Filename)' == 'en-us' Or '%(Filename)' == 'en-GB'" />
+    </ItemGroup>
+    <RemoveDir Directories="@(_PublishCultureDir)" />
   </Target>
 </Project>

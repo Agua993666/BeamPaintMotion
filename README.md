@@ -71,7 +71,9 @@ BeamNG.drive 动画涂装制作工具：在类似 paint.net 的编辑器里，�
 ## 构建
 
 需要 .NET 10 SDK（`net10.0-windows10.0.19041.0`）与 NuGet 上的
-`Microsoft.WindowsAppSDK` 1.8.260921001、`Microsoft.Windows.SDK.BuildTools` 10.0.26100.4654；
+Windows App SDK 组件包（`Microsoft.WindowsAppSDK.Base` 1.8.251216001、`.Foundation` 1.8.260803002、
+`.InteractiveExperiences` 1.8.260708001、`.WinUI` 1.8.260803003、`.DWrite` 1.8.25122902；不引用
+带 AI/ML 载荷的总包和 `.Runtime` 全量包）、`Microsoft.Windows.SDK.BuildTools` 10.0.26100.4654；
 开发机可用本机 SDK 或 `dotnet-install.ps1` 安装到 `.dotnet/`（已在 `.gitignore` 中忽略）。
 
 ```powershell
@@ -106,6 +108,7 @@ exe 未签名，首次可能遇到 SmartScreen 提示，选择“更多信息 �
 ```
 
 - 发布产物在 `dist\publish\`（自包含 x64，无需另装 .NET / Windows App SDK）。WinUI 运行时需要在发布目录中带上应用资源文件 `BeamPaintMotion.pri`（缺失时程序启动报 `0xc000027b` / 800f1000）；csproj 中的 `CopyAppPriToPublish` 目标会在 publish 后自动把构建生成的该文件复制到发布目录。
+- 为减小体积，csproj 只引用用到的 Windows App SDK 组件包，不引用带 AI/ML 载荷的总包和 `.Runtime` 全量包（否则会带上 `onnxruntime.dll`、`DirectML.dll` 等约 40 MB 无关文件）；`PruneUnusedCultureResources` 目标会在 publish 后删除 WinUI 其余语言的 `.mui` 目录，只保留 `zh-CN`、`zh-TW`、`en-US`、`en-us`、`en-GB`。精简后的发布目录约 294 个文件 / 164 MB。
 - 安装程序输出为 `dist\BeamPaintMotion-Setup-0.1.0.exe`：默认按当前用户安装到 `%LOCALAPPDATA%\Programs\BeamPaintMotion`（无需管理员权限），可选中文 / English 安装界面，创建开始菜单和桌面快捷方式，包含卸载程序（卸载时一并删除程序目录下的 `ffmpeg\` 下载缓存）；构建需 Windows 10 1809 (17763) 及以上、x64。
 - 安装包同样未签名，首次运行可能出现 SmartScreen 提示，选择“更多信息 → 仍要运行”即可。
 - `dist/` 已加入 `.gitignore`，不入库；需要重发版时按上述命令重新发布并编译即可。

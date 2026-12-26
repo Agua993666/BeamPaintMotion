@@ -9,7 +9,7 @@
 
 [Setup]
 ; AppId 保持固定，后续升级会沿用同一卸载项。
-AppId={{ACB43281-21ED-49B2-A866-93A18CA7A65A}}
+AppId={{ACB43281-21ED-49B2-A866-93A18CA7A65A}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
