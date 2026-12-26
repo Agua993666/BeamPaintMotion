@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.Graphics;
 using Windows.System;
 
 namespace Baps;
@@ -15,6 +16,7 @@ public class MainWindow : Window
 {
     private const double MinWindowWidth = 900;
     private const double MinWindowHeight = 600;
+    private const double StartupWindowRatio = 0.8;
 
     private enum ShellPage { Start, Setup, Editor, Export }
 
@@ -122,7 +124,16 @@ public class MainWindow : Window
             _titleBar.SizeChanged += (_, __) => ApplyTitleBarPadding();
         };
         AppWindow.Closing += OnClosing;
-        UiKit.SizeWindow(this, 1280, 840, MinWindowWidth, MinWindowHeight);
+        bool restored = false;
+        if (AppState.Config.WindowRemember)
+        {
+            restored = UiKit.TryRestoreWindow(this, AppState.Config.WindowX, AppState.Config.WindowY,
+                AppState.Config.WindowWidth, AppState.Config.WindowHeight, MinWindowWidth, MinWindowHeight);
+        }
+        if (!restored)
+        {
+            UiKit.SizeWindowProportional(this, StartupWindowRatio, MinWindowWidth, MinWindowHeight);
+        }
     }
 
     /// <summary>WinUI 1.8 的 TitleBar 在非 100% 缩放下把 AppWindow.TitleBar.RightInset（物理像素）直接写入
@@ -376,6 +387,38 @@ public class MainWindow : Window
                 pick.HorizontalAlignment = HorizontalAlignment.Left;
                 pagePanel.Children.Add(pick);
             }
+            else if (page == "window")
+            {
+                AddHeader(L.T("窗口"));
+                AddParagraph(L.T("选择应用启动时的窗口大小与位置。"));
+                var center = new RadioButton
+                {
+                    Content = L.T("每次启动居中（显示器工作区的 80%）"),
+                    GroupName = "bapsWindow",
+                    IsChecked = !AppState.Config.WindowRemember,
+                };
+                center.Click += (_, __) =>
+                {
+                    if (!AppState.Config.WindowRemember) return;
+                    AppState.Config.WindowRemember = false;
+                    ConfigService.Save(AppState.Config);
+                };
+                var remember = new RadioButton
+                {
+                    Content = L.T("恢复上次窗口大小与位置"),
+                    GroupName = "bapsWindow",
+                    IsChecked = AppState.Config.WindowRemember,
+                };
+                remember.Click += (_, __) =>
+                {
+                    if (AppState.Config.WindowRemember) return;
+                    AppState.Config.WindowRemember = true;
+                    ConfigService.Save(AppState.Config);
+                };
+                pagePanel.Children.Add(center);
+                pagePanel.Children.Add(remember);
+                AddParagraph(L.T("“恢复上次”会在正常关闭窗口时记住位置和大小；窗口处于最大化或最小化时不更新记录。"));
+            }
             else if (page == "lang")
             {
                 AddHeader(L.T("语言"));
@@ -453,6 +496,7 @@ public class MainWindow : Window
                 if (key == page) selectRow = item;
             }
             AddItem("path", L.T("路径调整"), Symbol.Folder);
+            AddItem("window", L.T("窗口"), Symbol.Setting);
             AddItem("lang", L.T("语言"), Symbol.Globe);
             AddItem("theme", L.T("主题"), Symbol.Repair);
             AddItem("shortcuts", L.T("快捷键设置…"), Symbol.Help);
@@ -961,6 +1005,7 @@ public class MainWindow : Window
     {
         try
         {
+            if (AppState.Config.WindowRemember) SaveWindowPlacement();
             if (AppState.Project != null && !string.IsNullOrWhiteSpace(AppState.ProjectDir))
             {
                 ProjectService.Save(AppState.Project, AppState.ProjectDir);
@@ -970,6 +1015,23 @@ public class MainWindow : Window
             {
                 ConfigService.Save(AppState.Config);
             }
+        }
+        catch { }
+    }
+
+    /// <summary>保存当前正常状态（非最大化/最小化）的窗口大小与位置，供“恢复上次窗口大小与位置”使用。</summary>
+    private void SaveWindowPlacement()
+    {
+        try
+        {
+            if (AppWindow.Presenter is OverlappedPresenter op && op.State != OverlappedPresenterState.Restored) return;
+            SizeInt32 size = AppWindow.Size;
+            PointInt32 pos = AppWindow.Position;
+            if (size.Width <= 0 || size.Height <= 0) return;
+            AppState.Config.WindowX = pos.X;
+            AppState.Config.WindowY = pos.Y;
+            AppState.Config.WindowWidth = size.Width;
+            AppState.Config.WindowHeight = size.Height;
         }
         catch { }
     }

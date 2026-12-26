@@ -171,7 +171,8 @@
 界面层采用 **WinUI 3（Windows App SDK 1.8 + .NET 10，未打包自包含 x64）** 与 **Fluent Design**
 （WinUI 官方 `TitleBar` 控件：标题栏高 48 DIP（`AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall`，系统最小化/最大化/关闭按钮为大号款式）、内置返回按钮（记录页面访问历史、逐级返回上一页，无可返回历史时禁用）、`Title`、设置入口位于左侧导航栏最下方（`NavigationView.FooterMenuItems`，齿轮 FontIcon 16 号，含文本“设置”，折叠时仅显示齿轮图标，点击打开设置弹窗，关闭后导航选中项恢复到当前页面），系统最小化/最大化/关闭按钮；高 DPI 下按光栅化缩放修正模板 `RightPaddingColumn` 宽度（`RightInset` 物理像素 ÷ 缩放）；纯白页面内容；设置弹窗：`ContentDialog` 内左侧分类列表 + 右侧内容面板；所有页面共用 WinUI `NavigationView` 左侧栏；无 Mica）实现；此前的 WPF（.NET 6）
 版本已迁移替换。高 DPI 与窗口自适应：清单声明 Per-Monitor V2 DPI 感知，窗口尺寸与最小尺寸按当前 DPI
-换算为物理像素（最小 900×600 DIP），编辑器内容根容器横向拉伸并随窗口宽度自适应，工具栏/时间轴控制行使用换行面板，
+换算为物理像素（最小 900×600 DIP）；启动时默认按主显示器工作区（`DisplayArea.WorkArea`，不含任务栏）宽高 80% 设置窗口大小并居中（`AppWindow.MoveAndResize`，小于最小尺寸时取最小尺寸且不超过工作区），
+设置弹窗“窗口”页可选择「每次启动居中（显示器工作区的 80%）」或「恢复上次窗口大小与位置」（`AppConfig.WindowRemember` 等字段；恢复时按保存的物理像素位置/大小，夹回对应显示器工作区并遵守最小尺寸；正常关闭时记录，最大化/最小化时不更新），编辑器内容根容器横向拉伸并随窗口宽度自适应，工具栏/时间轴控制行使用换行面板，
 所有页面（主页、新建工程、设计、导出）共用 WinUI `NavigationView` 左侧栏：导航项为 主页 / 设计 / 导出，栏底为 设置（`FooterMenuItems`，齿轮 FontIcon 16 号，展开显示图标+“设置”文本、折叠显示齿轮图标，点击弹出设置对话框，关闭后恢复当前页面选中；标题栏不再有设置齿轮），
 栏顶是控件自带的展开/折叠开关（展开 260 DIP / 折叠为 48 DIP 仅图标窄栏，悬停显示名称提示），
 折叠状态保存到 `AppConfig.NavPaneCollapsed`；未新建或打开工程时 设计 / 导出 两项置灰不可进入（`IsEnabled=false`，只有新建或打开工程后才可用），
@@ -319,6 +320,8 @@ check_keys 425 使用 / 522 字典 / 缺失 0，FullTest ALL TESTS PASSED（`_pr
 设置入口移到左侧导航栏底部后 GUI 复查（175% DPI）：窗口 (1482,345)-(3722,1815)；标题栏内不再有设置元素（`titlebar settings elements: 0`）；
 展开侧栏时 `设置` 项位于左栏最下方（UIA ListItem 1501,1682，440×63），点击打开设置弹窗（标题“设置”，左侧 路径调整/语言/主题/快捷键设置…/使用的开源项目/关于），关闭后导航选中恢复为主页（脚本 `_probe/t_navset.ps1`，截图 `_probe/navset_home.png`、`navset_dialog.png`、`navset_after.png`）；
 折叠侧栏为 48 DIP 窄栏时 `设置` 仅显示齿轮图标，位于左栏最下方（ListItem 1501,1682，70×63），点击同样打开设置弹窗（脚本 `_probe/t_navset2.ps1`，截图 `_probe/navset_collapsed.png`、`navset_collapsed_dialog.png`、`navset_collapsed_after.png`）；check_keys 425 使用 / 522 字典 / 缺失 0。
+启动窗口大小与位置 GUI 复查（175% DPI）：主显示器工作区为 84,0–5120,2160（5036×2160），80% 期望 4029×1728，默认“每次启动居中”模式实测窗口 587,216（4029×1728）；
+在设置弹窗“窗口”页选择“恢复上次窗口大小与位置”后配置 `WindowRemember=True`，窗口移到 300,200 并改为 2000×1200，正常关闭后再启动恢复到同一位置与大小；脚本 `_probe/t_winsize_final.ps1`（隔离版为 `_probe/t_winsize.ps1`），截图 `_probe/finalws_a.png`、`finalws_settings_window.png`、`finalws_restored.png`；check_keys 430 使用 / 527 字典 / 缺失 0，FullTest ALL TESTS PASSED（`_probe/fulltest_out_winsize.txt`）。
 
 已知差异：不生成 extra/玻璃/内饰/轮胎等非车身材质；自定义车辆 skin part 命名按 `<JBeam>_skin_<skin>`
 规则生成，特殊 mod 需人工核对；编辑器实时预览的视频/GIF 为 ffmpeg 抽取的 12 fps 低分辨率缓存帧

@@ -157,6 +157,50 @@ public static class UiKit
         catch { }
     }
 
+    /// <summary>启动时按主显示器工作区的比例设置窗口大小并居中；小于最小尺寸时取最小尺寸，但不超过工作区。</summary>
+    public static void SizeWindowProportional(Window w, double ratio, double minWidthDip, double minHeightDip)
+    {
+        try
+        {
+            double scale = GetScale(w);
+            ApplyMinSize(w, minWidthDip, minHeightDip);
+            AppWindow aw = w.AppWindow;
+            DisplayArea area = DisplayArea.GetFromWindowId(aw.Id, DisplayAreaFallback.Primary);
+            RectInt32 wa = area.WorkArea;
+            int minW = (int)Math.Round(minWidthDip * scale);
+            int minH = (int)Math.Round(minHeightDip * scale);
+            int width = Math.Clamp((int)Math.Round(wa.Width * ratio), Math.Min(minW, wa.Width), wa.Width);
+            int height = Math.Clamp((int)Math.Round(wa.Height * ratio), Math.Min(minH, wa.Height), wa.Height);
+            int x = wa.X + Math.Max(0, (wa.Width - width) / 2);
+            int y = wa.Y + Math.Max(0, (wa.Height - height) / 2);
+            aw.MoveAndResize(new RectInt32(x, y, width, height));
+        }
+        catch { }
+    }
+
+    /// <summary>恢复上次保存的窗口物理像素位置与大小；超出显示器工作区或小于最小尺寸时夹回合法范围。</summary>
+    public static bool TryRestoreWindow(Window w, int x, int y, int width, int height, double minWidthDip, double minHeightDip)
+    {
+        if (width <= 0 || height <= 0) return false;
+        try
+        {
+            double scale = GetScale(w);
+            ApplyMinSize(w, minWidthDip, minHeightDip);
+            AppWindow aw = w.AppWindow;
+            DisplayArea area = DisplayArea.GetFromPoint(new PointInt32(x + width / 2, y + height / 2), DisplayAreaFallback.Nearest);
+            RectInt32 wa = area.WorkArea;
+            int minW = (int)Math.Round(minWidthDip * scale);
+            int minH = (int)Math.Round(minHeightDip * scale);
+            int wpx = Math.Clamp(width, Math.Min(minW, wa.Width), wa.Width);
+            int hpx = Math.Clamp(height, Math.Min(minH, wa.Height), wa.Height);
+            int px = Math.Clamp(x, wa.X, Math.Max(wa.X, wa.X + wa.Width - wpx));
+            int py = Math.Clamp(y, wa.Y, Math.Max(wa.Y, wa.Y + wa.Height - hpx));
+            aw.MoveAndResize(new RectInt32(px, py, wpx, hpx));
+            return true;
+        }
+        catch { return false; }
+    }
+
     // ---------- inputs ----------
     public static bool CtrlDown => IsDown(VirtualKey.Control);
     public static bool ShiftDown => IsDown(VirtualKey.Shift);
