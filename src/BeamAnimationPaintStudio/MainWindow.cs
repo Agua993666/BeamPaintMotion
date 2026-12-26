@@ -68,14 +68,16 @@ public class MainWindow : Window
 
         _btnSettings = new Button
         {
-            Content = new SymbolIcon(Symbol.Setting),
+            Content = new FontIcon { Glyph = "\uE713", FontSize = 9 },
             Width = 40,
-            Height = 32,
+            Height = 28,
             Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Top,
+            HorizontalAlignment = HorizontalAlignment.Right,
             Background = UiKit.Transparent,
             BorderThickness = new Thickness(0),
-            Margin = new Thickness(0, 0, 4, 0),
+            CornerRadius = new CornerRadius(0),
+            Margin = new Thickness(0),
         };
         _btnSettings.Click += (_, __) => ShowSettingsMenu();
         Grid.SetColumn(_btnSettings, 1);
@@ -151,11 +153,16 @@ public class MainWindow : Window
     {
         try
         {
-            _captionCol.Width = new GridLength(Math.Max(0, AppWindow.TitleBar.RightInset));
+            // AppWindow.TitleBar.RightInset is in physical pixels; convert to DIP so our
+            // settings button sits flush against the system minimize button.
+            double scale = UiKit.GetScale(this);
+            if (scale <= 0) scale = 1;
+            double insetDip = Math.Max(0, AppWindow.TitleBar.RightInset) / scale;
+            _captionCol.Width = new GridLength(insetDip);
         }
         catch
         {
-            _captionCol.Width = new GridLength(140);
+            _captionCol.Width = new GridLength(130);
         }
     }
 
