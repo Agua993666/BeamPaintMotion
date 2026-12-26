@@ -16,17 +16,24 @@ using WinRT.Interop;
 
 namespace Baps;
 
-/// <summary>Fluent Design 主题与控件工厂。颜色优先取 WinUI 主题资源，取不到时回退到浅色 Fluent 色值。</summary>
+/// <summary>Fluent Design 主题与控件工厂。支持浅色 / 深色两套 Fluent 色值；色板是可变的 SolidColorBrush 实例，
+/// 切换主题时原地改色，所有引用这些笔刷的界面元素会同步更新。</summary>
 public static class UiKit
 {
     public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI");
     public static readonly FontFamily MonoFont = new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI");
 
-    private static Color SystemAccent()
-    {
-        // 使用 Fluent 浅色主题的默认强调色（系统可能把强调色设为黑色，浅色界面下不美观）。
-        return Color.FromArgb(255, 0x00, 0x5F, 0xB8);
-    }
+    private static bool _dark;
+    private static bool _themeApplied;
+
+    /// <summary>当前是否使用深色主题。</summary>
+    public static bool IsDark => _dark;
+
+    /// <summary>当前窗口/弹出层应使用的 ElementTheme。</summary>
+    public static ElementTheme CurrentTheme => _dark ? ElementTheme.Dark : ElementTheme.Light;
+
+    /// <summary>主题切换后触发（窗口刷新标题栏与根元素主题、弹出层同步）。</summary>
+    public static event Action ThemeChanged;
 
     private static Color Darken(Color c, double factor)
     {
@@ -36,23 +43,114 @@ public static class UiKit
             (byte)Math.Max(0, Math.Round(c.B * factor)));
     }
 
-    // 界面固定为浅色 Fluent 主题：使用明确的浅色色值，避免跟随系统深色主题导致文字不可见。
-    private static readonly Color AccentColor = SystemAccent();
+    private static void Set(SolidColorBrush b, Color c)
+    {
+        if (b != null) b.Color = c;
+    }
 
-    public static readonly Brush Ink = new SolidColorBrush(Color.FromArgb(0xE4, 0, 0, 0));
-    public static readonly Brush Muted = new SolidColorBrush(Color.FromArgb(0x9E, 0, 0, 0));
-    public static readonly Brush Accent = new SolidColorBrush(AccentColor);
-    public static readonly Brush AccentDark = new SolidColorBrush(Darken(AccentColor, 0.85));
-    public static readonly Brush Line = new SolidColorBrush(Color.FromArgb(0x1A, 0, 0, 0));
-    public static readonly Brush ControlLine = new SolidColorBrush(Color.FromArgb(0x1F, 0, 0, 0));
-    public static readonly Brush PanelBg = new SolidColorBrush(Color.FromArgb(255, 255, 255, 255));
-    public static readonly Brush CardBg = new SolidColorBrush(Color.FromArgb(255, 255, 255, 255));
-    public static readonly Brush LayerBg = new SolidColorBrush(Color.FromArgb(255, 0xFA, 0xFA, 0xFA));
-    public static readonly Brush Green = new SolidColorBrush(Color.FromArgb(255, 0x0F, 0x7B, 0x0F));
-    public static readonly Brush Red = new SolidColorBrush(Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
-    public static readonly Brush Amber = new SolidColorBrush(Color.FromArgb(255, 0x9D, 0x5D, 0x00));
-    public static readonly Brush White = new SolidColorBrush(Colors.White);
-    public static readonly Brush Transparent = new SolidColorBrush(Colors.Transparent);
+    // 浅色 Fluent 基础色板（初始值）；应用启动时由 ApplyTheme 按配置切换。
+    public static readonly SolidColorBrush Ink = new(Color.FromArgb(0xE4, 0, 0, 0));
+    public static readonly SolidColorBrush Muted = new(Color.FromArgb(0x9E, 0, 0, 0));
+    public static readonly SolidColorBrush Accent = new(Color.FromArgb(255, 0x00, 0x5F, 0xB8));
+    public static readonly SolidColorBrush AccentDark = new(Color.FromArgb(255, 0x00, 0x51, 0xA3));
+    public static readonly SolidColorBrush AccentHover = new(Color.FromArgb(255, 0x1A, 0x6F, 0xC6));
+    public static readonly SolidColorBrush AccentPressed = new(Color.FromArgb(255, 0x00, 0x51, 0xA3));
+    public static readonly SolidColorBrush OnAccent = new(Colors.White);
+    public static readonly SolidColorBrush Line = new(Color.FromArgb(0x1A, 0, 0, 0));
+    public static readonly SolidColorBrush ControlLine = new(Color.FromArgb(0x1F, 0, 0, 0));
+    public static readonly SolidColorBrush PanelBg = new(Color.FromArgb(255, 255, 255, 255));
+    public static readonly SolidColorBrush CardBg = new(Color.FromArgb(255, 255, 255, 255));
+    public static readonly SolidColorBrush LayerBg = new(Color.FromArgb(255, 0xFA, 0xFA, 0xFA));
+    public static readonly SolidColorBrush Green = new(Color.FromArgb(255, 0x0F, 0x7B, 0x0F));
+    public static readonly SolidColorBrush Red = new(Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
+    public static readonly SolidColorBrush Amber = new(Color.FromArgb(255, 0x9D, 0x5D, 0x00));
+    public static readonly SolidColorBrush White = new(Colors.White);
+    public static readonly SolidColorBrush Transparent = new(Colors.Transparent);
+
+    // 自绘控件专用的主题色（浅色初值，深色在 ApplyTheme 中切换）。
+    public static readonly SolidColorBrush ButtonHoverBg = new(Color.FromArgb(255, 0xE9, 0xF0, 0xFA));
+    public static readonly SolidColorBrush ButtonPressedBg = new(Color.FromArgb(255, 0xCF, 0xDE, 0xF2));
+    public static readonly SolidColorBrush ButtonHoverBorder = new(Color.FromArgb(255, 0xB9, 0xCC, 0xE6));
+    public static readonly SolidColorBrush ButtonPressedBorder = new(Color.FromArgb(255, 0x98, 0xB4, 0xDA));
+    public static readonly SolidColorBrush HeroHover = new(Color.FromArgb(255, 0xF7, 0xF7, 0xF7));
+    public static readonly SolidColorBrush HeroPressed = new(Color.FromArgb(255, 0xF0, 0xF0, 0xF0));
+    public static readonly SolidColorBrush HeroBorder = new(Color.FromArgb(255, 0xE5, 0xE5, 0xE5));
+    public static readonly SolidColorBrush SurfaceHover = new(Color.FromArgb(255, 0xF7, 0xF9, 0xFC));
+    public static readonly SolidColorBrush SurfacePressed = new(Color.FromArgb(255, 0xED, 0xF2, 0xF9));
+    public static readonly SolidColorBrush CardBorder = new(Color.FromArgb(255, 0xE3, 0xE3, 0xE3));
+    public static readonly SolidColorBrush EmptyBg = new(Color.FromArgb(255, 0xFA, 0xFA, 0xFA));
+    public static readonly SolidColorBrush EmptyBorder = new(Color.FromArgb(255, 0xE5, 0xE5, 0xE5));
+    public static readonly SolidColorBrush DeleteBg = new(Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF));
+    public static readonly SolidColorBrush DeleteHover = new(Colors.White);
+    public static readonly SolidColorBrush DeletePressed = new(Color.FromArgb(255, 0xE6, 0xE6, 0xE6));
+    public static readonly SolidColorBrush ThumbnailBg = new(Color.FromArgb(255, 0x0E, 0x0F, 0x11));
+    public static readonly SolidColorBrush ThumbnailPlaceholder = new(Color.FromArgb(255, 0x6B, 0x70, 0x79));
+    public static readonly SolidColorBrush ThumbnailFrameBorder = new(Color.FromArgb(255, 0xDE, 0xDE, 0xDE));
+    public static readonly SolidColorBrush CanvasHostBg = new(Color.FromArgb(255, 0x2B, 0x2F, 0x36));
+    public static readonly SolidColorBrush LayerSelectedBg = new(Color.FromArgb(255, 0xE6, 0xEB, 0xF2));
+    public static readonly SolidColorBrush LayerHoverBg = new(Color.FromArgb(255, 0xF1, 0xF4, 0xF8));
+    public static readonly SolidColorBrush LayerPressedBg = new(Color.FromArgb(255, 0xDF, 0xE2, 0xE6));
+    public static readonly SolidColorBrush TimelineBarBg = new(Color.FromArgb(255, 0xDC, 0xE4, 0xF3));
+    public static readonly SolidColorBrush TimelineBarSelectedBg = new(Color.FromArgb(255, 0x9D, 0xB8, 0xF0));
+    public static readonly SolidColorBrush TimelineHandleBorder = new(Color.FromArgb(255, 0x8E, 0xA6, 0xCC));
+    public static readonly SolidColorBrush Playhead = new(Color.FromArgb(255, 0xFF, 0x6A, 0x00));
+
+    /// <summary>切换浅色/深色主题：更新全部色板笔刷并通知窗口刷新。</summary>
+    public static void ApplyTheme(bool dark)
+    {
+        if (_themeApplied && _dark == dark) return;
+        _dark = dark;
+        _themeApplied = true;
+        bool d = dark;
+
+        Set(Ink, d ? Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0xE4, 0, 0, 0));
+        Set(Muted, d ? Color.FromArgb(0xC5, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x9E, 0, 0, 0));
+
+        Color accent = d ? Color.FromArgb(0xFF, 0x60, 0xCD, 0xFF) : Color.FromArgb(0xFF, 0x00, 0x5F, 0xB8);
+        Set(Accent, accent);
+        Set(AccentDark, Darken(accent, 0.85));
+        Set(AccentHover, d ? Color.FromArgb(0xFF, 0x7A, 0xD5, 0xFF) : Color.FromArgb(0xFF, 0x1A, 0x6F, 0xC6));
+        Set(AccentPressed, d ? Color.FromArgb(0xFF, 0x4F, 0xB8, 0xE8) : Color.FromArgb(0xFF, 0x00, 0x51, 0xA3));
+        Set(OnAccent, d ? Colors.Black : Colors.White);
+
+        Set(Line, d ? Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x1A, 0, 0, 0));
+        Set(ControlLine, d ? Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x1F, 0, 0, 0));
+        Set(PanelBg, d ? Color.FromArgb(0xFF, 0x20, 0x20, 0x20) : Colors.White);
+        Set(CardBg, d ? Color.FromArgb(0xFF, 0x2B, 0x2B, 0x2B) : Colors.White);
+        Set(LayerBg, d ? Color.FromArgb(0xFF, 0x25, 0x25, 0x25) : Color.FromArgb(0xFF, 0xFA, 0xFA, 0xFA));
+        Set(Green, d ? Color.FromArgb(0xFF, 0x6C, 0xCB, 0x5F) : Color.FromArgb(0xFF, 0x0F, 0x7B, 0x0F));
+        Set(Red, d ? Color.FromArgb(0xFF, 0xFF, 0x99, 0xA4) : Color.FromArgb(0xFF, 0xC4, 0x2B, 0x1C));
+        Set(Amber, d ? Color.FromArgb(0xFF, 0xFC, 0xE1, 0x00) : Color.FromArgb(0xFF, 0x9D, 0x5D, 0x00));
+
+        Set(ButtonHoverBg, d ? Color.FromArgb(0xFF, 0x2D, 0x38, 0x46) : Color.FromArgb(0xFF, 0xE9, 0xF0, 0xFA));
+        Set(ButtonPressedBg, d ? Color.FromArgb(0xFF, 0x24, 0x30, 0x3F) : Color.FromArgb(0xFF, 0xCF, 0xDE, 0xF2));
+        Set(ButtonHoverBorder, d ? Color.FromArgb(0xFF, 0x3F, 0x52, 0x66) : Color.FromArgb(0xFF, 0xB9, 0xCC, 0xE6));
+        Set(ButtonPressedBorder, d ? Color.FromArgb(0xFF, 0x4C, 0x68, 0x88) : Color.FromArgb(0xFF, 0x98, 0xB4, 0xDA));
+        Set(HeroHover, d ? Color.FromArgb(0xFF, 0x32, 0x32, 0x32) : Color.FromArgb(0xFF, 0xF7, 0xF7, 0xF7));
+        Set(HeroPressed, d ? Color.FromArgb(0xFF, 0x29, 0x29, 0x29) : Color.FromArgb(0xFF, 0xF0, 0xF0, 0xF0));
+        Set(HeroBorder, d ? Color.FromArgb(0xFF, 0x3A, 0x3A, 0x3A) : Color.FromArgb(0xFF, 0xE5, 0xE5, 0xE5));
+        Set(SurfaceHover, d ? Color.FromArgb(0xFF, 0x33, 0x37, 0x3D) : Color.FromArgb(0xFF, 0xF7, 0xF9, 0xFC));
+        Set(SurfacePressed, d ? Color.FromArgb(0xFF, 0x2A, 0x2D, 0x32) : Color.FromArgb(0xFF, 0xED, 0xF2, 0xF9));
+        Set(CardBorder, d ? Color.FromArgb(0xFF, 0x3A, 0x3A, 0x3A) : Color.FromArgb(0xFF, 0xE3, 0xE3, 0xE3));
+        Set(EmptyBg, d ? Color.FromArgb(0xFF, 0x24, 0x24, 0x24) : Color.FromArgb(0xFF, 0xFA, 0xFA, 0xFA));
+        Set(EmptyBorder, d ? Color.FromArgb(0xFF, 0x33, 0x33, 0x33) : Color.FromArgb(0xFF, 0xE5, 0xE5, 0xE5));
+        Set(DeleteBg, d ? Color.FromArgb(0xFF, 0x3A, 0x3A, 0x3A) : Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF));
+        Set(DeleteHover, d ? Color.FromArgb(0xFF, 0x45, 0x45, 0x45) : Colors.White);
+        Set(DeletePressed, d ? Color.FromArgb(0xFF, 0x30, 0x30, 0x30) : Color.FromArgb(0xFF, 0xE6, 0xE6, 0xE6));
+        Set(ThumbnailBg, Color.FromArgb(0xFF, 0x0E, 0x0F, 0x11));
+        Set(ThumbnailPlaceholder, Color.FromArgb(0xFF, 0x6B, 0x70, 0x79));
+        Set(ThumbnailFrameBorder, d ? Color.FromArgb(0xFF, 0x3D, 0x3D, 0x3D) : Color.FromArgb(0xFF, 0xDE, 0xDE, 0xDE));
+        Set(CanvasHostBg, d ? Color.FromArgb(0xFF, 0x16, 0x18, 0x1C) : Color.FromArgb(0xFF, 0x2B, 0x2F, 0x36));
+        Set(LayerSelectedBg, d ? Color.FromArgb(0xFF, 0x2D, 0x3A, 0x4B) : Color.FromArgb(0xFF, 0xE6, 0xEB, 0xF2));
+        Set(LayerHoverBg, d ? Color.FromArgb(0xFF, 0x2E, 0x32, 0x39) : Color.FromArgb(0xFF, 0xF1, 0xF4, 0xF8));
+        Set(LayerPressedBg, d ? Color.FromArgb(0xFF, 0x26, 0x2A, 0x30) : Color.FromArgb(0xFF, 0xDF, 0xE2, 0xE6));
+        Set(TimelineBarBg, d ? Color.FromArgb(0xFF, 0x3A, 0x42, 0x52) : Color.FromArgb(0xFF, 0xDC, 0xE4, 0xF3));
+        Set(TimelineBarSelectedBg, d ? Color.FromArgb(0xFF, 0x5B, 0xA7, 0xE8) : Color.FromArgb(0xFF, 0x9D, 0xB8, 0xF0));
+        Set(TimelineHandleBorder, d ? Color.FromArgb(0xFF, 0x6B, 0x92, 0xC4) : Color.FromArgb(0xFF, 0x8E, 0xA6, 0xCC));
+        Set(Playhead, Color.FromArgb(0xFF, 0xFF, 0x6A, 0x00));
+
+        try { ThemeChanged?.Invoke(); } catch { }
+    }
 
     public static SolidColorBrush Brush(string hex)
     {
@@ -87,28 +185,36 @@ public static class UiKit
         return 1.0;
     }
 
-    /// <summary>窗口外观：浅色 Fluent 主题 + 纯白背景；标题栏留白并与白色界面一致。</summary>
+    /// <summary>窗口外观：按当前浅色/深色主题设置标题栏与根元素主题。</summary>
     public static void StyleWindow(Window w, string title)
     {
         w.Title = title;
         try { w.SystemBackdrop = null; } catch { }
+        ApplyWindowTheme(w);
+    }
+
+    /// <summary>把当前主题应用到指定窗口：系统标题栏配色、根元素 RequestedTheme 与字体。</summary>
+    public static void ApplyWindowTheme(Window w)
+    {
+        if (w == null) return;
+        bool dark = _dark;
         try
         {
             var tb = w.AppWindow.TitleBar;
-            tb.PreferredTheme = TitleBarTheme.Light;
-            tb.BackgroundColor = Color.FromArgb(255, 255, 255, 255);
-            tb.ForegroundColor = Color.FromArgb(0xE4, 0, 0, 0);
+            tb.PreferredTheme = dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
+            tb.BackgroundColor = dark ? Color.FromArgb(255, 0x20, 0x20, 0x20) : Color.FromArgb(255, 255, 255, 255);
+            tb.ForegroundColor = dark ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(0xE4, 0, 0, 0);
             tb.ButtonBackgroundColor = Colors.Transparent;
             tb.ButtonInactiveBackgroundColor = Colors.Transparent;
-            tb.ButtonForegroundColor = Color.FromArgb(0xE4, 0, 0, 0);
-            tb.ButtonInactiveForegroundColor = Color.FromArgb(0x9E, 0, 0, 0);
-            tb.ButtonHoverBackgroundColor = Color.FromArgb(0x0F, 0, 0, 0);
-            tb.ButtonPressedBackgroundColor = Color.FromArgb(0x1A, 0, 0, 0);
+            tb.ButtonForegroundColor = dark ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(0xE4, 0, 0, 0);
+            tb.ButtonInactiveForegroundColor = dark ? Color.FromArgb(0xC5, 255, 255, 255) : Color.FromArgb(0x9E, 0, 0, 0);
+            tb.ButtonHoverBackgroundColor = dark ? Color.FromArgb(0x1A, 255, 255, 255) : Color.FromArgb(0x0F, 0, 0, 0);
+            tb.ButtonPressedBackgroundColor = dark ? Color.FromArgb(0x33, 255, 255, 255) : Color.FromArgb(0x1A, 0, 0, 0);
         }
         catch { }
         if (w.Content is FrameworkElement fe)
         {
-            fe.RequestedTheme = ElementTheme.Light;
+            fe.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
             if (fe is Control c) c.FontFamily = Font;
         }
     }
@@ -299,6 +405,21 @@ public static class UiKit
         return header;
     }
 
+    /// <summary>主按钮：使用 AccentButtonStyle 模板，并用主题色笔刷覆盖强调色资源，浅/深色主题下保持一致。</summary>
+    private static void ApplyPrimaryResources(Button b)
+    {
+        b.Resources["AccentButtonBackground"] = Accent;
+        b.Resources["AccentButtonBackgroundPointerOver"] = AccentHover;
+        b.Resources["AccentButtonBackgroundPressed"] = AccentPressed;
+        b.Resources["AccentButtonBorderBrush"] = Accent;
+        b.Resources["AccentButtonBorderBrushPointerOver"] = AccentHover;
+        b.Resources["AccentButtonBorderBrushPressed"] = AccentPressed;
+        b.Resources["AccentButtonForeground"] = OnAccent;
+        b.Resources["AccentButtonForegroundPointerOver"] = OnAccent;
+        b.Resources["AccentButtonForegroundPressed"] = OnAccent;
+        b.Resources["AccentButtonForegroundDisabled"] = OnAccent;
+    }
+
     public static Button Btn(string text, bool primary = false, Action onClick = null)
     {
         var b = new Button
@@ -314,11 +435,12 @@ public static class UiKit
             if (style != null)
             {
                 b.Style = style;
+                try { ApplyPrimaryResources(b); } catch { }
             }
             else
             {
                 b.Background = Accent;
-                b.Foreground = White;
+                b.Foreground = OnAccent;
                 b.BorderBrush = Accent;
             }
         }
@@ -330,7 +452,7 @@ public static class UiKit
     public static Button ToolButton(string label, Symbol icon, Action onClick, string tip = null, bool primary = false)
     {
         var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        Brush fg = primary ? White : Ink;
+        Brush fg = primary ? OnAccent : Ink;
         sp.Children.Add(new SymbolIcon(icon) { VerticalAlignment = VerticalAlignment.Center, Foreground = fg });
         sp.Children.Add(new TextBlock
         {
@@ -354,28 +476,29 @@ public static class UiKit
             if (style != null)
             {
                 b.Style = style;
+                try { ApplyPrimaryResources(b); } catch { }
             }
             else
             {
                 b.Background = Accent;
-                b.Foreground = White;
+                b.Foreground = OnAccent;
                 b.BorderBrush = Accent;
             }
         }
         else
         {
-            // 透明底按钮默认几乎看不出边界；悬停/按下时给出明显的浅色底纹与描边。
+            // 透明底按钮默认几乎看不出边界；悬停/按下时给出明显的浅色底纹与描边（颜色随主题切换）。
             b.Background = Transparent;
             b.BorderThickness = new Thickness(1);
             b.BorderBrush = Transparent;
             b.Padding = new Thickness(9, 4, 11, 4);
             b.Resources["ButtonBackground"] = Transparent;
-            b.Resources["ButtonBackgroundPointerOver"] = Brush("#E9F0FA");
-            b.Resources["ButtonBackgroundPressed"] = Brush("#CFDEF2");
+            b.Resources["ButtonBackgroundPointerOver"] = ButtonHoverBg;
+            b.Resources["ButtonBackgroundPressed"] = ButtonPressedBg;
             b.Resources["ButtonBackgroundDisabled"] = Transparent;
             b.Resources["ButtonBorderBrush"] = Transparent;
-            b.Resources["ButtonBorderBrushPointerOver"] = Brush("#B9CCE6");
-            b.Resources["ButtonBorderBrushPressed"] = Brush("#98B4DA");
+            b.Resources["ButtonBorderBrushPointerOver"] = ButtonHoverBorder;
+            b.Resources["ButtonBorderBrushPressed"] = ButtonPressedBorder;
             b.Resources["ButtonBorderBrushDisabled"] = Transparent;
         }
         if (!string.IsNullOrEmpty(tip)) Tip(b, tip);

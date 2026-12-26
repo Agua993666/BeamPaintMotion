@@ -17,6 +17,15 @@
                     <Color x:Key="SystemAccentColorDark2">#FF00448F</Color>
                     <Color x:Key="SystemAccentColorDark3">#FF00387A</Color>
                 </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <Color x:Key="SystemAccentColor">#FF60CDFF</Color>
+                    <Color x:Key="SystemAccentColorLight1">#FF7AD5FF</Color>
+                    <Color x:Key="SystemAccentColorLight2">#FF8FDBFF</Color>
+                    <Color x:Key="SystemAccentColorLight3">#FFA3E1FF</Color>
+                    <Color x:Key="SystemAccentColorDark1">#FF4FB8E8</Color>
+                    <Color x:Key="SystemAccentColorDark2">#FF3D9BCB</Color>
+                    <Color x:Key="SystemAccentColorDark3">#FF2D7EA8</Color>
+                </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
     </Application.Resources>

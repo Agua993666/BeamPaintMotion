@@ -34,7 +34,7 @@ public class GameSetupWindow : Window
         UiKit.StyleWindow(this, AppState.AppTitle + " — " + L.T("游戏目录"));
 
         _root = new Grid();
-        _root.RequestedTheme = ElementTheme.Light;
+        _root.RequestedTheme = UiKit.CurrentTheme;
         _root.Background = UiKit.PanelBg;
 
         var title = UiKit.Text(L.T("首次启动：寻找 BeamNG.drive"), 24, true, null, true);

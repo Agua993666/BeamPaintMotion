@@ -26,6 +26,7 @@ public partial class App : Application
         AppState.Config = ConfigService.Load();
         AppState.Config.LastProject ??= "";
         L.Lang = AppState.Config.Language == "en" ? "en" : "zh";
+        UiKit.ApplyTheme(AppState.Config.Theme == "dark");
         ConfigService.RefreshRecentFromDisk(AppState.Config);
 
         if (!ConfigService.SavedPathValid(AppState.Config))

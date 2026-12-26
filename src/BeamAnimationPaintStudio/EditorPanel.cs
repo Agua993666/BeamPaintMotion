@@ -492,13 +492,13 @@ public class EditorPanel : UserControl
         };
         _stage.Drop += OnFileDrop;
 
-        var canvasGrid = new Grid { Background = UiKit.Brush("#2B2F36") };
+        var canvasGrid = new Grid { Background = UiKit.CanvasHostBg };
         canvasGrid.Children.Add(_stage);
         _stage.HorizontalAlignment = HorizontalAlignment.Center;
         _stage.VerticalAlignment = VerticalAlignment.Center;
         _canvasScroll = new ScrollViewer
         {
-            Background = UiKit.Brush("#2B2F36"),
+            Background = UiKit.CanvasHostBg,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
             Content = canvasGrid,
@@ -534,7 +534,7 @@ public class EditorPanel : UserControl
 
         var canvasHost = new Border
         {
-            Background = UiKit.Brush("#2B2F36"),
+            Background = UiKit.CanvasHostBg,
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(8),
             Child = canvasView,
@@ -647,12 +647,12 @@ public class EditorPanel : UserControl
         var layersTitle = UiKit.Text(L.T("图层"), 14, true);
         // 列表项选中改用深灰配色（默认是强调色蓝），文字随之变白。
         _layerList.Resources["ListViewItemBackground"] = UiKit.Transparent;
-        _layerList.Resources["ListViewItemBackgroundPointerOver"] = UiKit.Brush("#ECEEF1");
-        _layerList.Resources["ListViewItemBackgroundPressed"] = UiKit.Brush("#DFE2E6");
-        _layerList.Resources["ListViewItemBackgroundSelected"] = UiKit.Brush("#4E5257");
-        _layerList.Resources["ListViewItemBackgroundSelectedPointerOver"] = UiKit.Brush("#5C6066");
-        _layerList.Resources["ListViewItemBackgroundSelectedPressed"] = UiKit.Brush("#44474C");
-        _layerList.Resources["ListViewItemForegroundSelected"] = UiKit.White;
+        _layerList.Resources["ListViewItemBackgroundPointerOver"] = UiKit.LayerHoverBg;
+        _layerList.Resources["ListViewItemBackgroundPressed"] = UiKit.LayerHoverBg;
+        _layerList.Resources["ListViewItemBackgroundSelected"] = UiKit.LayerSelectedBg;
+        _layerList.Resources["ListViewItemBackgroundSelectedPointerOver"] = UiKit.LayerSelectedBg;
+        _layerList.Resources["ListViewItemBackgroundSelectedPressed"] = UiKit.LayerSelectedBg;
+        _layerList.Resources["ListViewItemForegroundSelected"] = UiKit.OnAccent;
         _layerList.SelectionChanged += OnLayerSelectionChanged;
         var listBorder = new Border
         {
@@ -1819,7 +1819,7 @@ public class EditorPanel : UserControl
         {
             if (obj is not ListBoxItem item || item.Tag is not Layer l) continue;
             bool selected = ReferenceEquals(l, _selected);
-            item.Background = selected ? UiKit.Brush("#E6EBF2") : UiKit.Transparent;
+            item.Background = selected ? UiKit.LayerSelectedBg : UiKit.Transparent;
             if (item.Content is not Grid row || row.Children.Count == 0 || row.Children[0] is not Grid content) continue;
             if (content.Children.Count > 0 && content.Children[0] is Border indicator)
                 AnimateLayerIndicator(indicator, selected);
@@ -1963,7 +1963,7 @@ public class EditorPanel : UserControl
         // 自定义模板去掉了系统选中高亮（浅蓝），这里自己提供悬停反馈
         item.PointerEntered += (_, __) =>
         {
-            if (!ReferenceEquals(l, _selected) && !_syncing) item.Background = UiKit.Brush("#F1F4F8");
+            if (!ReferenceEquals(l, _selected) && !_syncing) item.Background = UiKit.LayerHoverBg;
         };
         item.PointerExited += (_, __) =>
         {
@@ -2026,12 +2026,12 @@ public class EditorPanel : UserControl
             var l = kv.Key;
             var p = kv.Value;
             bool selected = ReferenceEquals(l, _selected);
-            p.FullBar.Background = selected ? UiKit.Brush("#9DB8F0") : UiKit.Brush("#DCE4F3");
+            p.FullBar.Background = selected ? UiKit.TimelineBarSelectedBg : UiKit.TimelineBarBg;
             p.FullBar.Opacity = l.Visible ? 1 : 0.35;
-            p.Bar.Background = selected ? UiKit.Accent : UiKit.Brush("#9DB8F0");
+            p.Bar.Background = selected ? UiKit.Accent : UiKit.TimelineBarSelectedBg;
             p.Bar.Opacity = l.Visible ? 1 : 0.4;
-            p.StartHandle.BorderBrush = selected ? UiKit.Accent : UiKit.Brush("#8EA6CC");
-            p.EndHandle.BorderBrush = selected ? UiKit.Accent : UiKit.Brush("#8EA6CC");
+            p.StartHandle.BorderBrush = selected ? UiKit.Accent : UiKit.TimelineHandleBorder;
+            p.EndHandle.BorderBrush = selected ? UiKit.Accent : UiKit.TimelineHandleBorder;
             p.StartHandle.Opacity = l.Visible ? 1 : 0.5;
             p.EndHandle.Opacity = l.Visible ? 1 : 0.5;
         }
@@ -2692,7 +2692,7 @@ public class EditorPanel : UserControl
             rulerCanvas.Children.Add(lbl);
             lastRight = lx + lw;
         }
-        var rulerMarker = new Rectangle { Width = 2, Height = 16, Fill = UiKit.Brush("#FF6A00"), IsHitTestVisible = false };
+        var rulerMarker = new Rectangle { Width = 2, Height = 16, Fill = UiKit.Playhead, IsHitTestVisible = false };
         Canvas.SetTop(rulerMarker, 0);
         rulerCanvas.Children.Add(rulerMarker);
         _playheadMarkers.Add((rulerCanvas, rulerMarker));
@@ -2737,7 +2737,7 @@ public class EditorPanel : UserControl
                 Height = 16,
                 Width = fullW,
                 CornerRadius = new CornerRadius(8),
-                Background = selected ? UiKit.Brush("#9DB8F0") : UiKit.Brush("#DCE4F3"),
+                Background = selected ? UiKit.TimelineBarSelectedBg : UiKit.TimelineBarBg,
                 Opacity = l.Visible ? 1 : 0.35,
                 IsHitTestVisible = false,
             };
@@ -2750,7 +2750,7 @@ public class EditorPanel : UserControl
                 Height = 16,
                 Width = w,
                 CornerRadius = new CornerRadius(8),
-                Background = selected ? UiKit.Accent : UiKit.Brush("#9DB8F0"),
+                Background = selected ? UiKit.Accent : UiKit.TimelineBarSelectedBg,
                 Opacity = l.Visible ? 1 : 0.4,
                 Tag = l,
             };
@@ -2767,7 +2767,7 @@ public class EditorPanel : UserControl
                     Height = 20,
                     CornerRadius = new CornerRadius(5),
                     Background = new SolidColorBrush(Colors.White),
-                    BorderBrush = selected ? UiKit.Accent : UiKit.Brush("#8EA6CC"),
+                    BorderBrush = selected ? UiKit.Accent : UiKit.TimelineHandleBorder,
                     BorderThickness = new Thickness(1),
                     Opacity = l.Visible ? 1 : 0.5,
                     Tag = l,
@@ -2782,7 +2782,7 @@ public class EditorPanel : UserControl
             canvas.Children.Add(startHandle);
             canvas.Children.Add(endHandle);
 
-            var marker = new Rectangle { Width = 2, Height = 24, Fill = UiKit.Brush("#FF6A00"), IsHitTestVisible = false };
+            var marker = new Rectangle { Width = 2, Height = 24, Fill = UiKit.Playhead, IsHitTestVisible = false };
             Canvas.SetTop(marker, 0);
             canvas.Children.Add(marker);
             _playheadMarkers.Add((canvas, marker));

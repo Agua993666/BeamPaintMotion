@@ -40,14 +40,21 @@ public class MainWindow : Window
     /// <summary>Root element used to hook the editor's global PreviewKeyDown.</summary>
     public UIElement ShellRoot => _root;
 
+    /// <summary>主题切换后刷新本窗口（系统标题栏配色、根元素 RequestedTheme）。</summary>
+    private void ApplyWindowThemeToShell()
+    {
+        try { UiKit.ApplyWindowTheme(this); } catch { }
+    }
+
     public MainWindow()
     {
         UiKit.StyleWindow(this, AppState.AppTitle);
+        UiKit.ThemeChanged += ApplyWindowThemeToShell;
 
         _root = new Grid
         {
-            RequestedTheme = ElementTheme.Light,
-            Background = UiKit.White,
+            RequestedTheme = UiKit.CurrentTheme,
+            Background = UiKit.PanelBg,
         };
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -447,9 +454,13 @@ public class MainWindow : Window
             else if (page == "theme")
             {
                 AddHeader(L.T("主题"));
-                AddParagraph(L.T("主题切换将在后续版本提供。"));
-                pagePanel.Children.Add(new RadioButton { Content = L.T("浅色（当前）"), GroupName = "bapsTheme", IsChecked = true });
-                pagePanel.Children.Add(new RadioButton { Content = L.T("深色（即将推出）"), GroupName = "bapsTheme", IsEnabled = false });
+                AddParagraph(L.T("选择界面使用的主题。"));
+                var light = new RadioButton { Content = L.T("浅色"), GroupName = "bapsTheme", IsChecked = !UiKit.IsDark };
+                var dark = new RadioButton { Content = L.T("深色"), GroupName = "bapsTheme", IsChecked = UiKit.IsDark };
+                light.Click += (_, __) => { if (UiKit.IsDark) ApplyThemeChoice("light"); };
+                dark.Click += (_, __) => { if (!UiKit.IsDark) ApplyThemeChoice("dark"); };
+                pagePanel.Children.Add(light);
+                pagePanel.Children.Add(dark);
             }
             else if (page == "opensource")
             {
@@ -529,11 +540,24 @@ public class MainWindow : Window
             return root;
         }
 
+        void ApplyThemeChoice(string theme)
+        {
+            theme = theme == "dark" ? "dark" : "light";
+            if ((theme == "dark") == UiKit.IsDark) return;
+            if (!SaveQuietly()) return;
+            AppState.Config.Theme = theme;
+            ConfigService.Save(AppState.Config);
+            UiKit.ApplyTheme(theme == "dark");
+            SetStatus(L.T("已切换界面主题。"));
+            RebuildDialogTexts();
+        }
+
         void RebuildDialogTexts()
         {
             if (dlg == null) return;
             dlg.Title = L.T("设置");
             dlg.CloseButtonText = L.T("关闭");
+            dlg.RequestedTheme = UiKit.CurrentTheme;
             dlg.Content = BuildRoot();
         }
 
@@ -543,6 +567,7 @@ public class MainWindow : Window
             Content = BuildRoot(),
             CloseButtonText = L.T("关闭"),
             DefaultButton = ContentDialogButton.Close,
+            RequestedTheme = UiKit.CurrentTheme,
             XamlRoot = _root.XamlRoot,
             Style = UiKit.AppStyle("DefaultContentDialogStyle"),
         };
@@ -602,6 +627,7 @@ public class MainWindow : Window
             Content = sv,
             CloseButtonText = L.T("关闭"),
             DefaultButton = ContentDialogButton.Close,
+            RequestedTheme = UiKit.CurrentTheme,
             XamlRoot = _root.XamlRoot,
             Style = UiKit.AppStyle("DefaultContentDialogStyle"),
         };
@@ -718,6 +744,7 @@ public class MainWindow : Window
             PrimaryButtonText = L.T("保存"),
             CloseButtonText = L.T("取消"),
             DefaultButton = ContentDialogButton.Primary,
+            RequestedTheme = UiKit.CurrentTheme,
             XamlRoot = _root.XamlRoot,
             Style = UiKit.AppStyle("DefaultContentDialogStyle"),
         };

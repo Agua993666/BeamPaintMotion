@@ -96,15 +96,15 @@ public class StartPanel : UserControl
             Height = 170,
             Padding = new Thickness(0),
             CornerRadius = new CornerRadius(16),
-            Background = UiKit.White,
-            BorderBrush = UiKit.Brush("#E5E5E5"),
+            Background = UiKit.CardBg,
+            BorderBrush = UiKit.HeroBorder,
             BorderThickness = new Thickness(1),
             Margin = new Thickness(0),
         };
         try
         {
-            hero.Resources["ButtonBackgroundPointerOver"] = UiKit.Brush("#F7F7F7");
-            hero.Resources["ButtonBackgroundPressed"] = UiKit.Brush("#F0F0F0");
+            hero.Resources["ButtonBackgroundPointerOver"] = UiKit.HeroHover;
+            hero.Resources["ButtonBackgroundPressed"] = UiKit.HeroPressed;
             hero.Resources["ButtonBorderBrushPointerOver"] = UiKit.Accent;
             hero.Resources["ButtonBorderBrushPressed"] = UiKit.AccentDark;
             // Material 卡片式轻微投影（与工程卡片同款）。
@@ -123,8 +123,8 @@ public class StartPanel : UserControl
         {
             return new Border
             {
-                Background = UiKit.Brush("#FAFAFA"),
-                BorderBrush = UiKit.Brush("#E5E5E5"),
+                Background = UiKit.EmptyBg,
+                BorderBrush = UiKit.EmptyBorder,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(24),
@@ -209,8 +209,8 @@ public class StartPanel : UserControl
         };
         try
         {
-            open.Resources["ButtonBackgroundPointerOver"] = UiKit.Brush("#F7F9FC");
-            open.Resources["ButtonBackgroundPressed"] = UiKit.Brush("#EDF2F9");
+            open.Resources["ButtonBackgroundPointerOver"] = UiKit.SurfaceHover;
+            open.Resources["ButtonBackgroundPressed"] = UiKit.SurfacePressed;
             open.Resources["ButtonBackgroundDisabled"] = UiKit.Transparent;
             open.Resources["ButtonBorderBrush"] = UiKit.Transparent;
             open.Resources["ButtonBorderBrushPointerOver"] = UiKit.Transparent;
@@ -239,14 +239,14 @@ public class StartPanel : UserControl
             VerticalAlignment = VerticalAlignment.Top,
             // 标题行右侧的 Material 风格图标按钮：竖屏 = 卡片内边距 16 + 缩略图高 180 + 间距 12，再垂直居中于标题行。
             Margin = new Thickness(0, CardPadding + ThumbHeight + 12 - 5, CardPadding, 0),
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF)),
+            Background = UiKit.DeleteBg,
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(16),
         };
         try
         {
-            remove.Resources["ButtonBackgroundPointerOver"] = UiKit.White;
-            remove.Resources["ButtonBackgroundPressed"] = UiKit.Brush("#E6E6E6");
+            remove.Resources["ButtonBackgroundPointerOver"] = UiKit.DeleteHover;
+            remove.Resources["ButtonBackgroundPressed"] = UiKit.DeletePressed;
             remove.Resources["ButtonBorderBrush"] = UiKit.Transparent;
             remove.Resources["ButtonBorderBrushPointerOver"] = UiKit.Transparent;
             remove.Resources["ButtonBorderBrushPressed"] = UiKit.Transparent;
@@ -289,8 +289,8 @@ public class StartPanel : UserControl
         var card = new Border
         {
             Width = CardWidth,
-            Background = UiKit.White,
-            BorderBrush = UiKit.Brush("#E3E3E3"),
+            Background = UiKit.CardBg,
+            BorderBrush = UiKit.CardBorder,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(16),
             Child = grid,
@@ -314,7 +314,7 @@ public class StartPanel : UserControl
         {
             Width = innerW,
             Height = innerH,
-            Background = UiKit.Brush("#0E0F11"),
+            Background = UiKit.ThumbnailBg,
             Clip = new RectangleGeometry { Rect = new Rect(0, 0, innerW, innerH) },
             IsHitTestVisible = false,
         };
@@ -327,7 +327,7 @@ public class StartPanel : UserControl
             {
                 Glyph = "\uE8A5",
                 FontSize = 30,
-                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x6B, 0x70, 0x79)),
+                Foreground = UiKit.ThumbnailPlaceholder,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -350,7 +350,7 @@ public class StartPanel : UserControl
             {
                 Glyph = "\uE8A5",
                 FontSize = 30,
-                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x6B, 0x70, 0x79)),
+                Foreground = UiKit.ThumbnailPlaceholder,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             });
@@ -402,8 +402,8 @@ public class StartPanel : UserControl
     {
         Width = ThumbWidth,
         Height = ThumbHeight,
-        Background = UiKit.Brush("#0E0F11"),
-        BorderBrush = UiKit.Brush("#DEDEDE"),
+        Background = UiKit.ThumbnailBg,
+        BorderBrush = UiKit.ThumbnailFrameBorder,
         BorderThickness = new Thickness(1),
         CornerRadius = new CornerRadius(ThumbCornerRadius),
         Child = child,

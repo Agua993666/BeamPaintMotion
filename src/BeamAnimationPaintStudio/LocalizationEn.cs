@@ -485,8 +485,8 @@ public static partial class L
         d["选择游戏目录…"] = "Choose game directory…";
         d["语言"] = "Language";
         d["主题"] = "Theme";
-        d["浅色（当前）"] = "Light (current)";
-        d["深色（即将推出）"] = "Dark (coming soon)";
+        d["浅色"] = "Light";
+        d["深色"] = "Dark";
         d["使用的开源项目"] = "Open-source projects";
         d["关于"] = "About";
 
@@ -499,7 +499,8 @@ public static partial class L
         d["各项目的完整许可条款与源码请见其官方网站。"] = "See each project's official website for complete license terms and source code.";
         d["新建工程将从这里设置的游戏目录扫描车型与 UV。"] = "New projects scan vehicles and UVs from the game directory configured here.";
         d["选择应用的界面语言。"] = "Choose the interface language of the application.";
-        d["主题切换将在后续版本提供。"] = "Theme switching will be available in a later version.";
+        d["选择界面使用的主题。"] = "Choose the theme used by the interface.";
+        d["已切换界面主题。"] = "Interface theme switched.";
         d["编辑界面"] = "Editor";
     d["设计"] = "Design";
 d["开始"] = "Start";
