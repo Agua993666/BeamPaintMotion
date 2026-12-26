@@ -315,6 +315,31 @@ public class StartPanel : UserControl
             IsHitTestVisible = false,
         };
 
+        // 优先使用保存时生成的静态封面文件：小图异步加载，先显示占位图标，再填入图片。
+        string coverPath = project != null ? CoverService.PathFor(projectDir) : "";
+        if (project != null && !string.IsNullOrWhiteSpace(coverPath) && File.Exists(coverPath))
+        {
+            var placeholder = new FontIcon
+            {
+                Glyph = "\uE8A5",
+                FontSize = 30,
+                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x6B, 0x70, 0x79)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var cover = new Image
+            {
+                Width = innerW,
+                Height = innerH,
+                Stretch = Stretch.Fill,
+                IsHitTestVisible = false,
+            };
+            host.Children.Add(placeholder);
+            host.Children.Add(cover);
+            _ = SetCoverImageAsync(cover, placeholder, coverPath);
+            return FrameThumb(host);
+        }
+
         if (project == null || project.CanvasWidth <= 0 || project.CanvasHeight <= 0 || string.IsNullOrWhiteSpace(projectDir))
         {
             host.Children.Add(new FontIcon
@@ -344,18 +369,15 @@ public class StartPanel : UserControl
         string uvPath = Path.Combine(projectDir, project.UvFile ?? "");
         if (File.Exists(uvPath))
         {
-            var uv = MediaUtil.LoadImage(uvPath);
-            if (uv != null)
+            var uvImage = new Image
             {
-                stage.Children.Add(new Image
-                {
-                    Source = uv,
-                    Width = sw,
-                    Height = sh,
-                    Stretch = Stretch.Fill,
-                    IsHitTestVisible = false,
-                });
-            }
+                Width = sw,
+                Height = sh,
+                Stretch = Stretch.Fill,
+                IsHitTestVisible = false,
+            };
+            _ = SetThumbImageAsync(uvImage, uvPath);
+            stage.Children.Add(uvImage);
         }
 
         foreach (var l in project.Layers ?? new List<Layer>())
@@ -384,7 +406,7 @@ public class StartPanel : UserControl
 
     private static void AddThumbLayer(Canvas stage, Layer l, double stageW, double stageH, string projectDir)
     {
-        string src = ThumbLayerSource(l, projectDir, out bool decodeFirstFrame);
+        string src = ThumbLayerSource(l, projectDir);
         if (string.IsNullOrWhiteSpace(src)) return;
         double w = Math.Max(2, l.Width * stageW), h = Math.Max(2, l.Height * stageH);
         var g = new Grid
@@ -404,17 +426,8 @@ public class StartPanel : UserControl
             RenderTransformOrigin = new Point(0.5, 0.5),
             RenderTransform = new ScaleTransform { ScaleX = l.FlipH ? -1 : 1, ScaleY = l.FlipV ? -1 : 1 },
         };
-        if (decodeFirstFrame)
-        {
-            // 动图不能直接交给 BitmapImage：WinUI 会把它播放成动画；只解码首帧作为静态封面。
-            _ = SetThumbImageAsync(img, src);
-        }
-        else
-        {
-            var bmp = MediaUtil.LoadImage(src);
-            if (bmp == null) return;
-            img.Source = bmp;
-        }
+        // 异步解码首帧为静态位图（动图也不会播放动画），解码完成前保持占位底色。
+        _ = SetThumbImageAsync(img, src);
         g.Children.Add(img);
         Canvas.SetLeft(g, l.X * stageW);
         Canvas.SetTop(g, l.Y * stageH);
@@ -431,9 +444,22 @@ public class StartPanel : UserControl
         catch { }
     }
 
-    private static string ThumbLayerSource(Layer l, string projectDir, out bool decodeFirstFrame)
+    private static async Task SetCoverImageAsync(Image cover, FontIcon placeholder, string path)
     {
-        decodeFirstFrame = false;
+        try
+        {
+            var src = await MediaUtil.LoadImageAsync(path);
+            if (src != null)
+            {
+                cover.Source = src;
+                placeholder.Visibility = Visibility.Collapsed;
+            }
+        }
+        catch { }
+    }
+
+    private static string ThumbLayerSource(Layer l, string projectDir)
+    {
         if (l == null) return "";
         if (!string.IsNullOrWhiteSpace(l.PreviewPath) && File.Exists(l.PreviewPath)) return l.PreviewPath;
         string src = l.SourcePath ?? "";
@@ -443,7 +469,6 @@ public class StartPanel : UserControl
         {
             string frame = FirstPreviewFrame(l.Id, projectDir);
             if (!string.IsNullOrWhiteSpace(frame)) return frame;
-            decodeFirstFrame = true;
             return src;
         }
         if (ext.Equals(".png", StringComparison.OrdinalIgnoreCase) || ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||

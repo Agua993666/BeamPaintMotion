@@ -13,6 +13,8 @@ public static class ProjectService
         if (project.Layers == null) project.Layers = new List<Layer>();
         if (project.Export == null) project.Export = new ExportSettings();
         JsonUtil.Write(Path.Combine(projectDir, ProjectFileName), project);
+        // 保存时同步生成一份静态封面（cover.png），主页卡片直接加载这张小图。
+        CoverService.Generate(project, projectDir);
     }
 
     public static Project Load(string projectFile)
