@@ -266,7 +266,7 @@ public class MainWindow : Window
             : _navHome;
         _workspace.Content = new Border
         {
-            Padding = new Thickness(16, 4, 16, 8),
+            Padding = new Thickness(UiKit.PageSidePadding, UiKit.WorkspaceTopPadding, UiKit.PageSidePadding, UiKit.WorkspaceBottomPadding),
             Child = panel,
         };
         UpdateNavEnabled();

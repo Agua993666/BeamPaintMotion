@@ -215,6 +215,11 @@ public static class UiKit
     // ---------- unified page chrome: every page is "big title + content" ----------
     public const double PageTopPadding = 12;
     public const double PageContentSpacing = 14;
+    /// <summary>工作区外框的统一内边距：上 4、下 8。</summary>
+    public const double WorkspaceTopPadding = 4;
+    public const double WorkspaceBottomPadding = 8;
+    /// <summary>所有页面统一的左右边距：比上边距（工作区 4 + 页头 12 = 16 DIP）大出 0.4 倍，即 16 × 1.4 = 22.4 DIP。</summary>
+    public const double PageSidePadding = (WorkspaceTopPadding + PageTopPadding) * 1.4;
 
     /// <summary>统一页面内容容器：与编辑页一样左对齐并占满工作区，统一上/下留白与块间距。</summary>
     public static StackPanel PageStack(double spacing = PageContentSpacing)
