@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using Microsoft.UI.Windowing;
@@ -28,8 +29,11 @@ public class MainWindow : Window
     private readonly TextBlock _titleText;
     private readonly Grid _root;
     private readonly Grid _titleDrag;
+    private readonly Button _btnBack;
     private readonly Button _btnSettings;
     private readonly ColumnDefinition _captionCol;
+    private readonly List<ShellPage> _backHistory = new();
+    private bool _navigatingBack;
     private bool _dialogOpen;
 
     public string GameDir => AppState.Config?.GameDir ?? "";
@@ -50,12 +54,28 @@ public class MainWindow : Window
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        // ---- custom title bar: app title on the left, settings button left of the system caption buttons ----
+        // ---- custom title bar: back button on the far left, app title, settings button left of the system caption buttons ----
         var titleRow = new Grid { Height = 40 };
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _captionCol = new ColumnDefinition { Width = new GridLength(140) };
         titleRow.ColumnDefinitions.Add(_captionCol);
+
+        // WinUI 风格标题栏返回按钮（不可后退时禁用变灰）
+        _btnBack = UiKit.IconButton(Symbol.Back, L.T("返回上一页"), NavigateBack);
+        _btnBack.MinWidth = 0;
+        _btnBack.MinHeight = 0;
+        _btnBack.Width = 36;
+        _btnBack.Height = 32;
+        _btnBack.Padding = new Thickness(0);
+        _btnBack.BorderThickness = new Thickness(0);
+        _btnBack.Background = UiKit.Transparent;
+        _btnBack.VerticalAlignment = VerticalAlignment.Center;
+        _btnBack.Margin = new Thickness(4, 0, 0, 0);
+        _btnBack.IsEnabled = false;
+        Grid.SetColumn(_btnBack, 0);
+        titleRow.Children.Add(_btnBack);
 
         _titleDrag = new Grid
         {
@@ -64,9 +84,9 @@ public class MainWindow : Window
         };
         _titleText = UiKit.Text(AppState.AppTitle, 12.5, true);
         _titleText.VerticalAlignment = VerticalAlignment.Center;
-        _titleText.Margin = new Thickness(16, 0, 0, 0);
+        _titleText.Margin = new Thickness(6, 0, 0, 0);
         _titleDrag.Children.Add(_titleText);
-        Grid.SetColumn(_titleDrag, 0);
+        Grid.SetColumn(_titleDrag, 1);
         titleRow.Children.Add(_titleDrag);
 
         _btnSettings = new Button
@@ -83,7 +103,7 @@ public class MainWindow : Window
             Margin = new Thickness(0),
         };
         _btnSettings.Click += (_, __) => ShowSettingsDialog();
-        Grid.SetColumn(_btnSettings, 1);
+        Grid.SetColumn(_btnSettings, 2);
         titleRow.Children.Add(_btnSettings);
 
         Grid.SetRow(titleRow, 0);
@@ -168,6 +188,8 @@ public class MainWindow : Window
     /// <summary>Refresh texts of the shell after a language change.</summary>
     private void ApplyLanguageTexts()
     {
+        UiKit.Tip(_btnBack, L.T("返回上一页"));
+        AutomationProperties.SetName(_btnBack, L.T("返回上一页"));
         UiKit.Tip(_btnSettings, L.T("设置"));
         AutomationProperties.SetName(_btnSettings, L.T("设置"));
         UpdateWorkspaceTexts();
@@ -260,6 +282,11 @@ public class MainWindow : Window
             _bodyHost.Children.Clear();
             _bodyHost.Children.Add(_workspaceHost);
         }
+        if (!_navigatingBack && page != _page)
+        {
+            _backHistory.Add(_page);
+            if (_backHistory.Count > 50) _backHistory.RemoveAt(0);
+        }
         _page = page;
         _workspace.SelectedItem = page == ShellPage.Editor ? (object)_navEditor
             : page == ShellPage.Export ? _navExport
@@ -270,6 +297,36 @@ public class MainWindow : Window
             Child = panel,
         };
         UpdateNavEnabled();
+        UpdateBackState();
+    }
+
+    private void UpdateBackState()
+    {
+        if (_btnBack != null) _btnBack.IsEnabled = _backHistory.Count > 0;
+    }
+
+    /// <summary>标题栏返回按钮：回到上一个访问过的页面。</summary>
+    public void NavigateBack()
+    {
+        if (_backHistory.Count == 0) return;
+        ShellPage target = _backHistory[_backHistory.Count - 1];
+        _backHistory.RemoveAt(_backHistory.Count - 1);
+        _navigatingBack = true;
+        try
+        {
+            switch (target)
+            {
+                case ShellPage.Setup: ShowSetup(); break;
+                case ShellPage.Editor: ShowEditor(); break;
+                case ShellPage.Export: ShowExport(); break;
+                default: ShowStart(); break;
+            }
+        }
+        finally
+        {
+            _navigatingBack = false;
+            UpdateBackState();
+        }
     }
 
 

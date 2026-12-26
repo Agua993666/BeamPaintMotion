@@ -504,6 +504,7 @@ d["倍速"] = "Speed";
 d["旋转"] = "Rotation";
         d["主页"] = "Home";
         d["导入素材、调整图层与时间轴，在画布上拖动或缩放图层；右侧可编辑选中图层的属性。"] = "Import media, adjust layers and the timeline, and drag or resize layers on the canvas; edit the selected layer's properties on the right.";
+        d["返回上一页"] = "Back";
         d["编辑工程信息"] = "Edit project info";
         d["打开文件所在路径"] = "Open file location";
         d["编辑工程信息失败"] = "Failed to edit project info";

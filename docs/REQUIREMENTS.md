@@ -169,7 +169,7 @@
 ## 11. 实现状态（2026-12-26）
 
 界面层采用 **WinUI 3（Windows App SDK 1.8 + .NET 10，未打包自包含 x64）** 与 **Fluent Design**
-（自绘标题栏：左侧应用名、系统最小化按钮左侧的设置按钮；纯白页面内容；设置弹窗：`ContentDialog` 内左侧分类列表 + 右侧内容面板；所有页面共用 WinUI `NavigationView` 左侧栏；无 Mica）实现；此前的 WPF（.NET 6）
+（自绘标题栏：最左侧 WinUI 风格返回按钮（记录页面访问历史、逐级返回上一页，无可返回历史时禁用）、应用名、系统最小化按钮左侧的设置按钮；纯白页面内容；设置弹窗：`ContentDialog` 内左侧分类列表 + 右侧内容面板；所有页面共用 WinUI `NavigationView` 左侧栏；无 Mica）实现；此前的 WPF（.NET 6）
 版本已迁移替换。高 DPI 与窗口自适应：清单声明 Per-Monitor V2 DPI 感知，窗口尺寸与最小尺寸按当前 DPI
 换算为物理像素（最小 900×600 DIP），编辑器内容根容器横向拉伸并随窗口宽度自适应，工具栏/时间轴控制行使用换行面板，
 所有页面（主页、新建工程、设计、导出）共用 WinUI `NavigationView` 左侧栏：导航项为 主页 / 设计 / 导出，
@@ -313,6 +313,9 @@ UIA 实测工具栏按钮框：导入素材… L=2041、保存 L=2241、撤销 L
 图层列表标题只剩“图层”，选中项按 WinUI ListView 风格显示左侧圆角强调色指示条 + 浅灰选中底（`_probe/d3_selected.png`，列表区域裁切 `_probe/d3_list_crop2.png`）；指示条带淡入展开动画（`_probe/d5_anim_mid.png`）；选中行与未选中行复选框左边缘一致（UIA 测得 3123/3123）；点击复选框右侧空白不变更可见性、点击方框正常切换（`_probe/d4_selected.png`、`_probe/d4_toggled.png`，脚本 `_probe/t_design4.ps1`、`_probe/t_design5.ps1`）；
 属性标签显示 开始/长度/裁剪/倍速/旋转 且无单位，“选中图层属性”与“对称”后带小问号 ToolTip；脚本 `_probe/t_design_ui.ps1`、`_probe/t_design2.ps1`；属性标题与“图层”标题同字号、标题上下视觉间距均为 32 px（`_probe/p1_crop.png`）；未操作时撤销/重做按钮内容变灰显示禁用态（`_probe/p1_toolbar.png`，脚本 `_probe/t_design7.ps1`）；
 check_keys 425 使用 / 522 字典 / 缺失 0，FullTest ALL TESTS PASSED（`_probe/fulltest_out_designui.txt`）。
+标题栏返回按钮 GUI 复查（175% DPI）：主页时返回按钮禁用（`_probe/back_home.png`，UIA `IsEnabled=False`，框 1501,353,63,56），
+打开工程进入设计页后变为可用（`_probe/back_editor.png`，`IsEnabled=True`），点击后回到主页且恢复禁用（`_probe/back_after.png`）；
+脚本 `_probe/t_back.ps1`；check_keys 426 使用 / 523 字典 / 缺失 0。
 
 已知差异：不生成 extra/玻璃/内饰/轮胎等非车身材质；自定义车辆 skin part 命名按 `<JBeam>_skin_<skin>`
 规则生成，特殊 mod 需人工核对；编辑器实时预览的视频/GIF 为 ffmpeg 抽取的 12 fps 低分辨率缓存帧
