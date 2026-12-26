@@ -488,6 +488,9 @@ public static partial class L
         d["构建 Windows 应用所需的工具集。"] = "Toolset required to build the Windows app.";
         d["用于 VP9 WebM 视频编码与视频帧提取；由系统中已安装的 FFmpeg 提供，本软件不随附。"] = "Used for VP9 WebM video encoding and video frame extraction; provided by the FFmpeg installed on the system and not bundled with this software.";
         d["各项目的完整许可条款与源码请见其官方网站。"] = "See each project's official website for complete license terms and source code.";
+        d["新建工程将从这里设置的游戏目录扫描车型与 UV。"] = "New projects scan vehicles and UVs from the game directory configured here.";
+        d["选择应用的界面语言。"] = "Choose the interface language of the application.";
+        d["主题切换将在后续版本提供。"] = "Theme switching will be available in a later version.";
         return d;
     }
 }
