@@ -178,6 +178,8 @@ public class EditorPanel : UserControl
     {
         public Grid Root;
         public Image Img;
+        public Image ImgBack;
+        public int ImgGen;
         public TextBlock Placeholder;
         public Border Frame;
         public Border Handle;
@@ -1227,6 +1229,15 @@ public class EditorPanel : UserControl
             RenderTransformOrigin = new Point(0.5, 0.5),
             RenderTransform = new ScaleTransform { ScaleX = 1, ScaleY = 1 },
         };
+        var imgBack = new Image
+        {
+            Stretch = Stretch.Fill,
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new ScaleTransform { ScaleX = 1, ScaleY = 1 },
+        };
+        grid.Children.Add(imgBack);
         grid.Children.Add(img);
 
         var ph = MakePlaceholder("");
@@ -1236,6 +1247,14 @@ public class EditorPanel : UserControl
             ph.Text = L.T("⚠ 素材无法预览");
             ph.Visibility = Visibility.Visible;
             img.Visibility = Visibility.Collapsed;
+            imgBack.Visibility = Visibility.Collapsed;
+        };
+        imgBack.ImageFailed += (_, __) =>
+        {
+            ph.Text = L.T("⚠ 素材无法预览");
+            ph.Visibility = Visibility.Visible;
+            img.Visibility = Visibility.Collapsed;
+            imgBack.Visibility = Visibility.Collapsed;
         };
         grid.Children.Add(ph);
 
@@ -1264,6 +1283,7 @@ public class EditorPanel : UserControl
         {
             Root = grid,
             Img = img,
+            ImgBack = imgBack,
             Clip = clip,
             Placeholder = ph,
             Frame = frame,
@@ -1481,11 +1501,53 @@ public class EditorPanel : UserControl
     {
         if (v.LastKey != key)
         {
-            v.Img.Source = img;
+            // Keep the previous frame on screen until the new image has been
+            // rendered at least once. Hiding the old image in the same UI frame
+            // made every layer flash blank when all layers switched frames.
+            var old = v.Img;
+            var next = v.ImgBack;
+            next.Source = img;
+            next.Visibility = Visibility.Visible;
+            int gen = ++v.ImgGen;
+            v.Img = next;
+            v.ImgBack = old;
             v.LastKey = key;
+            HideAfterRender(v, old, gen);
         }
         v.Img.Visibility = Visibility.Visible;
         v.Placeholder.Visibility = Visibility.Collapsed;
+    }
+
+    private void HideAfterRender(LayerVisual v, Image old, int gen)
+    {
+        if (old == null) return;
+        int frames = 0;
+        EventHandler<object> onRender = null;
+        DispatcherTimer fallback = null;
+        void Unhook()
+        {
+            if (onRender != null) CompositionTarget.Rendering -= onRender;
+            if (fallback != null) fallback.Stop();
+        }
+        onRender = (_, __) =>
+        {
+            frames++;
+            if (v.ImgGen != gen) { Unhook(); return; }
+            if (frames >= 2)
+            {
+                Unhook();
+                old.Visibility = Visibility.Collapsed;
+            }
+        };
+        CompositionTarget.Rendering += onRender;
+        fallback = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
+        fallback.Tick += (_, __) =>
+        {
+            fallback.Stop();
+            if (onRender != null) CompositionTarget.Rendering -= onRender;
+            if (v.ImgGen == gen) old.Visibility = Visibility.Collapsed;
+        };
+        fallback.Start();
     }
 
     private void SetVisualPlaceholder(LayerVisual v, string text)
@@ -1496,8 +1558,10 @@ public class EditorPanel : UserControl
             v.Placeholder.Text = text;
             v.LastKey = key;
         }
+        v.ImgGen++;
         v.Placeholder.Visibility = Visibility.Visible;
         v.Img.Visibility = Visibility.Collapsed;
+        if (v.ImgBack != null) v.ImgBack.Visibility = Visibility.Collapsed;
     }
 
     private ImageSource GetPoster(Layer l, LayerMedia m)
@@ -1684,6 +1748,7 @@ public class EditorPanel : UserControl
         v.Root.Height = Math.Max(2, l.Height * _stageH);
         if (v.Clip != null) v.Clip.Rect = new Rect(0, 0, v.Root.Width, v.Root.Height);
         ApplyImageFlip(v.Img, l.FlipH, l.FlipV);
+        ApplyImageFlip(v.ImgBack, l.FlipH, l.FlipV);
         v.Root.Opacity = Clamp(l.Opacity, 0, 1);
         v.Rotate.Angle = l.Rotation;
     }
