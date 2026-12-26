@@ -383,6 +383,12 @@ FullTest ALL TESTS PASSED（`_probe/fulltest_out_mica.txt`）。
 
 提示信息改用 WinUI `ContentDialog` 复查（175% DPI）：`UiKit.ShowError/ShowInfo` 改为经 `ShowMessageAsync` 以 `ContentDialog` 显示（图标标题 + 可选中正文 + “确定”按钮，随主题切换，不再调用 Win32 `MessageBoxW`）；`_probe/t_msgdlg.ps1` 中新建工程作者留空点击创建后 UIA 文本 `模组信息无效`、`请填写作者。` 与按钮 `确定` 均 found=True，点击后弹窗关闭（`_probe/msgdlg_error.png`、`msgdlg_after.png`），真实构建复测 `_probe/t_msgdlg_final.ps1` 相同（`_probe/msgdlg_final_error.png`、`msgdlg_final_after.png`）；设置弹窗“选择游戏目录…”校验失败改为页面内红字提示（避免与已打开的设置 `ContentDialog` 冲突）；全仓无任何 `MessageBox`/`MessageBoxW` 调用，`ShowMessageAsync` 在非 UI 线程调用时会通过 `DispatcherQueue.TryEnqueue` 回到窗口 UI 线程，owner 缺省按 `App.MainWindowInstance` → `App.ActiveWindow`（含游戏目录设置窗口）取 XamlRoot，保证未处理异常与后台线程错误也通过 WinUI 弹窗呈现；check_keys 439 使用 / 536 字典 / 缺失 0，FullTest ALL TESTS PASSED（`_probe/fulltest_out_msgdlg.txt`、`_probe/fulltest_out_msgdlg2.txt`）。
 
+首次启动找不到游戏目录复查（模拟：隔离测试构建临时让 `SteamLocator.AutoLocate` 强制失败，配置中 `GameDir` 置空；175% DPI，`_probe/t_firstrun2.ps1`）：
+进入 `GameSetupWindow`（标题 `BeamAnimationPaintStudio — 游戏目录`，1330×840 物理像素），首屏 `InfoBar` 直接显示错误“自动寻找游戏失败：未找到完整安装的 Steam 版 BeamNG.drive（AppID 284160）。”与手动选择示例路径，
+“使用此目录”禁用，其余“退出/重试自动检测/手动选择目录…”可用（修复前构造顺序导致首屏一直停在“正在自动检测…”）；点击“重试自动检测”仍显示失败；
+“手动选择目录…”打开 Win32 文件夹选择器（窗口类 `#32770`，标题“浏览文件夹”），取消后仍保持“自动寻找游戏失败”而非误标为“手动目录校验失败”（修复前取消也会把标签改成手动）；
+语言切换为 English 后标题 `First launch: locating BeamNG.drive`、`Auto game discovery failed:` 与按钮文本正常（截图 `_probe/firstrun2_fail.png`、`firstrun2_fail_en.png`）；点击“退出”窗口关闭、进程退出。
+
 已知差异：不生成 extra/玻璃/内饰/轮胎等非车身材质；自定义车辆 skin part 命名按 `<JBeam>_skin_<skin>`
 规则生成，特殊 mod 需人工核对；编辑器实时预览的视频/GIF 为 ffmpeg 抽取的 12 fps 低分辨率缓存帧
 （最多前 180 秒），仅用于编辑观察，导出仍按原素材完整处理；未做游戏内自动化测试；exe 未签名。

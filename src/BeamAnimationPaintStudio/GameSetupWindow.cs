@@ -15,18 +15,12 @@ public class GameSetupWindow : Window
     public GameSetupWindow(SteamLookup initial)
     {
         _lookup = initial;
+        _state = initial == null ? "" : (initial.Ok ? "ok" : "fail");
         BuildUi();
         UiKit.ThemeChanged += ApplyThemeToWindow;
 
         if (initial == null)
-        {
-            _state = "";
             _root.Loaded += (_, __) => RetryAuto();
-        }
-        else
-        {
-            _state = initial.Ok ? "ok" : "fail";
-        }
         UiKit.SizeWindow(this, 760, 480, 660, 460);
     }
 
@@ -169,9 +163,9 @@ public class GameSetupWindow : Window
 
     private void PickManual()
     {
-        _kind = "manual";
         var folder = DialogUtil.PickFolder(this, L.T("选择 BeamNG.drive 安装目录"), _lookup?.GameDir ?? "");
         if (string.IsNullOrWhiteSpace(folder)) return;
+        _kind = "manual";
         _lookup = SteamLocator.ValidateManual(folder);
         _state = _lookup.Ok ? "ok" : "fail";
         BuildUi();
