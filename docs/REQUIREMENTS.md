@@ -190,7 +190,7 @@
 时间轴条块与两端控制柄为圆角 Fluent 样式，左端手柄拖动按 AE 式裁剪（`TrimStart`，被裁剪掉的部分在时间轴上以淡色显示）。
 编辑界面精简（按用户反馈）：侧栏导航项与页面大标题由“编辑界面”改为“设计”；工具栏第一行（导入素材…/保存/撤销/重做/快捷键…）与第二行共用网格列，
 去掉“缩放”文字只保留 − / 百分比 / + / 适应窗口（− 与“导入素材…”左对齐、百分比在 − / + 间居中、“适应窗口”与“保存”左对齐）；
-非主按钮统一加 1px 透明边框并覆盖 `ButtonBackgroundPointerOver`/`Pressed`/`Disabled` 等资源，鼠标悬停与按下有明显底色与描边反馈；工具栏按钮内容使用显式前景色，因此禁用时由 `ToolButton` 把内容透明度降到 0.35（撤销/重做不可用时明显变灰）；
+非主按钮统一加 1px 透明边框并覆盖 `ButtonBackgroundPointerOver`/`Pressed`/`Disabled` 等资源，鼠标悬停与按下有明显底色与描边反馈；工具栏按钮内容使用显式前景色，因此禁用时由 `ToolButton` 把内容透明度降到 0.35（撤销/重做不可用时明显变灰；初始禁用状态在控件尚未进入可视树时设置，故 `Loaded` 与 `IsEnabledChanged` 都会重新应用该外观）；
 时间轴删除标题“时间轴”与说明文字，删除下方“工程总时长：x 秒”文本，刻度时间文字居中置于刻度线上方、按可用宽度抽稀不重叠，“应用”按钮 MinHeight 32 与总时长输入框等高；
 图层列表标题只留“图层”；列表项使用最简 `ControlTemplate` 去掉系统蓝色选中底，按 WinUI ListView 风格显示左侧圆角强调色指示条（4×20 DIP，Storyboard 淡入并从 0.4 高度展开）+ 浅灰选中底，文字保持常规颜色，悬停浅灰反馈，选中项圆角与列表圆角同为 8 DIP；指示条列始终占位（未选中仅透明度 0）保证各行复选框与名称对齐；复选框 `MinWidth=0`、28×28 且 `Padding=0`，点击区域只覆盖方框本身，点击行内其余空白不切换可见性；
 属性面板标签去掉“秒/倍/°”等单位，“速度(倍)”改为“倍速”（`LocalizationEn` 新增 设计/开始/长度/裁剪/倍速/旋转 词条）；
@@ -312,6 +312,7 @@ UIA 实测工具栏按钮框：导入素材… L=2041、保存 L=2241、撤销 L
 时间轴无标题/说明与“工程总时长”文本，0.5s 等刻度时间文字居中压在刻度线正上方，“应用”按钮与总时长输入框等高（`_probe/d_editor_top.png`）；
 图层列表标题只剩“图层”，选中项按 WinUI ListView 风格显示左侧圆角强调色指示条 + 浅灰选中底（`_probe/d3_selected.png`，列表区域裁切 `_probe/d3_list_crop2.png`）；指示条带淡入展开动画（`_probe/d5_anim_mid.png`）；选中行与未选中行复选框左边缘一致（UIA 测得 3123/3123）；点击复选框右侧空白不变更可见性、点击方框正常切换（`_probe/d4_selected.png`、`_probe/d4_toggled.png`，脚本 `_probe/t_design4.ps1`、`_probe/t_design5.ps1`）；
 属性标签显示 开始/长度/裁剪/倍速/旋转 且无单位，“选中图层属性”与“对称”后带小问号 ToolTip；脚本 `_probe/t_design_ui.ps1`、`_probe/t_design2.ps1`；属性标题与“图层”标题同字号、标题上下视觉间距均为 32 px（`_probe/p1_crop.png`）；未操作时撤销/重做按钮内容变灰显示禁用态（`_probe/p1_toolbar.png`，脚本 `_probe/t_design7.ps1`）；
+撤销/重做禁用外观修复后 GUI 复查（175% DPI）：进入设计页未操作时撤销/重做文字灰度 176（保存按钮为 27），切换图层可见性后撤销变黑、重做仍灰，点击撤销后撤销变灰、重做变黑（`_probe/redo3_undone_toolbar.png`，脚本 `_probe/t_redo3.ps1`）；
 check_keys 425 使用 / 522 字典 / 缺失 0，FullTest ALL TESTS PASSED（`_probe/fulltest_out_designui.txt`）。
 标题栏返回按钮 GUI 复查（175% DPI）：主页时返回按钮禁用（`_probe/back_home.png`，UIA `IsEnabled=False`，框 1501,353,63,56），
 打开工程进入设计页后变为可用（`_probe/back_editor.png`，`IsEnabled=True`），点击后回到主页且恢复禁用（`_probe/back_after.png`）；

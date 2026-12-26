@@ -341,6 +341,7 @@ public static class UiKit
             sp.Opacity = b.IsEnabled ? 1 : 0.35;
         }
         b.IsEnabledChanged += (_, __) => ApplyDisabledLook();
+        b.Loaded += (_, __) => ApplyDisabledLook();
         ApplyDisabledLook();
         b.Click += (_, __) => onClick?.Invoke();
         return b;
