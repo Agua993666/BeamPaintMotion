@@ -26,7 +26,7 @@ BeamNG.drive 动画涂装制作工具：在类似 paint.net 的编辑器里，�
 关于。
 「个性化」页上半部分为主题设置，下半部分为「窗口行为」区；「关于」页顶部居中显示应用图标（`Assets/app.png`）、名称「Beam PaintMotion」与「版本 0.1.0 · 由 WinUI 3 驱动」「By Agua123 · 使用 DeepSeek Harness 制作」署名，下面是版本说明与「使用的开源项目」列表。
 个性化：设置弹窗「个性化」页提供 浅色 / 深色 / 跟随系统 三个单选，选择后立即应用到标题栏、主页、设计、导出与各弹窗并写入配置
-（`AppConfig.Theme`，默认浅色），下次启动沿用；「跟随系统」通过 Windows `UISettings` 读取当前深色/浅色应用模式，并监听
+（`AppConfig.Theme`，默认跟随系统），下次启动沿用；「跟随系统」通过 Windows `UISettings` 读取当前深色/浅色应用模式，并监听
 `ColorValuesChanged` 在系统切换明暗时自动更新界面。深色主题采用 WinUI Fluent 深色调色板（页面底 #202020、
 卡片/面板 #2B2B2B、画布宿主 #16181C、强调色 #60CDFF 等），画布、时间轴、图层列表与卡片随主题同步切换。
 窗口启用 WinUI Mica 材质（Windows 11，`MicaController.IsSupported()` 为真时设置 `MicaBackdrop`，窗口根背景改为透明并让标题栏、卡片、面板与导航栏以 Fluent 半透明填充/笔触透出糊化的桌面背景；不支持时自动回退为纯色主题背景）。

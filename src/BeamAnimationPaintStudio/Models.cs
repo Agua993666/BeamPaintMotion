@@ -152,8 +152,8 @@ public class AppConfig
     public string SavedAt { get; set; } = "";
     public string LastProject { get; set; } = "";
     public string Language { get; set; } = "zh";
-    /// <summary>界面主题："light"（默认，浅色 Fluent）、"dark"（深色 Fluent）或 "system"（跟随 Windows 应用模式）。</summary>
-    public string Theme { get; set; } = "light";
+    /// <summary>界面主题："light"（浅色 Fluent）、"dark"（深色 Fluent）或 "system"（默认，跟随 Windows 应用模式）。</summary>
+    public string Theme { get; set; } = "system";
     public bool NavPaneCollapsed { get; set; }
     /// <summary>启动时恢复上次窗口大小与位置（false = 每次按显示器工作区 80% 大小居中）。</summary>
     public bool WindowRemember { get; set; }

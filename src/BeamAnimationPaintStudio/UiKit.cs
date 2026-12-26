@@ -145,7 +145,7 @@ public static class UiKit
                 {
                     try
                     {
-                        if ((AppState.Config?.Theme ?? "light") == "system")
+                        if ((AppState.Config?.Theme ?? "system") == "system")
                         {
                             ApplyTheme(SystemPrefersDark());
                         }
