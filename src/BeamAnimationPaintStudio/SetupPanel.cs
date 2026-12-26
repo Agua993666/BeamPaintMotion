@@ -119,7 +119,7 @@ public class SetupPanel : UserControl
         var actions = UiKit.HStack(8, _create, _rescan);
         actions.Margin = new Thickness(0, 4, 0, 0);
 
-        var panel = UiKit.PageStack(14);
+        var panel = UiKit.PageStack();
         panel.Children.Add(header);
         panel.Children.Add(UiKit.Card(projectCard, 20));
         panel.Children.Add(UiKit.Card(vehicleCard, 20));

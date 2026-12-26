@@ -34,7 +34,7 @@ public class StartPanel : UserControl
         Grid.SetColumn(openBtn, 1);
         headerGrid.Children.Add(openBtn);
 
-        var panel = UiKit.PageStack(16);
+        var panel = UiKit.PageStack();
         panel.Children.Add(headerGrid);
         panel.Children.Add(BuildNewProjectHero());
 

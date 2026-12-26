@@ -207,16 +207,15 @@ public static class UiKit
     public static TextBlock Hint(string text) => Text(text, 12, false, Muted, true);
 
     // ---------- unified page chrome: every page is "big title + content" ----------
-    public const double PageMaxWidth = 1120;
     public const double PageTopPadding = 12;
+    public const double PageContentSpacing = 14;
 
-    /// <summary>统一页面内容容器：居中、固定最大宽度、统一上/下留白与块间距。</summary>
-    public static StackPanel PageStack(double spacing = 14)
+    /// <summary>统一页面内容容器：与编辑页一样左对齐并占满工作区，统一上/下留白与块间距。</summary>
+    public static StackPanel PageStack(double spacing = PageContentSpacing)
     {
         return new StackPanel
         {
-            MaxWidth = PageMaxWidth,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             Spacing = spacing,
             Padding = new Thickness(0, PageTopPadding, 0, 16),
         };

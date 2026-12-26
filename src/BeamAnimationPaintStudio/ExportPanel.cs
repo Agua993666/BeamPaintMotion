@@ -149,7 +149,7 @@ public class ExportPanel : UserControl
 
         summary.Margin = new Thickness(0);
 
-        var body = UiKit.PageStack(14);
+        var body = UiKit.PageStack();
         body.Children.Add(header);
         body.Children.Add(summary);
         body.Children.Add(settingsCard);

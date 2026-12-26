@@ -770,7 +770,7 @@ public class EditorPanel : UserControl
         root.SizeChanged += (_, __) => UpdateResponsiveColumns();
 
         var header = UiKit.PageHeader(L.T("编辑界面"), L.T("导入素材、调整图层与时间轴，在画布上拖动或缩放图层；右侧可编辑选中图层的属性。"));
-        header.Margin = new Thickness(0, UiKit.PageTopPadding, 0, 10);
+        header.Margin = new Thickness(0, UiKit.PageTopPadding, 0, UiKit.PageContentSpacing);
 
         var page = new Grid();
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
