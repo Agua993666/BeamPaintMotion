@@ -54,7 +54,7 @@ public class MainWindow : Window
         // ---- WinUI 官方 TitleBar 控件：返回按钮、标题、右侧设置按钮，最小化/最大化/关闭由系统处理 ----
         _titleBar = new TitleBar
         {
-            Height = 40,
+            Height = 48,
             IsPaneToggleButtonVisible = false,
             IsBackButtonVisible = true,
             IsBackButtonEnabled = false,
@@ -63,9 +63,9 @@ public class MainWindow : Window
 
         _btnSettings = new Button
         {
-            Content = new FontIcon { Glyph = "\uE713", FontSize = 9 },
+            Content = new FontIcon { Glyph = "\uE713", FontSize = 16 },
             Width = 40,
-            Height = 28,
+            Height = 40,
             Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
@@ -112,6 +112,7 @@ public class MainWindow : Window
         try
         {
             ExtendsContentIntoTitleBar = true;
+            AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
             SetTitleBar(_titleBar);
         }
         catch { }
