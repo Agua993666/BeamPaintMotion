@@ -296,3 +296,8 @@ BeamAnimationPaintStudio/
 
 克隆仓库后可直接用上面的构建命令生成程序；`_probe/`、`sessions/` 等本地目录
 按需重新准备。
+
+## 许可证
+
+本项目以 **GPL-3.0-only**（GNU General Public License v3.0，仅限第 3 版）授权。
+完整条款见 [LICENSE](LICENSE)。Copyright (c) 2026 Agua123。
