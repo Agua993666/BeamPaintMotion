@@ -9,6 +9,8 @@ BeamNG.drive 动画涂装制作工具：在类似 paint.net 的编辑器里，�
 主页顶部是整块“新建工程”按钮，“已保存的工程”以卡片列表展示；右上角（系统最小化按钮左侧）的设置按钮打开
 一个设置弹窗（左侧分类列表、右侧内容面板），分类包含 路径调整 / 语言 / 主题（即将推出）/ 快捷键设置… /
 使用的开源项目 / 关于。
+打开工程后进入编辑器工作区：左侧是 Fluent `NavigationView` 侧栏，栏顶为返回首页按钮、工程名与车型标签，
+下方导航项为 编辑界面 / 导出（选中项带强调色指示条）；主页与新建工程页不显示侧栏。
 工具栏、时间轴控制行与右侧属性栏会随窗口宽度自动折行或调整宽度，窄窗口的时间轴与放大的画布均提供常显可拖动的水平/垂直滚动条。
 本程序对应需求文档 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) 中描述的全部功能。
 
@@ -187,7 +189,7 @@ dotnet build .\_probe\FullTest\FullTest.csproj -c Release -p:Platform=x64 -m:1 -
 ```
 
 `_probe\check_keys.ps1` 可检查源码中 `L.T/L.F` 用到的文案是否都已在
-`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 402 个使用、482 条字典、缺失 0。
+`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 402 个使用、483 条字典、缺失 0。
 
 ## 数据与测试资料
 

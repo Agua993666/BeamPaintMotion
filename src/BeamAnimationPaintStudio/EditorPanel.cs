@@ -426,10 +426,8 @@ public class EditorPanel : UserControl
         var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 4), ItemSpacing = 2, LineSpacing = 4 };
         toolbar.Children.Add(ToolBtn(L.T("导入素材…"), Symbol.Add, OnImport, null, true));
         toolbar.Children.Add(ToolBtn(L.T("保存"), Symbol.Save, OnSave, "Ctrl+S"));
-        toolbar.Children.Add(ToolBtn(L.T("导出并打包…"), Symbol.Share, OnExport, "Ctrl+E"));
         toolbar.Children.Add(_undoBtn);
         toolbar.Children.Add(_redoBtn);
-        toolbar.Children.Add(ToolBtn(L.T("返回首页"), Symbol.Home, OnBack));
         toolbar.Children.Add(ToolBtn(L.T("快捷键…"), Symbol.Help, () => _main.ShowShortcuts(), "F1"));
 
         // Canvas zoom row
@@ -2793,13 +2791,6 @@ public class EditorPanel : UserControl
         if (!TryApplyFields(true)) return;
         if (!SaveProject()) return;
         _main.ShowExport();
-    }
-
-    private void OnBack()
-    {
-        if (!TryApplyFields(true)) return;
-        if (!SaveProject()) return;
-        _main.ShowStart();
     }
 }
 

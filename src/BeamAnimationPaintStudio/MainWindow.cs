@@ -14,13 +14,25 @@ public class MainWindow : Window
     private const double MinWindowWidth = 900;
     private const double MinWindowHeight = 600;
 
-    private readonly ContentControl _content = new()
+    private enum ShellPage { Start, Setup, Editor, Export }
+
+    private readonly ContentControl _simpleContent = new()
     {
         HorizontalContentAlignment = HorizontalAlignment.Stretch,
         VerticalContentAlignment = VerticalAlignment.Stretch,
         HorizontalAlignment = HorizontalAlignment.Stretch,
         VerticalAlignment = VerticalAlignment.Stretch,
     };
+    private readonly Border _simpleFrame;
+    private readonly Grid _bodyHost = new();
+    private NavigationView _workspace;
+    private NavigationViewItem _navEditor;
+    private NavigationViewItem _navExport;
+    private Button _btnPaneBack;
+    private TextBlock _paneTitle;
+    private TextBlock _paneVehicle;
+    private bool _navSync;
+    private ShellPage _page = ShellPage.Start;
     private readonly TextBlock _status = UiKit.Text("", 12, false, UiKit.Muted);
     private readonly TextBlock _titleText;
     private readonly Grid _root;
@@ -86,14 +98,16 @@ public class MainWindow : Window
         Grid.SetRow(titleRow, 0);
         _root.Children.Add(titleRow);
 
-        // ---- content host ----
-        var body = new Border
+        // ---- content host: simple pages (home/setup) are padded; the editor workspace
+        // uses a Fluent NavigationView pane on the left with project info + back-home at its top ----
+        _simpleFrame = new Border
         {
             Padding = new Thickness(24, 4, 24, 8),
-            Child = _content,
+            Child = _simpleContent,
         };
-        Grid.SetRow(body, 1);
-        _root.Children.Add(body);
+        _bodyHost.Children.Add(_simpleFrame);
+        Grid.SetRow(_bodyHost, 1);
+        _root.Children.Add(_bodyHost);
 
         // ---- status bar ----
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -171,7 +185,144 @@ public class MainWindow : Window
     {
         UiKit.Tip(_btnSettings, L.T("设置"));
         AutomationProperties.SetName(_btnSettings, L.T("设置"));
+        UpdateWorkspaceTexts();
         RefreshHeader();
+    }
+
+    // ---------- editor workspace (Fluent NavigationView with left pane) ----------
+
+    private void EnsureWorkspace()
+    {
+        if (_workspace != null) return;
+        _navEditor = new NavigationViewItem { Tag = "editor" };
+        _navEditor.Icon = new FontIcon { Glyph = "\uE70F", FontSize = 16 };
+        _navExport = new NavigationViewItem { Tag = "export" };
+        _navExport.Icon = new SymbolIcon { Symbol = Symbol.Share };
+
+        _btnPaneBack = new Button
+        {
+            Content = new FontIcon { Glyph = "\uE76B", FontSize = 16 },
+            Width = 36,
+            Height = 36,
+            Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = UiKit.Transparent,
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(4),
+        };
+        _btnPaneBack.Click += (_, __) => ShowStart();
+
+        _paneTitle = UiKit.Text("", 14, true);
+        _paneTitle.TextTrimming = TextTrimming.CharacterEllipsis;
+        _paneTitle.MaxLines = 1;
+        _paneVehicle = UiKit.Text("", 11, false, UiKit.Muted);
+        _paneVehicle.TextTrimming = TextTrimming.CharacterEllipsis;
+        _paneVehicle.MaxLines = 1;
+        var vehicleTag = new Border
+        {
+            Background = UiKit.Brush("#F0F0F0"),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(6, 1, 6, 2),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = _paneVehicle,
+        };
+        var info = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Top };
+        info.Children.Add(_paneTitle);
+        info.Children.Add(vehicleTag);
+        var header = new Grid { ColumnSpacing = 4, Margin = new Thickness(0, 2, 8, 12) };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.Children.Add(_btnPaneBack);
+        Grid.SetColumn(info, 1);
+        header.Children.Add(info);
+
+        _workspace = new NavigationView
+        {
+            PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
+            IsPaneOpen = true,
+            IsPaneVisible = true,
+            OpenPaneLength = 260,
+            IsPaneToggleButtonVisible = false,
+            IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
+            IsSettingsVisible = false,
+            IsTitleBarAutoPaddingEnabled = false,
+            SelectionFollowsFocus = NavigationViewSelectionFollowsFocus.Disabled,
+            PaneHeader = header,
+            Background = UiKit.Transparent,
+        };
+        _workspace.MenuItems.Add(_navEditor);
+        _workspace.MenuItems.Add(_navExport);
+        _workspace.SelectionChanged += (_, __) => OnWorkspaceSelectionChanged();
+        UpdateWorkspaceTexts();
+    }
+
+    private void OnWorkspaceSelectionChanged()
+    {
+        if (_navSync) return;
+        if (_workspace?.SelectedItem is NavigationViewItem item && item.Tag is string tag)
+        {
+            if (tag == "editor" && _page != ShellPage.Editor) ShowEditor();
+            else if (tag == "export" && _page != ShellPage.Export) ShowExport();
+        }
+    }
+
+    private void UpdateWorkspaceTexts()
+    {
+        if (_workspace == null) return;
+        _navEditor.Content = L.T("编辑界面");
+        _navExport.Content = L.T("导出");
+        AutomationProperties.SetName(_navEditor, L.T("编辑界面"));
+        AutomationProperties.SetName(_navExport, L.T("导出"));
+        UiKit.Tip(_btnPaneBack, L.T("返回首页"));
+        AutomationProperties.SetName(_btnPaneBack, L.T("返回首页"));
+        UpdatePaneHeader();
+    }
+
+    private void UpdatePaneHeader()
+    {
+        if (_paneTitle == null) return;
+        var p = AppState.Project;
+        _paneTitle.Text = p == null ? L.T("当前没有打开的工程") : p.Name;
+        UiKit.Tip(_paneTitle, _paneTitle.Text);
+        if (p == null)
+        {
+            _paneVehicle.Text = "";
+            return;
+        }
+        string variant = string.IsNullOrWhiteSpace(p.VariantLabel) ? "" : " · " + p.VariantLabel;
+        _paneVehicle.Text = p.VehicleName + variant;
+        UiKit.Tip(_paneVehicle, p.VehicleName + "（" + p.VehicleId + "）" + variant);
+    }
+
+    private void ShowSimple(UIElement panel)
+    {
+        if (_bodyHost.Children.Count != 1 || !ReferenceEquals(_bodyHost.Children[0], _simpleFrame))
+        {
+            _bodyHost.Children.Clear();
+            _bodyHost.Children.Add(_simpleFrame);
+        }
+        _simpleContent.Content = panel;
+    }
+
+    private void ShowWorkspace(ShellPage page, UIElement panel)
+    {
+        EnsureWorkspace();
+        if (_bodyHost.Children.Count != 1 || !ReferenceEquals(_bodyHost.Children[0], _workspace))
+        {
+            _bodyHost.Children.Clear();
+            _bodyHost.Children.Add(_workspace);
+        }
+        _page = page;
+        _navSync = true;
+        try { _workspace.SelectedItem = page == ShellPage.Editor ? (object)_navEditor : _navExport; }
+        finally { _navSync = false; }
+        _workspace.Content = new Border
+        {
+            Padding = new Thickness(16, 4, 16, 8),
+            Child = panel,
+        };
+        UpdatePaneHeader();
     }
 
     private void OnShellKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
@@ -405,7 +556,7 @@ public class MainWindow : Window
         }
         App.SaveLookup(lookup);
         RefreshHeader();
-        if (_content.Content is SetupPanel) _content.Content = new SetupPanel(this);
+        if (_page == ShellPage.Setup) _simpleContent.Content = new SetupPanel(this);
         SetStatus(L.T("已切换游戏目录：") + lookup.GameDir);
         return true;
     }
@@ -535,26 +686,23 @@ public class MainWindow : Window
         ConfigService.Save(AppState.Config);
         ApplyLanguageTexts();
 
-        var current = _content.Content;
-        if (current is EditorPanel)
+        switch (_page)
         {
-            _content.Content = new EditorPanel(this);
-            SetStatus(L.T("已切换界面语言。"));
-        }
-        else if (current is ExportPanel)
-        {
-            _content.Content = new ExportPanel(this);
-            SetStatus(L.T("已切换界面语言。"));
-        }
-        else if (current is SetupPanel)
-        {
-            _content.Content = new SetupPanel(this);
-            SetStatus(L.T("已切换界面语言。"));
-        }
-        else
-        {
-            _content.Content = new StartPanel(this);
-            SetStatus(L.T("就绪。"));
+            case ShellPage.Editor:
+                ShowEditor();
+                SetStatus(L.T("已切换界面语言。"));
+                break;
+            case ShellPage.Export:
+                ShowExport();
+                SetStatus(L.T("已切换界面语言。"));
+                break;
+            case ShellPage.Setup:
+                ShowSetup();
+                SetStatus(L.T("已切换界面语言。"));
+                break;
+            default:
+                ShowStart();
+                break;
         }
     }
 
@@ -581,6 +729,7 @@ public class MainWindow : Window
             UiKit.Tip(_titleText, tip);
         }
         try { Title = title; } catch { }
+        UpdatePaneHeader();
     }
 
     // ---------- navigation ----------
@@ -589,7 +738,8 @@ public class MainWindow : Window
     {
         SaveQuietly();
         RefreshHeader();
-        _content.Content = new StartPanel(this);
+        _page = ShellPage.Start;
+        ShowSimple(new StartPanel(this));
         SetStatus(L.T("就绪。"));
     }
 
@@ -597,19 +747,20 @@ public class MainWindow : Window
     {
         if (!SaveQuietly()) return;
         RefreshHeader();
-        _content.Content = new SetupPanel(this);
+        _page = ShellPage.Setup;
+        ShowSimple(new SetupPanel(this));
     }
 
     public void ShowEditor()
     {
         RefreshHeader();
-        _content.Content = new EditorPanel(this);
+        ShowWorkspace(ShellPage.Editor, new EditorPanel(this));
     }
 
     public void ShowExport()
     {
         RefreshHeader();
-        _content.Content = new ExportPanel(this);
+        ShowWorkspace(ShellPage.Export, new ExportPanel(this));
     }
 
     public bool SaveQuietly()

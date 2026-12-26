@@ -491,6 +491,7 @@ public static partial class L
         d["新建工程将从这里设置的游戏目录扫描车型与 UV。"] = "New projects scan vehicles and UVs from the game directory configured here.";
         d["选择应用的界面语言。"] = "Choose the interface language of the application.";
         d["主题切换将在后续版本提供。"] = "Theme switching will be available in a later version.";
+        d["编辑界面"] = "Editor";
         return d;
     }
 }

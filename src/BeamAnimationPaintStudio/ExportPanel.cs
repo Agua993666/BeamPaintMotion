@@ -27,7 +27,6 @@ public class ExportPanel : UserControl
     private readonly TextBlock _warnText = UiKit.Text("", 12, false, UiKit.Amber, true);
     private readonly TextBlock _resultText = UiKit.Text("", 12, false, UiKit.Muted, true);
     private readonly Button _btnExport;
-    private readonly Button _btnBack;
     private readonly Button _btnOpenOutput;
     private readonly Button _btnBrowse;
     private bool _busy;
@@ -64,7 +63,6 @@ public class ExportPanel : UserControl
         ScrollViewer.SetHorizontalScrollBarVisibility(_logBox, ScrollBarVisibility.Auto);
 
         _btnExport = UiKit.Btn(L.T("开始导出"), true, OnExport);
-        _btnBack = UiKit.Btn(L.T("返回编辑器"), false, OnBack);
         _btnOpenOutput = UiKit.Btn(L.T("打开输出文件夹"), false, OnOpenOutput);
         _btnBrowse = UiKit.Btn(L.T("浏览…"), false, OnBrowse);
         _btnOpenOutput.IsEnabled = false;
@@ -140,7 +138,6 @@ public class ExportPanel : UserControl
         // Buttons
         var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
         actions.Children.Add(_btnExport);
-        actions.Children.Add(_btnBack);
         actions.Children.Add(_btnOpenOutput);
 
         // Log
@@ -288,7 +285,6 @@ public class ExportPanel : UserControl
     {
         _busy = busy;
         _btnExport.IsEnabled = !busy;
-        _btnBack.IsEnabled = !busy;
         _btnBrowse.IsEnabled = !busy;
         _btnOpenOutput.IsEnabled = !busy && !string.IsNullOrEmpty(_lastFolder);
     }
@@ -370,14 +366,6 @@ public class ExportPanel : UserControl
             UiKit.ShowError(_main, L.T("导出失败"), error);
         }
         SetBusy(false);
-    }
-
-    private void OnBack()
-    {
-        if (_busy) return;
-        TryReadSettings(false);
-        _main.SaveQuietly();
-        _main.ShowEditor();
     }
 
     private void OnOpenOutput()
