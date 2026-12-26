@@ -903,8 +903,13 @@ public static class UiKit
     {
         try
         {
-            var win = owner ?? App.MainWindowInstance;
+            var win = owner ?? App.MainWindowInstance ?? App.ActiveWindow;
             if (win == null) return;
+            if (!win.DispatcherQueue.HasThreadAccess)
+            {
+                win.DispatcherQueue.TryEnqueue(() => { _ = ShowMessageAsync(win, title, message, error); });
+                return;
+            }
             var fe = win.Content as FrameworkElement;
             if (fe == null) return;
             var xroot = fe.XamlRoot;

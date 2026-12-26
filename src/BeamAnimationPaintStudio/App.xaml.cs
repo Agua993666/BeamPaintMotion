@@ -7,6 +7,9 @@ public partial class App : Application
 {
     public static MainWindow MainWindowInstance { get; private set; }
 
+    /// <summary>当前活动窗口（主窗口或首次启动的游戏目录窗口），用于无可选 owner 时承载 WinUI 提示弹窗。</summary>
+    public static Window ActiveWindow { get; private set; }
+
     public App()
     {
         InitializeComponent();
@@ -40,6 +43,7 @@ public partial class App : Application
             else
             {
                 var w = new GameSetupWindow(lookup);
+                ActiveWindow = w;
                 w.Closed += (_, __) =>
                 {
                     if (w.Accepted) ShowMain();
@@ -56,6 +60,7 @@ public partial class App : Application
     {
         var win = new MainWindow();
         MainWindowInstance = win;
+        ActiveWindow = win;
         win.Activate();
     }
 
