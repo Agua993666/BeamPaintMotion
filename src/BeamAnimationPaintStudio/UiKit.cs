@@ -798,12 +798,12 @@ public static class UiKit
 
     public static StackPanel HStack(params UIElement[] children) => HStack(8, children);
 
-    public static Grid FormRow(string label, UIElement control, double labelWidth = 118, bool stretch = false, double labelSize = 13, UIElement labelExtra = null)
+    public static Grid FormRow(string label, UIElement control, double labelWidth = 118, bool stretch = false, double labelSize = 13, UIElement labelExtra = null, bool required = false)
     {
         var g = new Grid { Margin = new Thickness(0, 0, 0, 10) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelWidth) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        if (labelExtra != null)
+        if (labelExtra != null || required)
         {
             var lblRow = new StackPanel
             {
@@ -812,8 +812,16 @@ public static class UiKit
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Left,
             };
-            lblRow.Children.Add(Text(label, labelSize));
-            lblRow.Children.Add(labelExtra);
+            var lblText = Text(label, labelSize);
+            lblText.VerticalAlignment = VerticalAlignment.Center;
+            lblRow.Children.Add(lblText);
+            if (required)
+            {
+                var mark = Text("*", labelSize, true, Red);
+                mark.VerticalAlignment = VerticalAlignment.Center;
+                lblRow.Children.Add(mark);
+            }
+            if (labelExtra != null) lblRow.Children.Add(labelExtra);
             Grid.SetColumn(lblRow, 0);
             g.Children.Add(lblRow);
         }

@@ -232,8 +232,11 @@
   （包括属性输入框与下拉框，只有“名称”输入框中保留空格输入）；
 - 按要求移除整个绘图系统（绘画图层与绘制工具不再提供；旧工程中已有的绘画图层 PNG 仍按普通图片层加载）；
 - 中英双语实时切换（界面与服务层消息，字典 522 条，键检查脚本缺失 0）；
-- 工程信息（右键“编辑工程信息”对话框，写入 `project.baps`）：工程名称、作者、版本、描述、标签、直接下载
-  （`directDownload`）、下载链接（`downloadURL`）、涂装名称（`SkinName`）；“打开文件所在路径”在资源管理器中
+- 工程信息（右键“编辑工程信息”对话框，写入 `project.baps`；新建工程页同样提供这些“模组信息”字段，
+  参考 BeamNG `mod_info.json` 语义标注必填/选填）：工程名称*（必填）、作者*（必填）、版本*（必填，新建时默认
+  `0.1.0`）、描述（选填）、标签（选填）、直接下载（`directDownload`，选填）、下载链接（`downloadURL`，
+  选填）、涂装名称（`SkinName`，选填，留空自动生成 `baps_<ModId>`）；官方车辆隐藏自定义车辆 ID 输入框
+  （仅在自定义 mod 车辆时显示）；“打开文件所在路径”在资源管理器中
   选中 `project.baps`。导出时这些字段写入模组 `mod_info.json`（`name`/`author`/`version`/`description`/`tags`/
   `directDownload`/`downloadURL`，作者同时写入 jbeam `information.authors`、`README.txt` 增加作者与版本行；
   留空时回退 `BeamAnimationPaintStudio` / `0.1.0` / 自动生成描述 / `["Paint"]`）；
@@ -365,6 +368,17 @@ check_keys 430 使用 / 527 字典 / 缺失 0，FullTest ALL TESTS PASSED（`_pr
 `_probe/mica_light_home.png`、`mica_dark_home.png`；深色设计页 `_probe/mica_dark2_editor.png`、导出页 `_probe/mica_dark2_export.png`
 （`_probe/t_mica2.ps1`）中标题栏、导航栏、卡片与面板均透出材质且文字可读；check_keys 432 使用 / 530 字典 / 缺失 0，
 FullTest ALL TESTS PASSED（`_probe/fulltest_out_mica.txt`）。
+
+新建工程“模组信息”与必填校验复查（175% DPI，`_probe/t_setupinfo.ps1`）：主页“新建工程”进入新建工程页，可见 8 个输入框
+（工程名称 / 保存位置 / 作者 / 版本（默认 `0.1.0`）/ 描述 / 标签 / 下载链接 / 涂装名称）与 `directDownload` 复选框，
+标签行带星号必填（`*` 文本 3 个：工程名称、作者、版本），说明文字含“带 * 的为必填项。”（`_probe/setupinfo_filled.png`）；
+作者留空时点击“创建工程并复制 UV”弹出 MessageBox 标题 模组信息无效、内容 请填写作者。（Win32 `FindWindow`/`ChildContains` 验证
+`authorErrorDlg=True`、`authorErrorMsg=True`，主窗口被模态框阻塞期间 UIA 查询会超时故改用 Win32）；填写完整后创建成功：
+窗口标题 `BeamAnimationPaintStudio  —  setupinfotest`，`project.baps` 中
+`Author=测试作者A | ModVersion=2.1.0 | Description=这是测试描述 | Tags=Paint, Test; 涂装 | DirectDownload=True | DownloadUrl=https://example.com/dl.zip | SkinName=test_skin_si`，
+工程目录生成 `cover.png`（`coverExists=True`，`_probe/setupinfo_created.png`）；编辑工程信息对话框（`_probe/t_projinfo.ps1`）同样显示
+3 个必填星号与“带 * 的为必填项。”说明、7 个输入框，作者为空时保存弹出 模组信息无效 / 请填写作者。（`_probe/projinfo_dialog.png`、
+`_probe/projinfo_after.png`）；check_keys 438 使用 / 536 字典 / 缺失 0，FullTest ALL TESTS PASSED（`_probe/fulltest_out_setupinfo.txt`）。
 
 已知差异：不生成 extra/玻璃/内饰/轮胎等非车身材质；自定义车辆 skin part 命名按 `<JBeam>_skin_<skin>`
 规则生成，特殊 mod 需人工核对；编辑器实时预览的视频/GIF 为 ffmpeg 抽取的 12 fps 低分辨率缓存帧

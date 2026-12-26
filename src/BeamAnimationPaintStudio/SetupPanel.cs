@@ -12,6 +12,26 @@ public class SetupPanel : UserControl
 {
     private readonly MainWindow _main;
     private readonly TextBox _name = UiKit.Input("");
+    private readonly TextBox _author = UiKit.Input("");
+    private readonly TextBox _version = UiKit.Input("0.1.0");
+    private readonly TextBox _desc = new TextBox
+    {
+        AcceptsReturn = true,
+        TextWrapping = TextWrapping.Wrap,
+        FontSize = 13,
+        MinHeight = 72,
+        MaxHeight = 140,
+        PlaceholderText = L.T("模组描述（留空时自动生成）"),
+    };
+    private readonly TextBox _tags = UiKit.Input("");
+    private readonly CheckBox _direct = new CheckBox
+    {
+        Content = L.T("允许直接下载（directDownload）"),
+        FontSize = 13,
+        VerticalContentAlignment = VerticalAlignment.Center,
+    };
+    private readonly TextBox _downloadUrl = UiKit.Input("");
+    private readonly TextBox _skin = UiKit.Input("");
     private readonly TextBox _parent = UiKit.Input("");
     private readonly ComboBox _vehicleCombo = UiKit.Combo();
     private readonly ComboBox _variantCombo = UiKit.Combo();
@@ -64,9 +84,27 @@ public class SetupPanel : UserControl
         projectCard.Children.Add(UiKit.H3(L.T("工程信息")));
         var projectForm = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
         projectForm.Children.Add(UiKit.FormRow(L.T("来源"), modeRow, 140, true));
-        projectForm.Children.Add(UiKit.FormRow(L.T("工程名称"), _name, 140, true));
+        projectForm.Children.Add(UiKit.FormRow(L.T("工程名称"), _name, 140, true, 13, null, true));
         projectForm.Children.Add(UiKit.FormRow(L.T("保存位置"), parentRow, 140, true));
         projectCard.Children.Add(projectForm);
+
+        // Mod info card (same fields as the Edit Project Info dialog)
+        _tags.PlaceholderText = L.T("用逗号分隔，例如：Paint, Livery");
+        _skin.PlaceholderText = L.T("留空自动生成 baps_<模组ID>");
+        var modCard = new StackPanel();
+        modCard.Children.Add(UiKit.H3(L.T("模组信息")));
+        var modNote = UiKit.Hint(L.T("这些内容会写入导出模组的 mod_info.json；工程名称、涂装名称同时用于导出文件命名。") + "\n" + L.T("带 * 的为必填项。"));
+        modNote.Margin = new Thickness(0, 2, 0, 10);
+        modCard.Children.Add(modNote);
+        var modForm = new StackPanel();
+        modForm.Children.Add(UiKit.FormRow(L.T("作者"), _author, 140, true, 13, null, true));
+        modForm.Children.Add(UiKit.FormRow(L.T("版本"), _version, 140, true, 13, null, true));
+        modForm.Children.Add(UiKit.FormRow(L.T("描述") + L.T("（选填）"), _desc, 140, true));
+        modForm.Children.Add(UiKit.FormRow(L.T("标签") + L.T("（选填）"), _tags, 140, true));
+        modForm.Children.Add(UiKit.FormRow(L.T("直接下载") + L.T("（选填）"), _direct, 140, true));
+        modForm.Children.Add(UiKit.FormRow(L.T("下载链接") + L.T("（选填）"), _downloadUrl, 140, true));
+        modForm.Children.Add(UiKit.FormRow(L.T("涂装名称") + L.T("（选填）"), _skin, 140, true));
+        modCard.Children.Add(modForm);
 
         // Vehicle & UV card
         var vehicleCard = new StackPanel();
@@ -122,6 +160,7 @@ public class SetupPanel : UserControl
         var panel = UiKit.PageStack();
         panel.Children.Add(header);
         panel.Children.Add(UiKit.Card(projectCard, 20));
+        panel.Children.Add(UiKit.Card(modCard, 20));
         panel.Children.Add(UiKit.Card(vehicleCard, 20));
         panel.Children.Add(actions);
 
@@ -304,6 +343,13 @@ public class SetupPanel : UserControl
         }
 
         string name = (_name.Text ?? "").Trim();
+        if (name.Length == 0)
+        {
+            UiKit.ShowError(_main, L.T("工程名称"), L.T("请填写工程名称。"));
+            return;
+        }
+        if (!ReadModInfo(out string author, out string modVersion, out string description, out string tags,
+                out bool directDownload, out string downloadUrl, out string skinName)) return;
         if (!ValidateProjectNameAndParent(name, out string parent, out string target)) return;
 
         string game = _main.GameDir;
@@ -353,13 +399,43 @@ public class SetupPanel : UserControl
             UvSourceEntry = sv.UvEntry,
             VehicleSource = "",
             TimelineDuration = 5.0,
+            Author = author,
+            ModVersion = modVersion,
+            Description = description,
+            Tags = tags,
+            DirectDownload = directDownload,
+            DownloadUrl = downloadUrl,
             ModId = "baps_" + Guid.NewGuid().ToString("N").Substring(0, 10),
             SkinName = "",
             Layers = new List<Layer>(),
             Export = new ExportSettings(),
         };
-        project.SkinName = project.ModId;
+        project.SkinName = string.IsNullOrWhiteSpace(skinName) ? project.ModId : skinName;
         FinishCreate(project, target);
+    }
+
+    /// <summary>读取并校验模组信息（作者、版本为 mod_info.json 必需项，其余为选填）。</summary>
+    private bool ReadModInfo(out string author, out string version, out string description, out string tags,
+        out bool directDownload, out string downloadUrl, out string skinName)
+    {
+        author = (_author.Text ?? "").Trim();
+        version = (_version.Text ?? "").Trim();
+        description = (_desc.Text ?? "").Trim();
+        tags = (_tags.Text ?? "").Trim();
+        directDownload = _direct.IsChecked == true;
+        downloadUrl = (_downloadUrl.Text ?? "").Trim();
+        skinName = (_skin.Text ?? "").Trim();
+        if (author.Length == 0)
+        {
+            UiKit.ShowError(_main, L.T("模组信息无效"), L.T("请填写作者。"));
+            return false;
+        }
+        if (version.Length == 0)
+        {
+            UiKit.ShowError(_main, L.T("模组信息无效"), L.T("请填写版本。"));
+            return false;
+        }
+        return true;
     }
 
     private bool ValidateProjectNameAndParent(string name, out string parent, out string target)
@@ -429,6 +505,13 @@ public class SetupPanel : UserControl
             return;
         }
         string name = (_name.Text ?? "").Trim();
+        if (name.Length == 0)
+        {
+            UiKit.ShowError(_main, L.T("工程名称"), L.T("请填写工程名称。"));
+            return;
+        }
+        if (!ReadModInfo(out string author, out string modVersion, out string description, out string tags,
+                out bool directDownload, out string downloadUrl, out string skinName)) return;
         if (!ValidateProjectNameAndParent(name, out string parent, out string target)) return;
 
         string uvSrc = (_customUv.Text ?? "").Trim().Trim('"');
@@ -502,12 +585,18 @@ public class SetupPanel : UserControl
             UvSourceEntry = "",
             VehicleSource = pkg,
             TimelineDuration = 5.0,
+            Author = author,
+            ModVersion = modVersion,
+            Description = description,
+            Tags = tags,
+            DirectDownload = directDownload,
+            DownloadUrl = downloadUrl,
             ModId = "baps_" + Guid.NewGuid().ToString("N").Substring(0, 10),
             SkinName = "",
             Layers = new List<Layer>(),
             Export = new ExportSettings(),
         };
-        project.SkinName = project.ModId;
+        project.SkinName = string.IsNullOrWhiteSpace(skinName) ? project.ModId : skinName;
         FinishCreate(project, target);
     }
 

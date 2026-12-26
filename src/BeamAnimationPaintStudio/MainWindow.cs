@@ -725,17 +725,17 @@ public class MainWindow : Window
         var title = UiKit.H3(L.T("模组信息（写入 mod_info.json）"));
         title.Margin = new Thickness(0, 0, 0, 2);
         panel.Children.Add(title);
-        var note = UiKit.Hint(L.T("这些内容会写入导出模组的 mod_info.json；工程名称、涂装名称同时用于导出文件命名。"));
+        var note = UiKit.Hint(L.T("这些内容会写入导出模组的 mod_info.json；工程名称、涂装名称同时用于导出文件命名。") + "\n" + L.T("带 * 的为必填项。"));
         note.Margin = new Thickness(0, 0, 0, 10);
         panel.Children.Add(note);
-        panel.Children.Add(UiKit.FormRow(L.T("工程名称"), nameBox, 96, true));
-        panel.Children.Add(UiKit.FormRow(L.T("作者"), authorBox, 96, true));
-        panel.Children.Add(UiKit.FormRow(L.T("版本"), versionBox, 96, true));
-        panel.Children.Add(UiKit.FormRow(L.T("描述"), descBox, 96, true));
-        panel.Children.Add(UiKit.FormRow(L.T("标签"), tagsBox, 96, true));
-        panel.Children.Add(UiKit.FormRow(L.T("直接下载"), directCheck, 96, true));
-        panel.Children.Add(UiKit.FormRow(L.T("下载链接"), urlBox, 96, true));
-        panel.Children.Add(UiKit.FormRow(L.T("涂装名称"), skinBox, 96, true));
+        panel.Children.Add(UiKit.FormRow(L.T("工程名称"), nameBox, 96, true, 13, null, true));
+        panel.Children.Add(UiKit.FormRow(L.T("作者"), authorBox, 96, true, 13, null, true));
+        panel.Children.Add(UiKit.FormRow(L.T("版本"), versionBox, 96, true, 13, null, true));
+        panel.Children.Add(UiKit.FormRow(L.T("描述") + L.T("（选填）"), descBox, 96, true));
+        panel.Children.Add(UiKit.FormRow(L.T("标签") + L.T("（选填）"), tagsBox, 96, true));
+        panel.Children.Add(UiKit.FormRow(L.T("直接下载") + L.T("（选填）"), directCheck, 96, true));
+        panel.Children.Add(UiKit.FormRow(L.T("下载链接") + L.T("（选填）"), urlBox, 96, true));
+        panel.Children.Add(UiKit.FormRow(L.T("涂装名称") + L.T("（选填）"), skinBox, 96, true));
         var fileHint = UiKit.Hint(L.T("工程文件：") + fullPath);
         fileHint.Margin = new Thickness(0, 4, 0, 0);
         panel.Children.Add(fileHint);
@@ -778,9 +778,21 @@ public class MainWindow : Window
             UiKit.ShowError(this, L.T("工程信息无效"), L.T("工程名称不能为空。"));
             return;
         }
+        string newAuthor = (authorBox.Text ?? "").Trim();
+        if (newAuthor.Length == 0)
+        {
+            UiKit.ShowError(this, L.T("模组信息无效"), L.T("请填写作者。"));
+            return;
+        }
+        string newVersion = (versionBox.Text ?? "").Trim();
+        if (newVersion.Length == 0)
+        {
+            UiKit.ShowError(this, L.T("模组信息无效"), L.T("请填写版本。"));
+            return;
+        }
         p.Name = newName;
-        p.Author = (authorBox.Text ?? "").Trim();
-        p.ModVersion = (versionBox.Text ?? "").Trim();
+        p.Author = newAuthor;
+        p.ModVersion = newVersion;
         p.Description = (descBox.Text ?? "").Trim();
         p.Tags = (tagsBox.Text ?? "").Trim();
         p.DirectDownload = directCheck.IsChecked == true;
