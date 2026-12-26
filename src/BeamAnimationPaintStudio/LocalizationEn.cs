@@ -491,6 +491,8 @@ public static partial class L
         d["选择“跟随系统”时，界面会随 Windows 的深色/浅色应用模式自动切换。"] = "When “Follow system” is selected, the interface switches automatically with the Windows dark/light app mode.";
         d["使用的开源项目"] = "Open-source projects";
         d["关于"] = "About";
+        d["版本 {0} · 由 WinUI 3 驱动"] = "Version {0} · Powered by WinUI 3";
+        d["By Agua123 · 使用 DeepSeek Harness 制作"] = "By Agua123 · Made with DeepSeek Harness";
 
         d["打开工程…"] = "Open project…";
         d["从车辆与 UV 开始创建新的动画涂装工程"] = "Start a new animated paintwork project from a vehicle and its UV map";

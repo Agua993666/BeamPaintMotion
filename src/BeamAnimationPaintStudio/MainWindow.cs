@@ -1011,14 +1011,58 @@ public class MainWindow : Window
     private StackPanel BuildAboutContent()
     {
         var panel = new StackPanel { Spacing = 6 };
-        panel.Children.Add(UiKit.H3(AppState.AppTitle + " 0.1.0"));
+
+        // 顶部：应用图标 + 名称 + 制作信息（居中排列）
+        var hero = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Spacing = 3,
+            Margin = new Thickness(0, 4, 0, 12),
+        };
+        var logo = new Image
+        {
+            Width = 96,
+            Height = 96,
+            Stretch = Stretch.Uniform,
+            IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        string logoPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "app.png");
+        if (System.IO.File.Exists(logoPath)) _ = LoadAboutLogoAsync(logo, logoPath);
+        hero.Children.Add(logo);
+
+        var appName = UiKit.Text(AppState.AppTitle, 24, true);
+        appName.HorizontalAlignment = HorizontalAlignment.Center;
+        hero.Children.Add(appName);
+
+        var powered = UiKit.Hint(L.F("版本 {0} · 由 WinUI 3 驱动", "0.1.0"));
+        powered.TextWrapping = TextWrapping.NoWrap;
+        powered.HorizontalAlignment = HorizontalAlignment.Center;
+        hero.Children.Add(powered);
+
+        var credit = UiKit.Hint(L.T("By Agua123 · 使用 DeepSeek Harness 制作"));
+        credit.TextWrapping = TextWrapping.NoWrap;
+        credit.HorizontalAlignment = HorizontalAlignment.Center;
+        hero.Children.Add(credit);
+        panel.Children.Add(hero);
+
         var head = UiKit.H3(L.T("关于此版本"));
-        head.Margin = new Thickness(0, 8, 0, 2);
+        head.Margin = new Thickness(0, 4, 0, 2);
         panel.Children.Add(head);
         var note = UiKit.Text(L.T(AboutNoteText), 12, false, UiKit.Muted, true);
         note.LineHeight = 20;
         panel.Children.Add(note);
         return panel;
+    }
+
+    private static async Task LoadAboutLogoAsync(Image image, string path)
+    {
+        try
+        {
+            var src = await MediaUtil.LoadImageAsync(path);
+            if (src != null) image.Source = src;
+        }
+        catch { }
     }
 
     private StackPanel BuildOpenSourceContent()
