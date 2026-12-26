@@ -60,9 +60,9 @@ public class EditorPanel : UserControl
     private readonly Dictionary<string, LayerMedia> _medias = new();
 
     // Symmetry (per-layer property; the line is only shown while a mapped layer is being moved)
-    private readonly ComboBox _symModeCombo = UiKit.Combo(170);
-    private readonly ComboBox _symAxisCombo = UiKit.Combo(170);
-    private readonly TextBox _symPosBox = UiKit.Input("50", 90);
+    private readonly ComboBox _symModeCombo = UiKit.Combo();
+    private readonly ComboBox _symAxisCombo = UiKit.Combo();
+    private readonly TextBox _symPosBox = UiKit.Input("50");
     private Grid _symAxisRow = null!, _symPosRow = null!;
     private TextBlock _symHint = null!;
     private readonly List<SymmetryVisual> _symVisuals = new();
@@ -72,24 +72,24 @@ public class EditorPanel : UserControl
     private DispatcherTimer _symLineTimer;
 
     // Right panel
-    private readonly ListBox _layerList = new() { Height = 170, FontSize = 12 };
+    private readonly ListBox _layerList = new() { Height = 170, FontSize = 12, CornerRadius = new CornerRadius(8), Padding = new Thickness(2) };
     private readonly StackPanel _propsPanel = new();
     private readonly TextBox _name = UiKit.Input("");
-    private readonly TextBox _x = UiKit.Input("", 62);
-    private readonly TextBox _y = UiKit.Input("", 62);
-    private readonly TextBox _w = UiKit.Input("", 62);
-    private readonly TextBox _h = UiKit.Input("", 62);
-    private readonly TextBox _start = UiKit.Input("", 62);
-    private readonly TextBox _length = UiKit.Input("", 62);
-    private readonly TextBox _trim = UiKit.Input("", 62);
-    private readonly TextBox _speed = UiKit.Input("", 62);
-    private readonly TextBox _opacity = UiKit.Input("", 62);
+    private readonly TextBox _x = UiKit.Input();
+    private readonly TextBox _y = UiKit.Input();
+    private readonly TextBox _w = UiKit.Input();
+    private readonly TextBox _h = UiKit.Input();
+    private readonly TextBox _start = UiKit.Input();
+    private readonly TextBox _length = UiKit.Input();
+    private readonly TextBox _trim = UiKit.Input();
+    private readonly TextBox _speed = UiKit.Input();
+    private readonly TextBox _opacity = UiKit.Input();
     private readonly CheckBox _chkVisible = new() { Content = L.T("可见"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
     private readonly CheckBox _chkLocked = new() { Content = L.T("锁定"), VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBox _rotation = UiKit.Input("", 62);
+    private readonly TextBox _rotation = UiKit.Input();
     private readonly CheckBox _chkFlipH = new() { Content = L.T("水平镜像"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
     private readonly CheckBox _chkFlipV = new() { Content = L.T("垂直镜像"), VerticalAlignment = VerticalAlignment.Center };
-    private readonly ComboBox _loopCombo = UiKit.Combo(170);
+    private readonly ComboBox _loopCombo = UiKit.Combo();
 
     // Playback / preview
     private DispatcherTimer _playTimer = null!;
@@ -109,13 +109,17 @@ public class EditorPanel : UserControl
     private double _tlWidth = 460;
     private ScrollViewer _tlScroll = null!;
     private double _tlTotal = 1;
+    private enum TimelineDragMode { None, Move, TrimStart, ResizeEnd }
     private Canvas _tlRow = null!;
     private Layer _tlLayer;
-    private Rectangle _tlRect;
-    private Rectangle _tlHandle;
-    private bool _tlResize;
+    private Border _tlFullBar, _tlBar;
+    private Border _tlStartHandle, _tlEndHandle;
+    private TimelineDragMode _tlMode;
     private double _tlGrab;
+    private double _tlEndFixed;
+    private double _tlInitStart, _tlInitLength, _tlInitTrim, _tlInitBase, _tlInitSpeed;
     private bool _tlPushed;
+    private readonly Dictionary<Layer, (Canvas Canvas, Border FullBar, Border Bar, Border StartHandle, Border EndHandle)> _tlParts = new();
     private readonly List<(Canvas Canvas, Rectangle Line)> _playheadMarkers = new();
 
     // History
@@ -455,9 +459,10 @@ public class EditorPanel : UserControl
         viewRow.Children.Add(ZoomBtn("−", () => ZoomBy(1 / 1.25)));
         _zoomLabel = UiKit.Text("100%", 12, false, UiKit.Muted);
         _zoomLabel.VerticalAlignment = VerticalAlignment.Center;
+        _zoomLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _zoomLabel.Margin = new Thickness(0, 0, 4, 0);
-        _zoomLabel.MinWidth = 38;
-        _zoomLabel.TextAlignment = TextAlignment.Right;
+        _zoomLabel.MinWidth = 44;
+        _zoomLabel.TextAlignment = TextAlignment.Center;
         viewRow.Children.Add(_zoomLabel);
         viewRow.Children.Add(ZoomBtn("+", () => ZoomBy(1.25)));
         var fitBtn = ZoomBtn(L.T("适应窗口"), SetFitMode);
@@ -540,7 +545,7 @@ public class EditorPanel : UserControl
         // Timeline
         var tlHead = new WrapPanel { Margin = new Thickness(0, 0, 0, 2), VerticalAlignment = VerticalAlignment.Center };
         tlHead.Children.Add(UiKit.Text(L.T("时间轴"), 14, true, UiKit.Ink));
-        var tlHint = UiKit.Text(L.T("拖动条形改开始时间；拖动右端改长度。"), 11, false, UiKit.Muted);
+        var tlHint = UiKit.Text(L.T("拖动条形移动图层；拖动左端手柄裁剪开始，右端手柄调整结束时间。"), 11, false, UiKit.Muted);
         tlHint.VerticalAlignment = VerticalAlignment.Center;
         tlHint.Margin = new Thickness(10, 0, 0, 0);
         tlHead.Children.Add(tlHint);
@@ -591,8 +596,8 @@ public class EditorPanel : UserControl
         tlControls.Children.Add(tlDurLbl);
         _tlDurationBox.Margin = new Thickness(4, 0, 4, 0);
         _tlDurationBox.VerticalAlignment = VerticalAlignment.Center;
-        _tlDurationBox.Width = 64;
-        tlControls.Children.Add(_tlDurationBox);
+        _tlDurationBox.Width = 72;
+        tlControls.Children.Add(UiKit.Numeric(_tlDurationBox, 0.5, OnApplyTimelineQuiet));
         var applyTl = UiKit.Btn(L.T("应用"), false, OnApplyTimeline);
         applyTl.Margin = new Thickness(0, 0, 0, 0);
         applyTl.Padding = new Thickness(10, 3, 10, 3);
@@ -621,15 +626,26 @@ public class EditorPanel : UserControl
             Child = new StackPanel { Children = { tlHead, tlTransport, tlControls, _tlScroll } },
         };
 
+        toolbar.Margin = new Thickness(0, 0, 0, 6);
+        viewRow.Margin = new Thickness(0);
+        var topBar = new Border
+        {
+            Background = UiKit.CardBg,
+            BorderBrush = UiKit.Line,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10, 8, 10, 8),
+            Margin = new Thickness(0, 0, 0, 8),
+            Child = new StackPanel { Children = { toolbar, viewRow } },
+        };
+
         var leftGrid = new Grid();
-        leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         leftGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetRow(toolbar, 0); leftGrid.Children.Add(toolbar);
-        Grid.SetRow(viewRow, 1); leftGrid.Children.Add(viewRow);
-        Grid.SetRow(canvasHost, 2); leftGrid.Children.Add(canvasHost);
-        Grid.SetRow(timelineCard, 3); leftGrid.Children.Add(timelineCard);
+        Grid.SetRow(topBar, 0); leftGrid.Children.Add(topBar);
+        Grid.SetRow(canvasHost, 1); leftGrid.Children.Add(canvasHost);
+        Grid.SetRow(timelineCard, 2); leftGrid.Children.Add(timelineCard);
         leftGrid.Margin = new Thickness(0, 0, 12, 0);
 
         // Right panel
@@ -640,7 +656,7 @@ public class EditorPanel : UserControl
             Background = UiKit.LayerBg,
             BorderBrush = UiKit.Line,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(8),
             Margin = new Thickness(0, 8, 0, 8),
             Child = _layerList,
         };
@@ -662,25 +678,27 @@ public class EditorPanel : UserControl
         UiKit.Tip(AddListBtn(L.T("移除"), OnRemoveLayer), "Delete");
         AddListBtn(L.T("重新指定素材…"), OnRelocate);
 
-        // Fields
+        // Fields：两列配对排布，所有标签列宽一致，输入框左右边垂直对齐
         _propsPanel.Children.Add(UiKit.H2(L.T("选中图层属性")));
-        _propsPanel.Children.Add(UiKit.FormRow(L.T("名称"), _name, 90, true));
-
+        const double LabelW = 52;
+        const double LabelSize = 12;
         FrameworkElement Pair(FrameworkElement a, FrameworkElement b)
         {
-            var g = new Grid { Margin = new Thickness(0, 0, 0, 2) };
+            var g = new Grid { Margin = new Thickness(0, 0, 0, 2), ColumnSpacing = 8 };
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             Grid.SetColumn(a, 0); g.Children.Add(a);
             Grid.SetColumn(b, 1); g.Children.Add(b);
             return g;
         }
-        _propsPanel.Children.Add(Pair(UiKit.FormRow(L.T("X (%)"), _x, 68), UiKit.FormRow(L.T("Y (%)"), _y, 68)));
-        _propsPanel.Children.Add(Pair(UiKit.FormRow(L.T("宽 (%)"), _w, 68), UiKit.FormRow(L.T("高 (%)"), _h, 68)));
-        _propsPanel.Children.Add(Pair(UiKit.FormRow(L.T("开始(秒)"), _start, 62), UiKit.FormRow(L.T("长度(秒)"), _length, 62)));
-        _propsPanel.Children.Add(Pair(UiKit.FormRow(L.T("裁剪(秒)"), _trim, 62), UiKit.FormRow(L.T("速度(倍)"), _speed, 62)));
-        _propsPanel.Children.Add(UiKit.FormRow(L.T("不透明度(%)"), _opacity, 90));
-        _propsPanel.Children.Add(UiKit.FormRow(L.T("旋转(°)"), _rotation, 90));
+        FrameworkElement NumRow(string label, TextBox box, double step)
+            => UiKit.FormRow(label, UiKit.Numeric(box, step, ApplyFromSpin), LabelW, true, LabelSize);
+        _propsPanel.Children.Add(UiKit.FormRow(L.T("名称"), _name, LabelW, true, LabelSize));
+        _propsPanel.Children.Add(Pair(NumRow(L.T("X (%)"), _x, 0.5), NumRow(L.T("Y (%)"), _y, 0.5)));
+        _propsPanel.Children.Add(Pair(NumRow(L.T("宽 (%)"), _w, 0.5), NumRow(L.T("高 (%)"), _h, 0.5)));
+        _propsPanel.Children.Add(Pair(NumRow(L.T("开始(秒)"), _start, 0.1), NumRow(L.T("长度(秒)"), _length, 0.1)));
+        _propsPanel.Children.Add(Pair(NumRow(L.T("裁剪(秒)"), _trim, 0.1), NumRow(L.T("速度(倍)"), _speed, 0.1)));
+        _propsPanel.Children.Add(Pair(NumRow(L.T("不透明度"), _opacity, 1), NumRow(L.T("旋转(°)"), _rotation, 1)));
 
         var flipRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
         flipRow.Children.Add(_chkFlipH);
@@ -691,7 +709,7 @@ public class EditorPanel : UserControl
         _loopCombo.Items.Add(L.T("循环播放"));
         _loopCombo.Items.Add(L.T("播完停在最后一帧"));
         _loopCombo.SelectedIndex = 0;
-        _propsPanel.Children.Add(UiKit.FormRow(L.T("动画播放"), _loopCombo, 90));
+        _propsPanel.Children.Add(UiKit.FormRow(L.T("动画播放"), _loopCombo, LabelW, true, LabelSize));
 
         _symModeCombo.Items.Clear();
         _symModeCombo.Items.Add(L.T("无"));
@@ -703,9 +721,9 @@ public class EditorPanel : UserControl
         _symAxisCombo.Items.Add(L.T("水平居中（上下对称）"));
         _symAxisCombo.SelectedIndex = 0;
 
-        _propsPanel.Children.Add(UiKit.FormRow(L.T("对称"), _symModeCombo, 90));
-        _symAxisRow = UiKit.FormRow(L.T("对称线"), _symAxisCombo, 90);
-        _symPosRow = UiKit.FormRow(L.T("对称位置(%)"), _symPosBox, 90);
+        _propsPanel.Children.Add(UiKit.FormRow(L.T("对称"), _symModeCombo, LabelW, true, LabelSize));
+        _symAxisRow = UiKit.FormRow(L.T("对称线"), _symAxisCombo, LabelW, true, LabelSize);
+        _symPosRow = UiKit.FormRow(L.T("对称位置"), UiKit.Numeric(_symPosBox, 1, ApplyFromSpin), LabelW, true, LabelSize);
         _symAxisRow.Visibility = Visibility.Collapsed;
         _symPosRow.Visibility = Visibility.Collapsed;
         _propsPanel.Children.Add(_symAxisRow);
@@ -749,7 +767,7 @@ public class EditorPanel : UserControl
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = new Border { Padding = new Thickness(16), Child = rightPanel },
+            Content = new Border { Padding = new Thickness(12), Child = rightPanel },
         };
         var rightCard = new Border
         {
@@ -1794,10 +1812,10 @@ public class EditorPanel : UserControl
 
     private ListBoxItem BuildLayerRow(Layer l)
     {
-        var row = new Grid { Margin = new Thickness(2, 2, 2, 2) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var content = new Grid { Margin = new Thickness(4, 3, 4, 3) };
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var cb = new CheckBox
         {
@@ -1807,7 +1825,7 @@ public class EditorPanel : UserControl
         };
         UiKit.Tip(cb, L.T("显示/隐藏"));
         Grid.SetColumn(cb, 0);
-        row.Children.Add(cb);
+        content.Children.Add(cb);
         cb.Click += (_, __) =>
         {
             if (_syncing) return;
@@ -1834,13 +1852,24 @@ public class EditorPanel : UserControl
         };
         UiKit.Tip(tb, l.SourcePath ?? "");
         Grid.SetColumn(tb, 1);
-        row.Children.Add(tb);
+        content.Children.Add(tb);
+
+        var row = new Grid();
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        row.Children.Add(content);
+        var sep = new Border { Height = 1, Background = UiKit.Line, Margin = new Thickness(6, 0, 6, 0) };
+        Grid.SetRow(sep, 1);
+        row.Children.Add(sep);
+
         var item = new ListBoxItem
         {
             Content = row,
             Tag = l,
             Padding = new Thickness(0),
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            CornerRadius = new CornerRadius(8),
+            Margin = new Thickness(0, 1, 0, 0),
         };
         return item;
     }
@@ -1869,7 +1898,25 @@ public class EditorPanel : UserControl
         _syncing = false;
         RefreshFields();
         UpdateAllVisuals();
-        RebuildTimeline();
+        RefreshTimelineSelection();
+    }
+
+    private void RefreshTimelineSelection()
+    {
+        foreach (var kv in _tlParts)
+        {
+            var l = kv.Key;
+            var p = kv.Value;
+            bool selected = ReferenceEquals(l, _selected);
+            p.FullBar.Background = selected ? UiKit.Brush("#9DB8F0") : UiKit.Brush("#DCE4F3");
+            p.FullBar.Opacity = l.Visible ? 1 : 0.35;
+            p.Bar.Background = selected ? UiKit.Accent : UiKit.Brush("#9DB8F0");
+            p.Bar.Opacity = l.Visible ? 1 : 0.4;
+            p.StartHandle.BorderBrush = selected ? UiKit.Accent : UiKit.Brush("#8EA6CC");
+            p.EndHandle.BorderBrush = selected ? UiKit.Accent : UiKit.Brush("#8EA6CC");
+            p.StartHandle.Opacity = l.Visible ? 1 : 0.5;
+            p.EndHandle.Opacity = l.Visible ? 1 : 0.5;
+        }
     }
 
     private void ClearSelection()
@@ -1882,7 +1929,7 @@ public class EditorPanel : UserControl
         _syncing = false;
         RefreshFields();
         UpdateAllVisuals();
-        RebuildTimeline();
+        RefreshTimelineSelection();
     }
 
     private void RefreshFields()
@@ -2044,30 +2091,36 @@ public class EditorPanel : UserControl
 
     // ---------------------------------------------------------------- Fields / layer ops
 
-    private bool TryParseNum(TextBox tb, string label, out double v)
+    private bool TryParseNum(TextBox tb, string label, out double v, bool showErrors = true)
     {
         v = 0;
         string s = (tb.Text ?? "").Trim();
         if (s.Length == 0)
         {
-            UiKit.ShowError(_main, L.T("输入无效"), L.F("{0} 不能为空。", label));
+            if (showErrors) UiKit.ShowError(_main, L.T("输入无效"), L.F("{0} 不能为空。", label));
             return false;
         }
         if (!(double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v) ||
               double.TryParse(s, NumberStyles.Float, CultureInfo.CurrentCulture, out v)))
         {
-            UiKit.ShowError(_main, L.T("输入无效"), L.F("{0} 不是有效数字：{1}", label, s));
+            if (showErrors) UiKit.ShowError(_main, L.T("输入无效"), L.F("{0} 不是有效数字：{1}", label, s));
             return false;
         }
         if (double.IsNaN(v) || double.IsInfinity(v))
         {
-            UiKit.ShowError(_main, L.T("输入无效"), L.F("{0} 不是有效数字：{1}", label, s));
+            if (showErrors) UiKit.ShowError(_main, L.T("输入无效"), L.F("{0} 不是有效数字：{1}", label, s));
             return false;
         }
         return true;
     }
 
     private void OnApplyFields() => TryApplyFields(true);
+
+    private void ApplyFromSpin()
+    {
+        if (_selected == null) return;
+        TryApplyFields(false);
+    }
 
     private bool TryApplyFields(bool showErrors)
     {
@@ -2079,11 +2132,11 @@ public class EditorPanel : UserControl
             if (showErrors) UiKit.ShowError(_main, L.T("输入无效"), L.T("名称不能为空。"));
             return false;
         }
-        if (!TryParseNum(_x, L.T("X (%)"), out var px) || !TryParseNum(_y, L.T("Y (%)"), out var py) ||
-            !TryParseNum(_w, L.T("宽 (%)"), out var pw) || !TryParseNum(_h, L.T("高 (%)"), out var ph) ||
-            !TryParseNum(_start, L.T("开始(秒)"), out var st) || !TryParseNum(_length, L.T("长度(秒)"), out var len) ||
-            !TryParseNum(_trim, L.T("裁剪(秒)"), out var tr) || !TryParseNum(_speed, L.T("速度(倍)"), out var sp) ||
-            !TryParseNum(_opacity, L.T("不透明度(%)"), out var op) || !TryParseNum(_rotation, L.T("旋转(°)"), out var rot)) return false;
+        if (!TryParseNum(_x, L.T("X (%)"), out var px, showErrors) || !TryParseNum(_y, L.T("Y (%)"), out var py, showErrors) ||
+            !TryParseNum(_w, L.T("宽 (%)"), out var pw, showErrors) || !TryParseNum(_h, L.T("高 (%)"), out var ph, showErrors) ||
+            !TryParseNum(_start, L.T("开始(秒)"), out var st, showErrors) || !TryParseNum(_length, L.T("长度(秒)"), out var len, showErrors) ||
+            !TryParseNum(_trim, L.T("裁剪(秒)"), out var tr, showErrors) || !TryParseNum(_speed, L.T("速度(倍)"), out var sp, showErrors) ||
+            !TryParseNum(_opacity, L.T("不透明度(%)"), out var op, showErrors) || !TryParseNum(_rotation, L.T("旋转(°)"), out var rot, showErrors)) return false;
 
         double nx = px / 100.0;
         double ny = py / 100.0;
@@ -2102,7 +2155,7 @@ public class EditorPanel : UserControl
         bool nFlipV = _chkFlipV.IsChecked == true;
         bool nLoop = _loopCombo.SelectedIndex != 1;
 
-        if (!TryParseNum(_symPosBox, L.T("对称位置(%)"), out var spos)) return false;
+        if (!TryParseNum(_symPosBox, L.T("对称位置(%)"), out var spos, showErrors)) return false;
         double npos = Clamp(spos / 100.0, 0, 1);
         int symIdx = _symModeCombo.SelectedIndex;
         string nmode = symIdx == 1 ? SymmetryUtil.ModeMap : "";
@@ -2176,26 +2229,30 @@ public class EditorPanel : UserControl
         UpdateTotalInfo();
     }
 
-    private void OnApplyTimeline()
+    private void OnApplyTimeline() => OnApplyTimeline(true);
+
+    private void OnApplyTimelineQuiet() => OnApplyTimeline(false);
+
+    private void OnApplyTimeline(bool showErrors)
     {
         double cur = _p.TimelineDuration;
-        if (!TryParseNum(_tlDurationBox, L.T("总时长(秒)"), out var v)) return;
+        if (!TryParseNum(_tlDurationBox, L.T("总时长(秒)"), out var v, showErrors)) return;
         if (v < 0.05 || v > 1800)
         {
-            UiKit.ShowError(_main, L.T("输入无效"), L.T("工程总时长必须在 0.05 到 1800 秒之间。"));
+            if (showErrors) UiKit.ShowError(_main, L.T("输入无效"), L.T("工程总时长必须在 0.05 到 1800 秒之间。"));
             return;
         }
         double nv = v;
         if (Math.Abs(nv - cur) < 1e-9)
         {
-            _tlDurationBox.Text = Fm(cur);
+            if (showErrors) _tlDurationBox.Text = Fm(cur);
             return;
         }
         PushHistory();
         _p.TimelineDuration = nv;
         if (_currentTime > nv) _currentTime = nv;
         RebuildAll();
-        SetStatus(L.T("已更新时间轴总时长。"));
+        if (showErrors) SetStatus(L.T("已更新时间轴总时长。"));
     }
 
     private void OnRemoveLayer()
@@ -2440,19 +2497,59 @@ public class EditorPanel : UserControl
 
     // ---------------------------------------------------------------- Timeline
 
+    // 时间轴几何：亮条=可见段 [Start, Start+Length]；FullBar=完整元素范围（含被裁剪的源素材部分，AE 风格）
+    private void TimelineGeometry(Layer l, double total, out double left, out double w, out double fullLeft, out double fullW)
+    {
+        double start = Clamp(l.Start, 0, total);
+        double dur = Math.Max(0.05, l.Length);
+        double end = Math.Min(total, start + dur);
+        left = start / total * _tlWidth;
+        w = Math.Max(10, (end - start) / total * _tlWidth);
+        fullLeft = left;
+        fullW = w;
+        if (l.BaseDuration > 0 && l.Speed > 0)
+        {
+            double speed = Math.Max(0.05, l.Speed);
+            double base0 = l.Start - Math.Max(0, l.TrimStart) / speed;
+            double fullEnd = base0 + l.BaseDuration / speed;
+            double fl = Clamp(base0, 0, total) / total * _tlWidth;
+            double fr = Clamp(fullEnd, 0, total) / total * _tlWidth;
+            fullLeft = Math.Min(fl, left);
+            fullW = Math.Max(10, Math.Max(fr, left + w) - fullLeft);
+        }
+    }
+
+    private void UpdateTimelineBarGeometry(Layer l)
+    {
+        if (_tlRow == null || l == null) return;
+        TimelineGeometry(l, _tlTotal, out double left, out double w, out double fullLeft, out double fullW);
+        if (_tlFullBar != null) { Canvas.SetLeft(_tlFullBar, fullLeft); _tlFullBar.Width = fullW; }
+        if (_tlBar != null) { Canvas.SetLeft(_tlBar, left); _tlBar.Width = w; }
+        if (_tlStartHandle != null) Canvas.SetLeft(_tlStartHandle, Math.Max(0, left - 5));
+        if (_tlEndHandle != null) Canvas.SetLeft(_tlEndHandle, Math.Max(0, Math.Min(_tlWidth - 10, left + w - 5)));
+    }
+
     private void RebuildTimeline()
     {
         _tlRows.Children.Clear();
+        _tlParts.Clear();
         _playheadMarkers.Clear();
         _tlTotal = Math.Max(0.1, Timing.Total(_p));
         double total = _tlTotal;
 
-        // Ruler
+        // Ruler：按可用宽度选步长并跳过会重叠的标签
         var rulerRow = new Grid();
         rulerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
         rulerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var rulerCanvas = new Canvas { Width = _tlWidth, Height = 16 };
-        double step = total <= 10 ? 0.5 : total <= 30 ? 1 : total <= 120 ? 5 : 10;
+        double[] steps = { 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 20, 30, 60 };
+        double maxLabels = Math.Max(2, _tlWidth / 42.0);
+        double step = steps[^1];
+        foreach (var s in steps)
+        {
+            if (total / s <= maxLabels) { step = s; break; }
+        }
+        double lastRight = double.NegativeInfinity;
         for (double t = 0; t <= total + 1e-6; t += step)
         {
             double x = t / total * _tlWidth;
@@ -2460,15 +2557,21 @@ public class EditorPanel : UserControl
             Canvas.SetLeft(tick, x);
             Canvas.SetTop(tick, 10);
             rulerCanvas.Children.Add(tick);
+            string txt = t.ToString("0.#", CultureInfo.InvariantCulture) + "s";
+            double lw = txt.Length * 5.0 + 4;
+            double lx = Math.Min(x + 2, _tlWidth - lw);
+            if (lx < 0) lx = 0;
+            if (lx < lastRight + 2) continue;
             var lbl = new TextBlock
             {
-                Text = t.ToString("0.#", CultureInfo.InvariantCulture) + "s",
+                Text = txt,
                 FontSize = 9,
                 Foreground = UiKit.Muted,
             };
-            Canvas.SetLeft(lbl, Math.Min(_tlWidth - 28, x + 2));
+            Canvas.SetLeft(lbl, lx);
             Canvas.SetTop(lbl, 0);
             rulerCanvas.Children.Add(lbl);
+            lastRight = lx + lw;
         }
         var rulerMarker = new Rectangle { Width = 2, Height = 16, Fill = UiKit.Brush("#FF6A00"), IsHitTestVisible = false };
         Canvas.SetTop(rulerMarker, 0);
@@ -2499,55 +2602,76 @@ public class EditorPanel : UserControl
             var canvas = new Canvas
             {
                 Width = _tlWidth,
-                Height = 18,
+                Height = 24,
                 Background = new SolidColorBrush(Colors.Transparent),
                 Tag = l,
             };
             Grid.SetColumn(canvas, 1);
             row.Children.Add(canvas);
 
-            double start = Clamp(l.Start, 0, total);
-            double dur = Math.Max(0.05, l.Length);
-            double end = Math.Min(total, start + dur);
-            double w = Math.Max(3, (end - start) / total * _tlWidth);
-            double left = start / total * _tlWidth;
+            TimelineGeometry(l, total, out double left, out double w, out double fullLeft, out double fullW);
+            bool selected = ReferenceEquals(l, _selected);
 
-            var rect = new Rectangle
+            // 完整元素条（含被裁剪部分，暗淡显示），位于亮条之下且不参与命中
+            var fullBar = new Border
             {
-                Height = 12,
+                Height = 16,
+                Width = fullW,
+                CornerRadius = new CornerRadius(8),
+                Background = selected ? UiKit.Brush("#9DB8F0") : UiKit.Brush("#DCE4F3"),
+                Opacity = l.Visible ? 1 : 0.35,
+                IsHitTestVisible = false,
+            };
+            Canvas.SetLeft(fullBar, fullLeft);
+            Canvas.SetTop(fullBar, 4);
+            canvas.Children.Add(fullBar);
+
+            var bar = new Border
+            {
+                Height = 16,
                 Width = w,
-                RadiusX = 3,
-                RadiusY = 3,
-                Fill = ReferenceEquals(l, _selected) ? UiKit.Accent : UiKit.Brush("#9DB8F0"),
+                CornerRadius = new CornerRadius(8),
+                Background = selected ? UiKit.Accent : UiKit.Brush("#9DB8F0"),
                 Opacity = l.Visible ? 1 : 0.4,
                 Tag = l,
             };
-            UiKit.Tip(rect, l.Name + "  ·  " + L.F("开始 {0:0.##} 秒", l.Start) + "  ·  " + L.F("时长 {0:0.##} 秒", dur));
-            Canvas.SetLeft(rect, left);
-            Canvas.SetTop(rect, 2);
-            canvas.Children.Add(rect);
+            UiKit.Tip(bar, l.Name + "  ·  " + L.F("开始 {0:0.##} 秒", l.Start) + "  ·  " + L.F("时长 {0:0.##} 秒", Math.Max(0.05, l.Length)));
+            Canvas.SetLeft(bar, left);
+            Canvas.SetTop(bar, 4);
+            canvas.Children.Add(bar);
 
-            var handle = new Rectangle
+            Border MakeHandle()
             {
-                Height = 12,
-                Width = 6,
-                Fill = new SolidColorBrush(Colors.White),
-                Stroke = UiKit.Muted,
-                StrokeThickness = 1,
-                Opacity = 0.95,
-                Tag = l,
-            };
-            Canvas.SetLeft(handle, Math.Max(0, left + w - 6));
-            Canvas.SetTop(handle, 2);
-            canvas.Children.Add(handle);
+                var h = new Border
+                {
+                    Width = 10,
+                    Height = 20,
+                    CornerRadius = new CornerRadius(5),
+                    Background = new SolidColorBrush(Colors.White),
+                    BorderBrush = selected ? UiKit.Accent : UiKit.Brush("#8EA6CC"),
+                    BorderThickness = new Thickness(1),
+                    Opacity = l.Visible ? 1 : 0.5,
+                    Tag = l,
+                };
+                Canvas.SetTop(h, 2);
+                return h;
+            }
+            var startHandle = MakeHandle();
+            var endHandle = MakeHandle();
+            Canvas.SetLeft(startHandle, Math.Max(0, left - 5));
+            Canvas.SetLeft(endHandle, Math.Max(0, Math.Min(_tlWidth - 10, left + w - 5)));
+            canvas.Children.Add(startHandle);
+            canvas.Children.Add(endHandle);
 
-            var marker = new Rectangle { Width = 2, Height = 18, Fill = UiKit.Brush("#FF6A00"), IsHitTestVisible = false };
+            var marker = new Rectangle { Width = 2, Height = 24, Fill = UiKit.Brush("#FF6A00"), IsHitTestVisible = false };
             Canvas.SetTop(marker, 0);
             canvas.Children.Add(marker);
             _playheadMarkers.Add((canvas, marker));
+            _tlParts[l] = (canvas, fullBar, bar, startHandle, endHandle);
 
-            rect.PointerPressed += (s, e) => TimelineBarDown(l, canvas, rect, handle, false, e);
-            handle.PointerPressed += (s, e) => TimelineBarDown(l, canvas, rect, handle, true, e);
+            bar.PointerPressed += (s, e) => TimelineBarDown(l, TimelineDragMode.Move, e);
+            startHandle.PointerPressed += (s, e) => TimelineBarDown(l, TimelineDragMode.TrimStart, e);
+            endHandle.PointerPressed += (s, e) => TimelineBarDown(l, TimelineDragMode.ResizeEnd, e);
             canvas.PointerMoved += TimelineMouseMove;
             canvas.PointerReleased += TimelineMouseUp;
             canvas.PointerPressed += (s, e) =>
@@ -2558,20 +2682,31 @@ public class EditorPanel : UserControl
         }
     }
 
-    private void TimelineBarDown(Layer layer, Canvas row, Rectangle rect, Rectangle handle, bool resize, PointerRoutedEventArgs e)
+
+    private void TimelineBarDown(Layer layer, TimelineDragMode mode, PointerRoutedEventArgs e)
     {
-        if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
-        SelectLayer(layer);
-        _tlRow = row;
-        _tlLayer = layer;
-        _tlRect = rect;
-        _tlHandle = handle;
-        _tlResize = resize;
+        if (!_tlParts.TryGetValue(layer, out var cur)) return;
+        if (!e.GetCurrentPoint(cur.Canvas).Properties.IsLeftButtonPressed) return;
+        if (!ReferenceEquals(layer, _selected)) SelectLayer(layer);
         _tlTotal = Math.Max(0.1, Timing.Total(_p));
+        if (!_tlParts.TryGetValue(layer, out var parts)) return;
+        _tlRow = parts.Canvas;
+        _tlLayer = layer;
+        _tlFullBar = parts.FullBar;
+        _tlBar = parts.Bar;
+        _tlStartHandle = parts.StartHandle;
+        _tlEndHandle = parts.EndHandle;
+        _tlMode = mode;
         _tlPushed = false;
-        var pos = e.GetCurrentPoint(row).Position;
-        _tlGrab = resize ? 0 : pos.X - Clamp(layer.Start, 0, _tlTotal) / _tlTotal * _tlWidth;
-        row.CapturePointer(e.Pointer);
+        _tlEndFixed = layer.Start + Math.Max(0.05, layer.Length);
+        _tlInitStart = layer.Start;
+        _tlInitLength = layer.Length;
+        _tlInitTrim = Math.Max(0, layer.TrimStart);
+        _tlInitBase = layer.BaseDuration;
+        _tlInitSpeed = Math.Max(0.05, layer.Speed);
+        var pos = e.GetCurrentPoint(_tlRow).Position;
+        _tlGrab = mode == TimelineDragMode.Move ? pos.X - Clamp(layer.Start, 0, _tlTotal) / _tlTotal * _tlWidth : 0;
+        bool cap = _tlRow.CapturePointer(e.Pointer);
         e.Handled = true;
     }
 
@@ -2586,7 +2721,45 @@ public class EditorPanel : UserControl
         double x = e.GetCurrentPoint(_tlRow).Position.X;
         var l = _tlLayer;
         double total = _tlTotal;
-        if (_tlResize)
+        if (_tlMode == TimelineDragMode.TrimStart)
+        {
+            double speed = _tlInitSpeed;
+            double maxStartByEnd = Math.Max(0, _tlEndFixed - 0.05);
+            double targetStart = Clamp(x / _tlWidth * total, 0, total);
+            if (_tlInitBase > 0)
+            {
+                // 左柄 = 裁剪开始（AE 式）：拖动直接改 TrimStart，元素完整范围左端不动，
+                // 被裁掉的部分在时间条上以暗淡色保留，向左拖回即可恢复。
+                double minStart = Math.Max(0, _tlInitStart - _tlInitTrim / speed);
+                targetStart = Clamp(targetStart, minStart, Math.Max(minStart, maxStartByEnd));
+                double maxTrim = Math.Max(0, _tlInitBase - 0.001);
+                double trim = _tlInitTrim + (targetStart - _tlInitStart) * speed;
+                trim = Clamp(trim, 0, maxTrim);
+                double ns = _tlInitStart + (trim - _tlInitTrim) / speed;
+                ns = Clamp(ns, 0, maxStartByEnd);
+                double nl = Clamp(_tlEndFixed - ns, 0.05, 1800);
+                if (Math.Abs(trim - l.TrimStart) > 1e-9 || Math.Abs(ns - l.Start) > 1e-9 || Math.Abs(nl - l.Length) > 1e-9)
+                {
+                    if (!_tlPushed) { PushHistory(); _tlPushed = true; }
+                    l.TrimStart = trim;
+                    l.Start = ns;
+                    l.Length = nl;
+                }
+            }
+            else
+            {
+                // 静态图没有源素材可裁，左柄只收短可见起点（End 固定）
+                double ns = Clamp(targetStart, _tlInitStart, Math.Max(_tlInitStart, maxStartByEnd));
+                double nl = Clamp(_tlEndFixed - ns, 0.05, 1800);
+                if (Math.Abs(ns - l.Start) > 1e-9 || Math.Abs(nl - l.Length) > 1e-9)
+                {
+                    if (!_tlPushed) { PushHistory(); _tlPushed = true; }
+                    l.Start = ns;
+                    l.Length = nl;
+                }
+            }
+        }
+        else if (_tlMode == TimelineDragMode.ResizeEnd)
         {
             double len = Clamp(x / _tlWidth * total - l.Start, 0.05, 1800);
             if (len != l.Length)
@@ -2606,14 +2779,7 @@ public class EditorPanel : UserControl
         }
 
         // Update bar geometry live.
-        double start = Clamp(l.Start, 0, total);
-        double dur = Math.Max(0.05, l.Length);
-        double end = Math.Min(total, start + dur);
-        double left = start / total * _tlWidth;
-        double w = Math.Max(3, (end - start) / total * _tlWidth);
-        Canvas.SetLeft(_tlRect, left);
-        _tlRect.Width = w;
-        Canvas.SetLeft(_tlHandle, Math.Max(0, left + w - 6));
+        UpdateTimelineBarGeometry(l);
         RefreshGeometryFields();
         UpdateTotalInfo();
         ApplyTimeToAll();
@@ -2629,8 +2795,8 @@ public class EditorPanel : UserControl
     {
         if (_tlLayer == null) return;
         if (sender is UIElement el && el.PointerCaptures != null && el.PointerCaptures.Count > 0) el.ReleasePointerCaptures();
-        var row = _tlLayer;
-        _tlLayer = null; _tlRect = null; _tlHandle = null; _tlRow = null;
+        _tlLayer = null; _tlFullBar = null; _tlBar = null; _tlStartHandle = null; _tlEndHandle = null; _tlRow = null;
+        _tlMode = TimelineDragMode.None;
         bool pushed = _tlPushed;
         _tlPushed = false;
         RebuildTimeline();

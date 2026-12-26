@@ -27,6 +27,7 @@ public static partial class L
         d["变体："] = "Variant: ";
         d["变体类型："] = "Variant type: ";
         d["不透明度(%)"] = "Opacity (%)";
+        d["不透明度"] = "Opacity";
         d["不支持的素材"] = "Unsupported media";
         d["不支持的素材格式。"] = "Unsupported media format.";
         d["裁剪(秒)"] = "Trim (s)";
@@ -330,6 +331,8 @@ public static partial class L
         d["图层“{0}”的源文件不存在，无法生成预览。"] = "Source file for layer \"{0}\" does not exist; cannot generate preview.";
         d["图层“{0}”的源文件不存在：\n{1}\n请重新指定素材或移除该图层。"] = "Source file for layer \"{0}\" does not exist:\n{1}\nReassign the media or remove the layer.";
         d["拖动条形改开始时间；拖动右端改长度。"] = "Drag bars to change start time; drag the right edge to change length.";
+        d["拖动条形移动图层；拖动两端手柄调整开始与结束时间。"] = "Drag the bar to move the layer; drag either end handle to adjust start and end times.";
+        d["拖动条形移动图层；拖动左端手柄裁剪开始，右端手柄调整结束时间。"] = "Drag the bar to move the layer; drag the left handle to trim the start, and the right handle to adjust the end time.";
         d["未能生成任何材质（车辆 {0}）。"] = "Failed to generate any materials (vehicle {0}).";
         d["未找到 FFmpeg（ffmpeg.exe），无法生成预览动画。"] = "FFmpeg (ffmpeg.exe) was not found; cannot generate a preview animation.";
         d["未找到 FFmpeg（ffmpeg.exe），无法转码视频。"] = "FFmpeg (ffmpeg.exe) was not found; cannot transcode video.";
@@ -462,6 +465,7 @@ public static partial class L
         d["映射"] = "Map";
         d["克隆"] = "Clone";
         d["对称位置(%)"] = "Symmetry position (%)";
+        d["对称位置"] = "Symmetry position";
         d["对称：映射时镜像随本体联动，移动/缩放本层时显示对称线，导出时多生成一份镜像；克隆是按当前对称线和位置生成一个独立图层的动作，完成后两层互不关联。"] = "Symmetry: in map mode the mirror follows this layer; the symmetry line appears while moving or resizing this layer, and export adds one mirrored copy. Clone is a one-shot action that creates an independent layer from the current symmetry line and position; afterwards the two layers are unrelated.";
         d["首页"] = "Home";
         d["导出"] = "Export";

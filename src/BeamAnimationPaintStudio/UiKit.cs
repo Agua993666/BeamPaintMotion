@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Input;
@@ -342,6 +343,111 @@ public static class UiKit
         return t;
     }
 
+    private static void CollapseClearButton(DependencyObject root)
+    {
+        int n = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < n; i++)
+        {
+            var c = VisualTreeHelper.GetChild(root, i);
+            if (c is FrameworkElement fe && (fe.Name == "DeleteButton" || fe.Name == "ClearButton"))
+            {
+                fe.Visibility = Visibility.Collapsed;
+                continue;
+            }
+            CollapseClearButton(c);
+        }
+    }
+
+    // WinUI NumberBox 风格：输入框获得焦点时右侧出现上下箭头，点击按步长微调数值。
+    public static Grid Numeric(TextBox input, double step, Action onStep = null)
+    {
+        var root = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(input, 0);
+        root.Children.Add(input);
+
+        Button Arrow(string glyph, double delta)
+        {
+            var b = new Button
+            {
+                Width = 20,
+                Height = 11,
+                MinWidth = 0,
+                MinHeight = 0,
+                Padding = new Thickness(0),
+                BorderThickness = new Thickness(0),
+                Background = new SolidColorBrush(Colors.Transparent),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                IsTabStop = false,
+            };
+            b.Content = new FontIcon { Glyph = glyph, FontSize = 8, Foreground = Muted };
+            b.Click += (_, __) =>
+            {
+                string s = (input.Text ?? "").Trim();
+                double v;
+                if (!(double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v) ||
+                      double.TryParse(s, NumberStyles.Float, CultureInfo.CurrentCulture, out v))) return;
+                v += delta;
+                if (Math.Abs(v) < 1e-9) v = 0;
+                input.Text = v.ToString("0.####", CultureInfo.InvariantCulture);
+                onStep?.Invoke();
+                input.Focus(FocusState.Programmatic);
+            };
+            return b;
+        }
+
+        var stack = new StackPanel { Orientation = Orientation.Vertical, VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
+        stack.Children.Add(Arrow("\uE70E", step));
+        stack.Children.Add(Arrow("\uE70D", -step));
+
+        var frame = new Border
+        {
+            BorderBrush = ControlLine,
+            BorderThickness = new Thickness(1, 0, 0, 0),
+            Background = CardBg,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Margin = new Thickness(0, 2, 2, 2),
+            Visibility = Visibility.Collapsed,
+            Child = stack,
+        };
+        bool pointerInFrame = false;
+        bool arrowsShown = false;
+        input.Loaded += (_, __) => CollapseClearButton(input);
+        void ShowArrows(bool on)
+        {
+            if (on == arrowsShown) return;
+            arrowsShown = on;
+            frame.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        }
+        frame.PointerEntered += (_, __) => pointerInFrame = true;
+        frame.PointerExited += (_, __) =>
+        {
+            pointerInFrame = false;
+            if (input.FocusState == FocusState.Unfocused) ShowArrows(false);
+        };
+        Grid.SetColumn(frame, 1);
+        root.Children.Add(frame);
+
+        input.GotFocus += (_, __) =>
+        {
+            CollapseClearButton(input);
+            input.DispatcherQueue?.TryEnqueue(() => CollapseClearButton(input));
+            ShowArrows(true);
+        };
+        input.TextChanged += (_, __) => CollapseClearButton(input);
+        input.LostFocus += (_, __) =>
+        {
+            if (input.FocusState != FocusState.Unfocused) return;
+            if (pointerInFrame) return;
+            ShowArrows(false);
+        };
+        return root;
+    }
+
     public static ComboBox Combo(double width = double.NaN)
     {
         var c = new ComboBox
@@ -394,12 +500,12 @@ public static class UiKit
 
     public static StackPanel HStack(params UIElement[] children) => HStack(8, children);
 
-    public static Grid FormRow(string label, UIElement control, double labelWidth = 118, bool stretch = false)
+    public static Grid FormRow(string label, UIElement control, double labelWidth = 118, bool stretch = false, double labelSize = 13)
     {
         var g = new Grid { Margin = new Thickness(0, 0, 0, 10) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelWidth) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var lbl = Text(label, 13);
+        var lbl = Text(label, labelSize);
         lbl.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(lbl, 0);
         g.Children.Add(lbl);
