@@ -421,6 +421,7 @@ public class MainWindow : Window
 
         string page = "path";
         ContentDialog dlg = null;
+        Grid pageHost = null;
         StackPanel pagePanel = null;
 
         void AddHeader(string text)
@@ -435,10 +436,16 @@ public class MainWindow : Window
             pagePanel.Children.Add(t);
         }
 
-        void BuildPage()
+        void BuildPage(bool animate = false, bool forward = true)
         {
-            if (pagePanel == null) return;
-            pagePanel.Children.Clear();
+            if (pageHost == null) return;
+            var old = pagePanel != null && ReferenceEquals(pagePanel.Parent, pageHost) ? pagePanel : null;
+            for (int i = pageHost.Children.Count - 1; i >= 0; i--)
+            {
+                if (!ReferenceEquals(pageHost.Children[i], old)) pageHost.Children.RemoveAt(i);
+            }
+            var panel = new StackPanel { Spacing = 10 };
+            pagePanel = panel;
             if (page == "path")
             {
                 AddHeader(L.T("路径调整"));
@@ -558,6 +565,37 @@ public class MainWindow : Window
             {
                 pagePanel.Children.Add(BuildAboutContent());
             }
+
+            TimeSpan duration = TimeSpan.FromMilliseconds(PageTransitionMs);
+            if (animate && old != null)
+            {
+                int dir = forward ? 1 : -1;
+                panel.Opacity = 0;
+                panel.Translation = new Vector3(dir * PageSlideDistance, 0, 0);
+                panel.OpacityTransition = new ScalarTransition { Duration = duration };
+                panel.TranslationTransition = new Vector3Transition { Duration = duration };
+                pageHost.Children.Add(panel);
+                panel.Loaded += (_, __) =>
+                {
+                    panel.Opacity = 1;
+                    panel.Translation = Vector3.Zero;
+                };
+                old.OpacityTransition = new ScalarTransition { Duration = duration };
+                old.TranslationTransition = new Vector3Transition { Duration = duration };
+                old.Opacity = 0;
+                old.Translation = new Vector3(-dir * 24, 0, 0);
+                var outgoing = old;
+                DispatcherQueue.TryEnqueue(async () =>
+                {
+                    await Task.Delay(280);
+                    if (ReferenceEquals(outgoing.Parent, pageHost)) pageHost.Children.Remove(outgoing);
+                });
+            }
+            else
+            {
+                pageHost.Children.Clear();
+                pageHost.Children.Add(panel);
+            }
         }
 
         Grid BuildRoot()
@@ -596,26 +634,34 @@ public class MainWindow : Window
             AddItem("opensource", L.T("使用的开源项目"), Symbol.Document);
             AddItem("about", L.T("关于"), Symbol.Message);
 
-            pagePanel = new StackPanel { Spacing = 10 };
+            pageHost = new Grid();
+            pageHost.SizeChanged += (_, e) =>
+            {
+                pageHost.Clip = new RectangleGeometry { Rect = new Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
+            };
+            pagePanel = null;
             BuildPage();
 
+            if (selectRow != null) list.SelectedItem = selectRow;
+            string[] order = { "path", "window", "lang", "theme", "opensource", "about" };
             list.SelectionChanged += (_, __) =>
             {
-                if (pagePanel == null) return;
+                if (pageHost == null) return;
                 if (list.SelectedItem is ListViewItem li && li.Tag is string key)
                 {
+                    if (key == page) return;
+                    bool forward = Array.IndexOf(order, key) >= Array.IndexOf(order, page);
                     page = key;
-                    BuildPage();
+                    BuildPage(true, forward);
                 }
             };
-            if (selectRow != null) list.SelectedItem = selectRow;
 
             var sv = new ScrollViewer
             {
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 Padding = new Thickness(20, 0, 8, 0),
-                Content = pagePanel,
+                Content = pageHost,
             };
             var root = new Grid { Width = 780, Height = 500 };
             root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(176) });

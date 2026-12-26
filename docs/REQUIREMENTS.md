@@ -405,6 +405,12 @@ FFmpeg 检测与自动下载复查（175% DPI，隔离构建临时让检测只�
 点击标题栏返回按钮回到主页时方向相反（`_probe/pt_back_tile.png`），动画时长 240ms（`_probe/pt_pagetrans.gif` 为录制回放）；
 同一页面原地刷新不播放动画；check_keys 447/544/0，FullTest 输出 `_probe/fulltest_out_pagetrans.txt`。
 
+设置弹窗选项卡切换动画复查（`_probe/t_settingtrans.ps1`，隔离版 `_probe/build_settingtrans`，175% DPI）：
+路径调整 → 窗口 → 个性化（向后一类）与 个性化 → 路径调整（向前一类）的过渡中帧可见新旧内容交叉淡入并分别向左/向右位移
+（定稿 `_probe/st_settings_path.png`、`st_settings_window.png`、`st_settings_theme.png`、`st_settings_path2.png`；过渡帧 `st_win_03.png`、`st_win_04.png`、`st_theme_04.png`、`st_back_04.png`）；
+按 4px 步长抽样与切换前后定稿逐帧比对，过渡帧同时与两张定稿存在差异（如 `st_win_04` vsBefore=6256 vsAfter=3144、`st_theme_04` vsBefore=2212 vsAfter=1160、`st_back_04` vsBefore=2968 vsAfter=1584），定稿帧与目标一致（vsAfter=0）；
+各分类文案正确（“新建工程将从这里设置的游戏目录扫描车型与 UV。”、“选择应用启动时的窗口大小与位置。”、“选择界面使用的主题。”），关闭弹窗后文本恢复；check_keys 447 使用 / 544 字典 / 缺失 0，FullTest 输出 `_probe/fulltest_out_settingtrans.txt`。
+
 已知差异：不生成 extra/玻璃/内饰/轮胎等非车身材质；自定义车辆 skin part 命名按 `<JBeam>_skin_<skin>`
 规则生成，特殊 mod 需人工核对；编辑器实时预览的视频/GIF 为 ffmpeg 抽取的 12 fps 低分辨率缓存帧
 （最多前 180 秒），仅用于编辑观察，导出仍按原素材完整处理；未做游戏内自动化测试；exe 未签名。
