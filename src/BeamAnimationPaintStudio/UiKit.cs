@@ -218,8 +218,9 @@ public static class UiKit
     /// <summary>工作区外框的统一内边距：上 4、下 8。</summary>
     public const double WorkspaceTopPadding = 4;
     public const double WorkspaceBottomPadding = 8;
-    /// <summary>所有页面统一的左右边距：比上边距（工作区 4 + 页头 12 = 16 DIP）大出 0.4 倍，即 16 × 1.4 = 22.4 DIP。</summary>
-    public const double PageSidePadding = (WorkspaceTopPadding + PageTopPadding) * 1.4;
+    /// <summary>所有页面统一的左右边距：上边距在版式上是 16 DIP，但 28 号标题的行高会在文字上方多出约 9.7 DIP 的视觉留白（视觉约 25.7 DIP），
+    /// 因此左右内边距取 33 DIP，加上字形左侧留白后视觉约 36 DIP，约为上边距视觉的 1.4 倍，看起来比上边距大。</summary>
+    public const double PageSidePadding = 33;
 
     /// <summary>统一页面内容容器：与编辑页一样左对齐并占满工作区，统一上/下留白与块间距。</summary>
     public static StackPanel PageStack(double spacing = PageContentSpacing)
