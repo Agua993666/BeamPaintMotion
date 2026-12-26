@@ -99,7 +99,7 @@ public class ExportPanel : UserControl
 
         string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         if (string.IsNullOrWhiteSpace(docs)) docs = AppState.ProjectDir;
-        _outDirBox.Text = Path.Combine(docs, "BeamAnimationPaintStudio", "exports");
+        _outDirBox.Text = Path.Combine(docs, "BeamPaintMotion", "exports");
 
         _fpsBox.TextChanged += (_, __) => UpdateAdvice();
         _bitrateBox.TextChanged += (_, __) => UpdateAdvice();

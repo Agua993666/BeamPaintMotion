@@ -171,7 +171,7 @@ public class SetupPanel : UserControl
             Content = panel,
         };
 
-        _parent.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BeamAnimationPaintStudio");
+        _parent.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BeamPaintMotion");
         _name.Text = L.T("我的动画涂装");
         _customInfo.Text = L.T("车辆包用于生成材质模板：可填 .zip 或解包后的车辆文件夹；留空时程序会优先在游戏目录 content\\vehicles\\<车辆ID>.zip 查找，其次在 BeamNG 用户目录的 mods\\unpacked\\<车辆ID> 查找。\nUV 底图留空时使用黑色画布（2048×2048）。车辆 ID 只允许字母、数字和下划线。");
         ApplyMode();

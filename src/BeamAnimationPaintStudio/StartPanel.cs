@@ -29,7 +29,7 @@ public class StartPanel : UserControl
 
     private UIElement Build()
     {
-        var headerLeft = UiKit.PageHeader("BeamAnimationPaintStudio", L.T(
+        var headerLeft = UiKit.PageHeader(AppState.AppTitle, L.T(
             "为 BeamNG.drive 车辆制作带动画的涂装（VP9 WebM 视频），并自动打包成可安装的 BeamNG 模组。\n" +
             "流程：定位游戏目录（或使用自定义 mod 车辆）→ 新建工程并扫描车型/变体 → 选择 UV → 导入素材、编辑图层、调整时间轴 → 导出并打包。"));
 

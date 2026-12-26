@@ -112,7 +112,7 @@ public class Project
     public int CanvasWidth { get; set; } = 1024;
     public int CanvasHeight { get; set; } = 1024;
     public string GameVersion { get; set; } = "";
-    /// <summary>模组作者（mod_info.json 的 author 与 jbeam information.authors）；留空时回退为 BeamAnimationPaintStudio。</summary>
+    /// <summary>模组作者（mod_info.json 的 author 与 jbeam information.authors）；留空时回退为 Beam PaintMotion。</summary>
     public string Author { get; set; } = "";
     /// <summary>模组版本（mod_info.json 的 version）；留空时回退为 0.1.0。</summary>
     public string ModVersion { get; set; } = "";
@@ -172,5 +172,5 @@ public static class AppState
     public static Project Project;
     public static string ProjectDir = "";
     public static string ProjectFile = "";
-    public static readonly string AppTitle = "BeamAnimationPaintStudio";
+    public static readonly string AppTitle = "Beam PaintMotion";
 }

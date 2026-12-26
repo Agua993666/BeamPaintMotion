@@ -1,7 +1,11 @@
-# BeamAnimationPaintStudio
+# Beam PaintMotion
+
+> 应用显示名为 **Beam PaintMotion**（exe 文件 `BeamPaintMotion.exe`）；仓库目录与 `src` 源码子目录仍沿用旧名 `BeamAnimationPaintStudio`。
 
 BeamNG.drive 动画涂装制作工具：在类似 paint.net 的编辑器里，把图片、GIF、视频和手绘内容
 贴到车辆 UV 上，导出为 VP9 WebM 视频，并自动打包成可安装的 BeamNG 模组。
+窗口标题、关于页、状态栏品牌与任务栏图标均使用 Beam PaintMotion 名称和蓝紫色油漆滴 + 播放三角图标
+（`src\BeamAnimationPaintStudio\Assets\app.ico` 与 `app.png`，由 csproj 的 `ApplicationIcon` 嵌入 exe 并在运行时设为窗口图标）。
 
 界面采用 **Fluent Design**（WinUI 3 官方 `TitleBar` 控件：标题栏高 48 DIP（`PreferredHeightOption = Tall`，系统最小化/最大化/关闭按钮为大号款式），内置返回按钮、应用标题，最小化/最大化/关闭由系统标题栏处理；支持浅色 / 深色主题）并支持
 **中文 / English** 实时切换（左侧导航栏最下方“设置”入口 → 设置弹窗 → 语言），选择保存在本地配置中。程序按 Per-Monitor V2 DPI 感知，
@@ -53,14 +57,14 @@ BeamNG.drive 动画涂装制作工具：在类似 paint.net 的编辑器里，�
 - BeamNG.drive 0.41（Steam 版；首次启动会自动定位游戏并校验 Steam 库与 appmanifest）。
   自定义 mod 车辆工程不依赖官方游戏目录。
 - ffmpeg（`ffmpeg.exe` 必需，`ffprobe.exe` 可选）：程序只检查固定位置（`BAPS_FFMPEG` /
-  `BAPS_FFPROBE` 环境变量、程序目录及其 `ffmpeg\` 子目录、`%LOCALAPPDATA%\BeamAnimationPaintStudio\ffmpeg\`、
+  `BAPS_FFPROBE` 环境变量、程序目录及其 `ffmpeg\` 子目录、`%LOCALAPPDATA%\BeamPaintMotion\ffmpeg\`（同时兼容改名前的 `%LOCALAPPDATA%\BeamAnimationPaintStudio\ffmpeg\`）、
   `%LOCALAPPDATA%\Microsoft\WinGet\Links\`、`%USERPROFILE%\scoop\shims\`、
   `%ProgramData%\chocolatey\bin\`、`C:\Program Files\TRCCCAP\`、`C:\Program Files (x86)\TRCCCAP\`、
   `C:\ffmpeg\bin\`、`C:\Program Files\ffmpeg\bin\` 和 PATH），不做任何递归扫盘。
   本机已有 `C:\Program Files\TRCCCAP\ffmpeg.exe`，直接使用；若全部找不到，启动后在后台从
   GitHub（eugeneware/ffmpeg-static b6.1.1 的 `ffmpeg-win32-x64.gz` / `ffprobe-win32-x64.gz`，
   下载后校验 SHA256）下载并解压到程序安装目录的 `ffmpeg\` 文件夹（该目录不可写时回退到
-  `%LOCALAPPDATA%\BeamAnimationPaintStudio\ffmpeg\`），状态栏会提示下载进度与结果。需要 libvpx-vp9 编码器。
+  `%LOCALAPPDATA%\BeamPaintMotion\ffmpeg\`），状态栏会提示下载进度与结果。需要 libvpx-vp9 编码器。
   首次启动（或游戏目录失效）打开“游戏目录”窗口时，程序在游戏目录检测结束后会在该窗口内接着检测 FFmpeg，
   并在窗口里显示“已找到 FFmpeg：路径”或下载进度及结果。
 
@@ -80,12 +84,12 @@ dotnet build .\src\BeamAnimationPaintStudio\BeamAnimationPaintStudio.csproj -c R
 
 界面层使用 WinUI 3（Windows App SDK 1.8 + .NET 10），未打包（`WindowsPackageType=None`）且自包含
 （`WindowsAppSDKSelfContained=true`、`SelfContained=true`、x64）。**构建前先关闭正在运行的程序**，
-否则会因输出目录中的 `BeamAnimationPaintStudio.dll` 被占用而构建失败。
+否则会因输出目录中的 `BeamPaintMotion.dll` 被占用而构建失败。
 
 ## 运行
 
 ```powershell
-.\src\BeamAnimationPaintStudio\bin\x64\Release\net10.0-windows10.0.19041.0\win-x64\BeamAnimationPaintStudio.exe
+.\src\BeamAnimationPaintStudio\bin\x64\Release\net10.0-windows10.0.19041.0\win-x64\BeamPaintMotion.exe
 ```
 
 程序为未打包的自包含 x64 应用，直接运行 exe 即可（不需要另装 .NET 运行时或 Windows App SDK）。
@@ -95,7 +99,8 @@ exe 未签名，首次可能遇到 SmartScreen 提示，选择“更多信息 �
 
 1. **首次启动**：自动从 Steam 库定位 `BeamNG.drive` 并做本地离线校验（库路径、清单
    `appmanifest_284160.acf`、安装目录），只把游戏目录路径与校验结果保存到
-   `%LOCALAPPDATA%\BeamAnimationPaintStudio\config.json`，不扫描车辆、不读取 UV。
+   `%LOCALAPPDATA%\BeamPaintMotion\config.json`（首次以新名字启动时会自动从改名前的
+   `%LOCALAPPDATA%\BeamAnimationPaintStudio\config.json` 复制一份，语言 / 主题 / 游戏目录 / 最近工程都会保留），不扫描车辆、不读取 UV。
    找不到时可手动选择目录或重试；之后每次启动只检查已保存路径是否有效，失效时提示重新定位。
    设置弹窗中“路径调整”页可修改游戏路径。校验未通过时仍可使用自定义 mod 车辆。
    首页“**已保存的工程**”列出所有保存过的工程（默认保存目录扫描 + 最近打开记录），可一键打开
@@ -188,7 +193,8 @@ exe 未签名，首次可能遇到 SmartScreen 提示，选择“更多信息 �
 - 工程记录：车型/变体、UV 来源（zip 与条目路径）、扫描时的游戏版本、ModId/SkinName、
   作者/模组版本/描述/标签/直接下载/下载链接（`mod_info.json` 字段）、图层列表、导出设置、
   自定义车辆包路径、总时长等。
-- 导出结果默认位于 `我的文档\BeamAnimationPaintStudio\exports\`。
+- 导出结果默认位于 `我的文档\BeamPaintMotion\exports\`；默认工程目录也迁到 `我的文档\BeamPaintMotion\`，
+  启动时仍会扫描旧目录 `我的文档\BeamAnimationPaintStudio\` 里的工程并保留在首页列表。
 - 模组内容：`mod_info.json`（`name`/`author`/`version`/`description`/`tags`/`directDownload`/`downloadURL`
   取自工程信息，作者同时写入 jbeam 的 `information.authors`）、`README.txt`、`vehicles\<车辆>\<皮肤>.webm /
   .html / .jbeam / .materials.json`、`lua\vehicle\extensions\auto\<皮肤>.lua`。
@@ -241,7 +247,7 @@ dotnet build .\_probe\FullTest\FullTest.csproj -c Release -p:Platform=x64 -m:1 -
 ```
 
 `_probe\check_keys.ps1` 可检查源码中 `L.T/L.F` 用到的文案是否都已在
-`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 425 个使用、522 条字典、缺失 0。
+`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 447 个使用、543 条字典、缺失 0。
 
 ## 数据与测试资料
 

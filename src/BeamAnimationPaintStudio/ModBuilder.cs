@@ -208,7 +208,7 @@ public static class ModBuilder
                 res.Warnings.Add(L.F("自定义/未收录车辆：皮肤部件名与材质键按惯例生成（{0}）。若游戏内未出现该皮肤，请在对应的车辆 mod 中核对皮肤部件命名与材质前缀。", partName));
 
             // Paint part.
-            string modAuthor = string.IsNullOrWhiteSpace(project.Author) ? "BeamAnimationPaintStudio" : project.Author.Trim();
+            string modAuthor = string.IsNullOrWhiteSpace(project.Author) ? "Beam PaintMotion" : project.Author.Trim();
             string modVersion = string.IsNullOrWhiteSpace(project.ModVersion) ? "0.1.0" : project.ModVersion.Trim();
             string modDescription = string.IsNullOrWhiteSpace(project.Description)
                 ? ("Animated paint for " + project.VehicleName + " (" + project.VehicleId + ")").Trim()
@@ -265,7 +265,7 @@ public static class ModBuilder
             WriteText(Path.Combine(modDir, "mod_info.json"), modInfo.ToJsonString(JsonUtil.WriteOpts));
 
             var readme = new StringBuilder();
-            readme.AppendLine(L.T("BeamAnimationPaintStudio 生成的动画涂装模组"));
+            readme.AppendLine(L.T("Beam PaintMotion 生成的动画涂装模组"));
             readme.AppendLine("==============================================");
             readme.AppendLine();
             readme.AppendLine(L.F("工程：{0}", project.Name));

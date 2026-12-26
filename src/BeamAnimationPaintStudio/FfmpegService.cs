@@ -29,7 +29,7 @@ public static class FfmpegService
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("BeamAnimationPaintStudio/1.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("BeamPaintMotion/1.0");
         return client;
     }
 
@@ -55,6 +55,8 @@ public static class FfmpegService
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (!string.IsNullOrEmpty(local))
         {
+            Add(Path.Combine(local, "BeamPaintMotion", DownloadFolderName, fileName));
+            // 兼容改名前后已下载过 FFmpeg 的旧配置目录。
             Add(Path.Combine(local, "BeamAnimationPaintStudio", DownloadFolderName, fileName));
             Add(Path.Combine(local, "Microsoft", "WinGet", "Links", fileName));
         }
@@ -106,7 +108,7 @@ public static class FfmpegService
         }
         catch { }
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string fallback = Path.Combine(local, "BeamAnimationPaintStudio", DownloadFolderName);
+        string fallback = Path.Combine(local, "BeamPaintMotion", DownloadFolderName);
         Directory.CreateDirectory(fallback);
         return fallback;
     }

@@ -7,6 +7,10 @@ public static class ConfigService
     private const int MaxRecent = 60;
 
     public static string ConfigDir =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BeamPaintMotion");
+
+    /// <summary>改名前的配置目录，仅用于首次启动时迁移旧配置。</summary>
+    private static string LegacyConfigDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BeamAnimationPaintStudio");
 
     public static string ConfigFile => Path.Combine(ConfigDir, "config.json");
@@ -15,6 +19,13 @@ public static class ConfigService
     {
         try
         {
+            // 首次以新名字启动时，把旧配置复制到新目录，保留语言、主题、游戏目录和最近工程。
+            string legacyConfig = Path.Combine(LegacyConfigDir, "config.json");
+            if (!File.Exists(ConfigFile) && File.Exists(legacyConfig))
+            {
+                Directory.CreateDirectory(ConfigDir);
+                File.Copy(legacyConfig, ConfigFile, true);
+            }
             if (File.Exists(ConfigFile))
             {
                 var cfg = JsonUtil.Read<AppConfig>(ConfigFile);
@@ -86,26 +97,30 @@ public static class ConfigService
     }
 
     /// <summary>
-    /// 启动时把默认工程目录（我的文档\BeamAnimationPaintStudio）里已有的 project.baps 补进最近工程列表，
-    /// 使升级前保存的工程也能在首页看到。默认目录之外的工程通过创建/打开/保存自动加入。
+    /// 启动时把默认工程目录（我的文档\BeamPaintMotion 以及改名前的 我的文档\BeamAnimationPaintStudio）里
+    /// 已有的 project.baps 补进最近工程列表，使升级前保存的工程也能在首页看到。
     /// </summary>
     public static void RefreshRecentFromDisk(AppConfig cfg)
     {
         if (cfg == null) return;
         if (cfg.RecentProjects == null) cfg.RecentProjects = new List<RecentProject>();
         bool changed = false;
-        try
+        string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        foreach (string folder in new[] { "BeamPaintMotion", "BeamAnimationPaintStudio" })
         {
-            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BeamAnimationPaintStudio");
-            if (Directory.Exists(root))
+            try
             {
-                foreach (var file in Directory.EnumerateFiles(root, ProjectService.ProjectFileName, SearchOption.AllDirectories))
+                string root = Path.Combine(docs, folder);
+                if (Directory.Exists(root))
                 {
-                    changed |= AddFromDisk(cfg, file);
+                    foreach (var file in Directory.EnumerateFiles(root, ProjectService.ProjectFileName, SearchOption.AllDirectories))
+                    {
+                        changed |= AddFromDisk(cfg, file);
+                    }
                 }
             }
+            catch { }
         }
-        catch { }
         try
         {
             if (!string.IsNullOrWhiteSpace(cfg.LastProject) && File.Exists(cfg.LastProject))

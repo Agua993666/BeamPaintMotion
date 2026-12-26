@@ -1,4 +1,6 @@
-# BeamAnimationPaintStudio 需求与方向
+# Beam PaintMotion 需求与方向
+
+> 应用自 2026-12-26 起显示名为 **Beam PaintMotion**（exe `BeamPaintMotion.exe`）；仓库目录与 `src` 子目录仍叫 `BeamAnimationPaintStudio`，下文历史复查记录中旧标题按当时截图原样保留。
 
 日期：2026-12-25
 状态：需求澄清完成（v0.1）；功能实现状态与差异见第 11 节（2026-12-26）。
@@ -239,7 +241,7 @@
   （仅在自定义 mod 车辆时显示）；“打开文件所在路径”在资源管理器中
   选中 `project.baps`。导出时这些字段写入模组 `mod_info.json`（`name`/`author`/`version`/`description`/`tags`/
   `directDownload`/`downloadURL`，作者同时写入 jbeam `information.authors`、`README.txt` 增加作者与版本行；
-  留空时回退 `BeamAnimationPaintStudio` / `0.1.0` / 自动生成描述 / `["Paint"]`）；
+  留空时回退 `Beam PaintMotion` / `0.1.0` / 自动生成描述 / `["Paint"]`）；
 - 导出：VP9 WebM 单文件、永远静音、帧率/码率/分辨率/调试开关、涂装名称（导出皮肤/部件名，留空自动生成
   `baps_<ModId>`，只保留字母、数字、下划线；说明以小问号图标悬停显示）、分辨率以“输入框 × 输入框”呈现、
   所有设置输入框左右边缘垂直对齐、推荐值与警告、官方车身材质克隆与
@@ -421,6 +423,11 @@ FFmpeg 检测与自动下载复查（175% DPI，隔离构建临时让检测只�
 根因：`BuildPage`/`SwitchPage` 在 `Children.Add(panel)` 之后才订阅 `Loaded`；WinUI 有时在加入可视树时同步触发 `Loaded`，漏掉后新面板永久停留在 `Opacity=0`，文字不可见（切到“关于”页时复现；调试日志显示 `built page=about` 后没有 `loaded`）。
 修复：改为先订阅 `Loaded` 再 `Children.Add`，并用 `IsLoaded` 兜底（`ShowPanel`/`ShowLayer` 一次性恢复 `Opacity=1`、`Translation=0`）；主页面 `SwitchPage` 与设置弹窗 `BuildPage` 同步修正。
 验证：路径调整→语言→关于、路径调整→个性化→关于均正常显示（`_probe/aboutbugfinal_theme_about.png`、`aboutbugfinal_lang_about.png`，内容区亮像素 1250；过渡中帧 120ms 仍可见），隔离版连续 3 次运行稳定；check_keys 447/543/0；FullTest 输出 `_probe/fulltest_out_aboutfix.txt`（ALL TESTS PASSED）；真实 Release 构建 0 警告 0 错误。
+
+改名与图标复查（2026-12-26，`_probe/t_rename.ps1`，隔离版 `_probe/build_rename`，175% DPI）：
+应用改名为 **Beam PaintMotion**，`AssemblyName`/exe 为 `BeamPaintMotion.exe`、`Product`=Beam Paint Motion；图标采用候选 B（蓝紫渐变油漆滴 + 播放三角 + 左侧速度线），`_probe/icons/make_final_icon.py` 生成透明圆角多尺寸 `src\BeamAnimationPaintStudio\Assets\app.ico`（16/20/24/32/40/48/64/128/256，39,263 字节）与 `app.png`，csproj `ApplicationIcon` 嵌入 exe（提取 `_probe/rename_exe_icon.png` 为蓝紫水滴+播放三角），`UiKit.StyleWindow` 调用 `ApplyAppIcon` 设置 `AppWindow.SetIcon`（主窗口与游戏目录窗口共用）；窗口标题、状态栏品牌 `Beam PaintMotion 0.1.0 · WinUI 3 / Fluent`、主页页头与关于页标题使用 `AppState.AppTitle`。
+改名兼容：配置目录迁到 `%LOCALAPPDATA%\BeamPaintMotion`，`ConfigService.Load()` 首次启动把旧 `BeamAnimationPaintStudio\config.json` 复制过来（实测新配置 theme=system、lang=zh、recent=4）；默认工程与导出目录改到 `我的文档\BeamPaintMotion\`，`RefreshRecentFromDisk` 同时扫描旧的 `我的文档\BeamAnimationPaintStudio\`；FFmpeg 候选同时保留旧 `%LOCALAPPDATA%\BeamAnimationPaintStudio\ffmpeg\`；ModBuilder 默认作者与 L.T 键更新为 `Beam PaintMotion`；`LocalizationEn` 欢迎/启动失败/模组生成三条英文键同步改名；`app.manifest` assemblyIdentity=`BeamPaintMotion.app`。
+验证：隔离构建 0 警告 0 错误；UIA 启动标题 `Beam PaintMotion`、页面含品牌文本；新配置目录自动生成并与旧配置内容一致（theme=system、lang=zh、recent=4）；`_probe/check_keys.ps1` → 447 使用 / 543 字典 / 缺失 0；FullTest 更新导出默认作者断言后 ALL TESTS PASSED（`_probe/fulltest_out_rename.txt`）；真实 Release 重建 0 警告 0 错误（`BeamPaintMotion.exe`/`.dll` 23:14:54）；真实版 `_probe/t_rename_final.ps1`：标题 `Beam PaintMotion`、打开设置→个性化→关于后含 `Beam PaintMotion 0.1.0` / `关于此版本` / `使用的开源项目`，截图 `_probe/renamefinal_personalization.png`、`renamefinal_about.png`；exe 图标提取 `_probe/rename_exe_icon.png` 为蓝紫水滴+播放三角。
 已知差异：不生成 extra/玻璃/内饰/轮胎等非车身材质；自定义车辆 skin part 命名按 `<JBeam>_skin_<skin>`
 规则生成，特殊 mod 需人工核对；编辑器实时预览的视频/GIF 为 ffmpeg 抽取的 12 fps 低分辨率缓存帧
 （最多前 180 秒），仅用于编辑观察，导出仍按原素材完整处理；未做游戏内自动化测试；exe 未签名。

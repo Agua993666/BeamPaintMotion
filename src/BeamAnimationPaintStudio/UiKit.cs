@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Microsoft.UI;
@@ -279,6 +280,22 @@ public static class UiKit
     {
         w.Title = title;
         ApplyWindowTheme(w);
+        ApplyAppIcon(w);
+    }
+
+    /// <summary>把随程序发布的图标应用到窗口（任务栏与 Alt+Tab 使用 AppWindow 图标）。</summary>
+    public static void ApplyAppIcon(Window w)
+    {
+        if (w == null) return;
+        try
+        {
+            string ico = Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico");
+            if (File.Exists(ico))
+            {
+                w.AppWindow?.SetIcon(ico);
+            }
+        }
+        catch { }
     }
 
     /// <summary>把当前主题应用到指定窗口：Mica 材质背景、系统标题栏配色、根元素 RequestedTheme 与字体。</summary>

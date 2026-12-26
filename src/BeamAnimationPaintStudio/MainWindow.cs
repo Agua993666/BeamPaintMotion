@@ -88,7 +88,7 @@ public class MainWindow : Window
         // ---- status bar ----
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
         _status.VerticalAlignment = VerticalAlignment.Center;
-        var brand = UiKit.Text("BeamAnimationPaintStudio 0.1.0  ·  WinUI 3 / Fluent", 11, false, UiKit.Muted);
+        var brand = UiKit.Text(AppState.AppTitle + " 0.1.0  ·  WinUI 3 / Fluent", 11, false, UiKit.Muted);
         brand.VerticalAlignment = VerticalAlignment.Center;
         var statusGrid = new Grid { ColumnSpacing = 16 };
         statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1011,7 +1011,7 @@ public class MainWindow : Window
     private StackPanel BuildAboutContent()
     {
         var panel = new StackPanel { Spacing = 6 };
-        panel.Children.Add(UiKit.H3("BeamAnimationPaintStudio 0.1.0"));
+        panel.Children.Add(UiKit.H3(AppState.AppTitle + " 0.1.0"));
         var head = UiKit.H3(L.T("关于此版本"));
         head.Margin = new Thickness(0, 8, 0, 2);
         panel.Children.Add(head);
