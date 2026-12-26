@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
@@ -1819,7 +1820,7 @@ public class EditorPanel : UserControl
             item.Background = selected ? UiKit.Brush("#E6EBF2") : UiKit.Transparent;
             if (item.Content is not Grid row || row.Children.Count == 0 || row.Children[0] is not Grid content) continue;
             if (content.Children.Count > 0 && content.Children[0] is Border indicator)
-                indicator.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+                AnimateLayerIndicator(indicator, selected);
             if (row.Children.Count > 1 && row.Children[1] is Border sep)
                 sep.Background = UiKit.Line;
             foreach (var child in content.Children)
@@ -1830,6 +1831,48 @@ public class EditorPanel : UserControl
         }
     }
 
+    /// <summary>WinUI 列表选中指示器动画：指示条淡入并从略缩短展开到全高；失选时反向淡出。指示条始终占位，保证各行复选框纵向对齐。</summary>
+    private static void AnimateLayerIndicator(Border indicator, bool selected, bool animate = true)
+    {
+        if (indicator.RenderTransform is not ScaleTransform scale)
+        {
+            scale = new ScaleTransform { ScaleY = selected ? 1 : 0.4 };
+            indicator.RenderTransform = scale;
+            indicator.RenderTransformOrigin = new Point(0.5, 0.5);
+        }
+        bool was = indicator.Tag is bool b && b;
+        indicator.Tag = selected;
+        if (!animate || was == selected)
+        {
+            indicator.Opacity = selected ? 1 : 0;
+            scale.ScaleY = selected ? 1 : 0.4;
+            return;
+        }
+        var sb = new Storyboard();
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fade = new DoubleAnimation
+        {
+            From = indicator.Opacity,
+            To = selected ? 1 : 0,
+            Duration = new Duration(TimeSpan.FromMilliseconds(selected ? 150 : 110)),
+            EasingFunction = ease,
+        };
+        Storyboard.SetTarget(fade, indicator);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        sb.Children.Add(fade);
+        var grow = new DoubleAnimation
+        {
+            From = scale.ScaleY,
+            To = selected ? 1 : 0.4,
+            Duration = new Duration(TimeSpan.FromMilliseconds(selected ? 170 : 110)),
+            EasingFunction = ease,
+        };
+        Storyboard.SetTarget(grow, scale);
+        Storyboard.SetTargetProperty(grow, "ScaleY");
+        sb.Children.Add(grow);
+        sb.Begin();
+    }
+
     private ListBoxItem BuildLayerRow(Layer l)
     {
         var content = new Grid { Margin = new Thickness(2, 3, 4, 3) };
@@ -1837,7 +1880,8 @@ public class EditorPanel : UserControl
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        // WinUI 风格选中指示器：左侧圆角强调色竖条
+        // WinUI 风格选中指示器：左侧圆角强调色竖条。未选中时宽度仍保留（只把透明度设为 0），保证各行复选框对齐。
+        bool initiallySelected = ReferenceEquals(l, _selected);
         var indicator = new Border
         {
             Width = 4,
@@ -1846,14 +1890,21 @@ public class EditorPanel : UserControl
             Background = UiKit.Accent,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(5, 0, 9, 0),
-            Visibility = Visibility.Collapsed,
+            Opacity = 0,
+            IsHitTestVisible = false,
         };
         Grid.SetColumn(indicator, 0);
         content.Children.Add(indicator);
+        AnimateLayerIndicator(indicator, initiallySelected, false);
 
         var cb = new CheckBox
         {
             IsChecked = l.Visible,
+            MinWidth = 0,
+            Width = 28,
+            Height = 28,
+            Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 6, 0),
         };
