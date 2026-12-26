@@ -183,7 +183,6 @@ public class EditorPanel : UserControl
         public Border Handle;
         public LayerMedia Media;
         public ScaleTransform Scale;
-        public ScaleTransform ImgScale;
         public RotateTransform Rotate;
         public RectangleGeometry Clip;
         public string LastKey = "";
@@ -1213,14 +1212,13 @@ public class EditorPanel : UserControl
         Canvas.SetLeft(grid, l.X * _stageW);
         Canvas.SetTop(grid, l.Y * _stageH);
 
-        var imgScale = new ScaleTransform { ScaleX = 1, ScaleY = 1 };
         var img = new Image
         {
             Stretch = Stretch.Fill,
             IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
             RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = imgScale,
+            RenderTransform = new ScaleTransform { ScaleX = 1, ScaleY = 1 },
         };
         grid.Children.Add(img);
 
@@ -1259,7 +1257,6 @@ public class EditorPanel : UserControl
         {
             Root = grid,
             Img = img,
-            ImgScale = imgScale,
             Clip = clip,
             Placeholder = ph,
             Frame = frame,
@@ -1679,13 +1676,18 @@ public class EditorPanel : UserControl
         v.Root.Width = Math.Max(2, l.Width * _stageW);
         v.Root.Height = Math.Max(2, l.Height * _stageH);
         if (v.Clip != null) v.Clip.Rect = new Rect(0, 0, v.Root.Width, v.Root.Height);
-        if (v.ImgScale != null)
-        {
-            v.ImgScale.ScaleX = l.FlipH ? -1 : 1;
-            v.ImgScale.ScaleY = l.FlipV ? -1 : 1;
-        }
+        ApplyImageFlip(v.Img, l.FlipH, l.FlipV);
         v.Root.Opacity = Clamp(l.Opacity, 0, 1);
         v.Rotate.Angle = l.Rotation;
+    }
+
+    private static void ApplyImageFlip(Image img, bool flipH, bool flipV)
+    {
+        if (img != null && img.RenderTransform is ScaleTransform st)
+        {
+            st.ScaleX = flipH ? -1 : 1;
+            st.ScaleY = flipV ? -1 : 1;
+        }
     }
 
     private void UpdateLayerVisual(Layer l)

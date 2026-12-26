@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Graphics.Imaging;
 
 namespace Baps;
 
@@ -36,17 +37,34 @@ public static class MediaUtil
     }
 
     /// <summary>
-    /// 异步解码图片，等待解码完成后再返回可立即显示的 ImageSource；失败返回 null。
-    /// 供逐帧预览使用：先等新帧解码好再替换 Source，避免换帧时短暂空白造成的闪烁。
+    /// 异步解码图片，把像素完整解码成 SoftwareBitmapSource 后再返回；失败返回 null。
+    /// BitmapImage.SetSourceAsync 完成时像素未必已经解码，赋给 Image 后仍可能在显示时
+    /// 异步解码而闪一帧空白；SoftwareBitmapSource 是已解好的位图，可直接显示。
+    /// 供逐帧预览使用。
     /// </summary>
     public static async Task<ImageSource> LoadImageAsync(string path)
     {
         try
         {
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
-            var bmp = new BitmapImage();
-            if (!await LoadIntoAsync(bmp, path)) return null;
-            return bmp;
+            var sb = await Task.Run(async () =>
+            {
+                byte[] bytes = await File.ReadAllBytesAsync(path);
+                var ms = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+                using (var writer = new Windows.Storage.Streams.DataWriter(ms.GetOutputStreamAt(0)))
+                {
+                    writer.WriteBytes(bytes);
+                    await writer.StoreAsync();
+                    await writer.FlushAsync();
+                }
+                ms.Seek(0);
+                var decoder = await BitmapDecoder.CreateAsync(ms);
+                return await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+            });
+            if (sb == null) return null;
+            var src = new SoftwareBitmapSource();
+            await src.SetBitmapAsync(sb);
+            return src;
         }
         catch
         {
