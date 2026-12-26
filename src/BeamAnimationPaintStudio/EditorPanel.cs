@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.UI;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -28,7 +29,14 @@ public class EditorPanel : UserControl
     private static readonly string[] ImageExts = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" };
     private static readonly string[] VideoExts = { ".webm", ".mp4", ".mov", ".mkv", ".avi", ".m4v", ".ogv" };
     // Canvas
-    private readonly Canvas _stage = new()
+    private sealed class StageCanvas : Canvas
+    {
+        public void SetPointerCursor(InputCursor cursor) => ProtectedCursor = cursor;
+    }
+
+    private readonly InputCursor _arrowCursor = InputSystemCursor.Create(InputSystemCursorShape.Arrow);
+    private readonly InputCursor _resizeCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeNorthwestSoutheast);
+    private readonly StageCanvas _stage = new()
     {
         Background = new SolidColorBrush(Colors.Transparent),
         IsTabStop = true,
@@ -138,6 +146,8 @@ public class EditorPanel : UserControl
 
     private enum DragMode { None, Move, Resize }
 
+    private const int FrameCacheCapacity = 32;
+
     private sealed class LayerMedia
     {
         public bool Animated;
@@ -151,6 +161,10 @@ public class EditorPanel : UserControl
         public bool StaticLoaded;
         public ImageSource PosterImage;
         public bool PosterLoaded;
+        // 已解码的预览帧缓存（按帧序号，LRU 淘汰），避免换帧时用未解码 BitmapImage 造成闪烁。
+        public readonly Dictionary<int, ImageSource> FrameCache = new();
+        public readonly LinkedList<int> FrameOrder = new();
+        public readonly HashSet<int> FrameLoading = new();
     }
 
     private sealed class SymmetryVisual
@@ -452,9 +466,14 @@ public class EditorPanel : UserControl
         viewRow.Children.Add(fitBtn);
 
         // Canvas host
+        _stage.PointerEntered += (_, e) => UpdateStageCursor(e.GetCurrentPoint(_stage).Position);
         _stage.PointerPressed += OnStageMouseDown;
         _stage.PointerMoved += OnStageMouseMove;
         _stage.PointerReleased += OnStageMouseUp;
+        _stage.PointerExited += (_, __) =>
+        {
+            if (_dragLayer == null) _stage.SetPointerCursor(_arrowCursor);
+        };
         _stage.PointerCaptureLost += (_, __) => EndDrag(null);
         _stage.DragOver += (_, e) =>
         {
@@ -1140,7 +1159,7 @@ public class EditorPanel : UserControl
         _symLineLayer = null;
         _symLineDrag = false;
 
-        _bgRect = new Rectangle { Width = _stageW, Height = _stageH, Fill = new SolidColorBrush(Colors.Black) };
+        _bgRect = new Rectangle { Width = _stageW, Height = _stageH, Fill = new SolidColorBrush(Colors.Black), IsHitTestVisible = false };
         Canvas.SetLeft(_bgRect, 0); Canvas.SetTop(_bgRect, 0);
         _stage.Children.Add(_bgRect);
 
@@ -1393,6 +1412,7 @@ public class EditorPanel : UserControl
             if (existing.Length > 0)
             {
                 m.VideoFrames = existing;
+                PrefetchFrames(m, l.Id, 0, existing.Length);
                 return;
             }
         }
@@ -1416,6 +1436,7 @@ public class EditorPanel : UserControl
                 }
                 try { m.VideoFrames = Directory.GetFiles(dir, "*.jpg").OrderBy(x => x, StringComparer.Ordinal).ToArray(); }
                 catch { m.Failed = true; return; }
+                PrefetchFrames(m, id, 0, m.VideoFrames.Length);
                 if (_p != null && _p.Layers.Contains(l) && _medias.TryGetValue(id, out var cur) && ReferenceEquals(cur, m))
                 {
                     ApplyTimeToLayer(l);
@@ -1486,6 +1507,47 @@ public class EditorPanel : UserControl
         return m.PosterImage;
     }
 
+    private ImageSource GetCachedFrame(LayerMedia m, int idx)
+    {
+        if (!m.FrameCache.TryGetValue(idx, out var img)) return null;
+        m.FrameOrder.Remove(idx);
+        m.FrameOrder.AddLast(idx);
+        return img;
+    }
+
+    private void RequestFrame(LayerMedia m, string layerId, int idx)
+    {
+        if (m.VideoFrames == null || idx < 0 || idx >= m.VideoFrames.Length) return;
+        if (m.FrameCache.ContainsKey(idx) || !m.FrameLoading.Add(idx)) return;
+        _ = LoadFrameAsync(m, layerId, idx, m.VideoFrames[idx]);
+    }
+
+    private void PrefetchFrames(LayerMedia m, string layerId, int current, int count)
+    {
+        if (count <= 0) return;
+        for (int k = 1; k <= 3; k++) RequestFrame(m, layerId, (current + k) % count);
+        RequestFrame(m, layerId, current);
+    }
+
+    private async Task LoadFrameAsync(LayerMedia m, string layerId, int idx, string path)
+    {
+        ImageSource img = await MediaUtil.LoadImageAsync(path);
+        m.FrameLoading.Remove(idx);
+        if (img == null) return;
+        if (m.FrameCache.ContainsKey(idx)) return;
+        m.FrameCache[idx] = img;
+        m.FrameOrder.AddLast(idx);
+        while (m.FrameOrder.Count > FrameCacheCapacity)
+        {
+            int old = m.FrameOrder.First!.Value;
+            m.FrameOrder.RemoveFirst();
+            m.FrameCache.Remove(old);
+        }
+        if (_p == null) return;
+        if (_medias.TryGetValue(layerId, out var cur) && ReferenceEquals(cur, m))
+            ApplyTimeToAll();
+    }
+
     private void ApplyTimeToLayer(Layer l)
     {
         if (l == null || !_layerVisuals.TryGetValue(l.Id, out var v)) return;
@@ -1544,9 +1606,25 @@ public class EditorPanel : UserControl
                 string key = "video:" + idx;
                 if (v.LastKey != key)
                 {
-                    var bmp = MediaUtil.LoadImage(m.VideoFrames[idx]);
-                    if (bmp != null) SetVisualImage(v, bmp, key);
-                    else SetVisualPlaceholder(v, L.T("⚠ 素材无法预览"));
+                    var img = GetCachedFrame(m, idx);
+                    if (img != null)
+                    {
+                        SetVisualImage(v, img, key);
+                        PrefetchFrames(m, l.Id, idx, n);
+                    }
+                    else
+                    {
+                        RequestFrame(m, l.Id, idx);
+                        // 新帧还没解码好时保留上一帧画面；换 Source 时不能用未解码的
+                        // BitmapImage，否则播放时每换一帧都会闪一下空白。
+                        if (!v.LastKey.StartsWith("video:", StringComparison.Ordinal))
+                        {
+                            var poster = GetPoster(l, m);
+                            if (poster != null) SetVisualImage(v, poster, "poster");
+                            else if (m.Failed) SetVisualPlaceholder(v, L.T("▶ 视频（无预览）"));
+                            else SetVisualPlaceholder(v, L.T("▶ 视频（正在准备预览…）"));
+                        }
+                    }
                 }
                 else
                 {
@@ -1590,6 +1668,7 @@ public class EditorPanel : UserControl
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
             TextAlignment = TextAlignment.Center,
+            IsHitTestVisible = false,
         };
     }
 
@@ -1705,6 +1784,7 @@ public class EditorPanel : UserControl
     {
         if (l == null || ReferenceEquals(l, _selected)) return;
         _selected = l;
+        _stage.SetPointerCursor(_arrowCursor);
         _syncing = true;
         ListBoxItem found = null;
         foreach (var item in _layerList.Items)
@@ -1722,6 +1802,7 @@ public class EditorPanel : UserControl
     {
         if (_selected == null) return;
         _selected = null;
+        _stage.SetPointerCursor(_arrowCursor);
         _syncing = true;
         _layerList.SelectedItem = null;
         _syncing = false;
@@ -2132,6 +2213,21 @@ public class EditorPanel : UserControl
         return Math.Abs(stagePos.X - hp.X) <= 20 && Math.Abs(stagePos.Y - hp.Y) <= 20;
     }
 
+    private void UpdateStageCursor(Point pos)
+    {
+        bool resize;
+        if (_dragLayer != null)
+        {
+            resize = _dragMode == DragMode.Resize;
+        }
+        else
+        {
+            var hit = HitTest(pos);
+            resize = hit != null && !hit.Locked && ReferenceEquals(hit, _selected) && NearHandle(hit, pos);
+        }
+        _stage.SetPointerCursor(resize ? _resizeCursor : _arrowCursor);
+    }
+
     private void OnStageMouseDown(object sender, PointerRoutedEventArgs e)
     {
         if (!e.GetCurrentPoint(_stage).Properties.IsLeftButtonPressed) return;
@@ -2143,14 +2239,20 @@ public class EditorPanel : UserControl
         if (hit == null)
         {
             ClearSelection();
+            UpdateStageCursor(pos);
             e.Handled = true;
             return;
         }
         SelectLayer(hit);
-        if (hit.Locked) return;
+        if (hit.Locked)
+        {
+            UpdateStageCursor(pos);
+            return;
+        }
 
         bool nearHandle = NearHandle(hit, pos);
         _dragMode = nearHandle ? DragMode.Resize : DragMode.Move;
+        UpdateStageCursor(pos);
         _dragLayer = hit;
         _dragStart = pos;
         _dragInitX = hit.X; _dragInitY = hit.Y; _dragInitW = hit.Width; _dragInitH = hit.Height;
@@ -2163,6 +2265,7 @@ public class EditorPanel : UserControl
     private void OnStageMouseMove(object sender, PointerRoutedEventArgs e)
     {
         var pos = e.GetCurrentPoint(_stage).Position;
+        UpdateStageCursor(pos);
         if (_dragLayer == null)
         {
             return;
@@ -2250,6 +2353,8 @@ public class EditorPanel : UserControl
         var l = _dragLayer;
         _dragLayer = null;
         _dragMode = DragMode.None;
+        if (pos.HasValue) UpdateStageCursor(pos.Value);
+        else _stage.SetPointerCursor(_arrowCursor);
         if (_stage.PointerCaptures != null && _stage.PointerCaptures.Count > 0) _stage.ReleasePointerCaptures();
         HideSymmetryLine();
         if (_dragPushed)

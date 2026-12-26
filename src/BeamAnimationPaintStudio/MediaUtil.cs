@@ -35,7 +35,26 @@ public static class MediaUtil
         }
     }
 
-    private static async Task LoadIntoAsync(BitmapImage bmp, string path)
+    /// <summary>
+    /// 异步解码图片，等待解码完成后再返回可立即显示的 ImageSource；失败返回 null。
+    /// 供逐帧预览使用：先等新帧解码好再替换 Source，避免换帧时短暂空白造成的闪烁。
+    /// </summary>
+    public static async Task<ImageSource> LoadImageAsync(string path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+            var bmp = new BitmapImage();
+            if (!await LoadIntoAsync(bmp, path)) return null;
+            return bmp;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static async Task<bool> LoadIntoAsync(BitmapImage bmp, string path)
     {
         try
         {
@@ -49,8 +68,9 @@ public static class MediaUtil
             }
             ms.Seek(0);
             await bmp.SetSourceAsync(ms);
+            return true;
         }
-        catch { }
+        catch { return false; }
     }
 
     public static bool TryGetImageSize(string path, out int width, out int height)
