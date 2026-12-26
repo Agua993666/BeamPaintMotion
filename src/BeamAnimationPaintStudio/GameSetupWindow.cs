@@ -9,6 +9,11 @@ public class GameSetupWindow : Window
     private string _kind = "auto"; // auto | manual
     private string _state = "";    // "" (checking) | ok | fail
     private Grid _root;
+    private InfoBar _ffmpegBar;
+    private string _fstate = "";   // "" | found | checking | downloading | done | fail
+    private string _ftext = "";
+    private string _ferror = "";
+    private bool _fstarted;
 
     public bool Accepted { get; private set; }
 
@@ -19,8 +24,11 @@ public class GameSetupWindow : Window
         BuildUi();
         UiKit.ThemeChanged += ApplyThemeToWindow;
 
-        if (initial == null)
-            _root.Loaded += (_, __) => RetryAuto();
+        _root.Loaded += (_, __) =>
+        {
+            if (initial == null) RetryAuto();
+            else StartFfmpegCheck();
+        };
         UiKit.SizeWindow(this, 760, 480, 660, 460);
     }
 
@@ -88,6 +96,15 @@ public class GameSetupWindow : Window
         panel.Children.Add(head);
         panel.Children.Add(desc);
         panel.Children.Add(status);
+        _ffmpegBar = new InfoBar
+        {
+            IsOpen = true,
+            IsClosable = false,
+            IsHitTestVisible = true,
+            Margin = new Thickness(0, 10, 0, 0),
+        };
+        panel.Children.Add(_ffmpegBar);
+        UpdateFfmpegBar();
 
         string buildText = BuildText();
         if (!string.IsNullOrEmpty(buildText))
@@ -158,6 +175,86 @@ public class GameSetupWindow : Window
             _lookup = new SteamLookup { Ok = false, Error = ex.Message };
             _state = "fail";
             BuildUi();
+        }
+        StartFfmpegCheck();
+    }
+
+    /// <summary>游戏目录检测结束后再检测 FFmpeg；没有时在后台从 GitHub 下载并显示进度。</summary>
+    private void StartFfmpegCheck()
+    {
+        if (_fstarted) return;
+        _fstarted = true;
+        if (FfmpegService.HasFfmpeg)
+        {
+            _fstate = "found";
+            UpdateFfmpegBar();
+            return;
+        }
+        _fstate = "checking";
+        UpdateFfmpegBar();
+        void Report(string text)
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                _fstate = "downloading";
+                _ftext = text;
+                UpdateFfmpegBar();
+            });
+        }
+        _ = Task.Run(async () =>
+        {
+            bool ok;
+            string error = "";
+            try
+            {
+                ok = await FfmpegService.EnsureAsync(Report);
+                error = FfmpegService.LastError;
+            }
+            catch (Exception ex)
+            {
+                ok = false;
+                error = ex.Message;
+            }
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                _fstate = ok ? "done" : "fail";
+                _ferror = error;
+                UpdateFfmpegBar();
+            });
+        });
+    }
+
+    private void UpdateFfmpegBar()
+    {
+        if (_ffmpegBar == null) return;
+        if (_fstate == "")
+        {
+            _ffmpegBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _ffmpegBar.Visibility = Visibility.Visible;
+        switch (_fstate)
+        {
+            case "found":
+                _ffmpegBar.Severity = InfoBarSeverity.Success;
+                _ffmpegBar.Message = L.F("已找到 FFmpeg：{0}", FfmpegService.FfmpegPath);
+                break;
+            case "checking":
+                _ffmpegBar.Severity = InfoBarSeverity.Informational;
+                _ffmpegBar.Message = L.T("正在检测 FFmpeg…");
+                break;
+            case "downloading":
+                _ffmpegBar.Severity = InfoBarSeverity.Informational;
+                _ffmpegBar.Message = _ftext;
+                break;
+            case "done":
+                _ffmpegBar.Severity = InfoBarSeverity.Success;
+                _ffmpegBar.Message = L.T("FFmpeg 已下载并启用。");
+                break;
+            default:
+                _ffmpegBar.Severity = InfoBarSeverity.Error;
+                _ffmpegBar.Message = L.F("FFmpeg 下载失败：{0}", _ferror);
+                break;
         }
     }
 

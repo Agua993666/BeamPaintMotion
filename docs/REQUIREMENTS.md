@@ -395,6 +395,11 @@ FFmpeg 检测与自动下载复查（175% DPI，隔离构建临时让检测只�
 并在隔离程序目录生成 `ffmpeg\ffmpeg.exe`（82,797,568 字节）与 `ffprobe.exe`（82,668,032 字节），`ffmpeg -version` 输出 `ffmpeg version 6.1.1-essentials_build-www.gyan.dev`；下载源为 eugeneware/ffmpeg-static b6.1.1（SHA256 校验）。
 检测仅检查固定候选路径与 PATH，无任何磁盘递归扫描。check_keys 445/542/0，FullTest 输出 `_probe/fulltest_out_ffmpeg.txt`。
 
+游戏目录窗口内的 FFmpeg 复查（175% DPI，隔离构建临时模拟游戏检测失败；`_probe/t_setupff.ps1`）：
+游戏目录检测结束后窗口内 `InfoBar` 显示 FFmpeg 状态——本机已有 FFmpeg 时显示“已找到 FFmpeg：C:\Program Files\TRCCCAP\ffmpeg.exe”（`_probe/setupff_found.png`）；
+模拟缺失时依次显示“正在检测 FFmpeg…”→“正在下载 FFmpeg… 4% … 100%”→（ffprobe 进度）→“FFmpeg 已下载并启用。”（`_probe/setupff_downloading.png`、`setupff_done.png`），
+程序目录生成 `ffmpeg\ffmpeg.exe`（82,797,568 字节）。check_keys 447/544/0，FullTest 输出 `_probe/fulltest_out_setupff.txt`。
+
 已知差异：不生成 extra/玻璃/内饰/轮胎等非车身材质；自定义车辆 skin part 命名按 `<JBeam>_skin_<skin>`
 规则生成，特殊 mod 需人工核对；编辑器实时预览的视频/GIF 为 ffmpeg 抽取的 12 fps 低分辨率缓存帧
 （最多前 180 秒），仅用于编辑观察，导出仍按原素材完整处理；未做游戏内自动化测试；exe 未签名。

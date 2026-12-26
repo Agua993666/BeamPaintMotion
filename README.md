@@ -59,6 +59,8 @@ BeamNG.drive 动画涂装制作工具：在类似 paint.net 的编辑器里，�
   GitHub（eugeneware/ffmpeg-static b6.1.1 的 `ffmpeg-win32-x64.gz` / `ffprobe-win32-x64.gz`，
   下载后校验 SHA256）下载并解压到程序安装目录的 `ffmpeg\` 文件夹（该目录不可写时回退到
   `%LOCALAPPDATA%\BeamAnimationPaintStudio\ffmpeg\`），状态栏会提示下载进度与结果。需要 libvpx-vp9 编码器。
+  首次启动（或游戏目录失效）打开“游戏目录”窗口时，程序在游戏目录检测结束后会在该窗口内接着检测 FFmpeg，
+  并在窗口里显示“已找到 FFmpeg：路径”或下载进度及结果。
 
 ## 构建
 

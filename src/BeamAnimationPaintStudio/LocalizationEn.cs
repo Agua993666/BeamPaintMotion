@@ -500,6 +500,8 @@ public static partial class L
         d["构建 Windows 应用所需的工具集。"] = "Toolset required to build the Windows app.";
         d["用于 VP9 WebM 视频编码与视频帧提取；优先使用系统中已安装的 FFmpeg，未找到时会从 GitHub 下载静态构建并保存到程序安装目录的 ffmpeg 文件夹。"] = "Used for VP9 WebM video encoding and video frame extraction; uses the FFmpeg installed on the system when available, otherwise downloads a static build from GitHub into the ffmpeg folder of the program directory.";
         d["各项目的完整许可条款与源码请见其官方网站。"] = "See each project's official website for complete license terms and source code.";
+        d["正在检测 FFmpeg…"] = "Checking for FFmpeg…";
+        d["已找到 FFmpeg：{0}"] = "FFmpeg found: {0}";
         d["未找到 FFmpeg，正在从 GitHub 下载…"] = "FFmpeg not found. Downloading from GitHub…";
         d["正在下载 {0}… {1}%"] = "Downloading {0}… {1}%";
         d["FFmpeg 已下载并启用。"] = "FFmpeg downloaded and enabled.";
