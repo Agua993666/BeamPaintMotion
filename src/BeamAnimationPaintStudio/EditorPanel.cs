@@ -38,6 +38,12 @@ public class EditorPanel : UserControl
     private double _stageH = 480;
     private readonly Dictionary<string, LayerVisual> _layerVisuals = new();
     private ScrollViewer _canvasScroll = null!;
+    private Border _hScrollTrack = null!, _vScrollTrack = null!;
+    private Border _hScrollThumb = null!, _vScrollThumb = null!;
+    private static readonly Brush ScrollTrackBrush = UiKit.Brush("#3F4550");
+    private static readonly Brush ScrollThumbBrush = UiKit.Brush("#A7AFBC");
+    private bool _hScrollDragging, _vScrollDragging;
+    private double _hScrollDragStart, _vScrollDragStart, _hScrollDragOffset, _vScrollDragOffset;
     private Rectangle _bgRect;
     private Image _uvImage;
     private double _scale = 1.0;
@@ -49,6 +55,8 @@ public class EditorPanel : UserControl
     private readonly ComboBox _symModeCombo = UiKit.Combo(170);
     private readonly ComboBox _symAxisCombo = UiKit.Combo(170);
     private readonly TextBox _symPosBox = UiKit.Input("50", 90);
+    private Grid _symAxisRow = null!, _symPosRow = null!;
+    private TextBlock _symHint = null!;
     private readonly List<SymmetryVisual> _symVisuals = new();
     private Line _symLine;
     private Layer _symLineLayer;
@@ -462,8 +470,8 @@ public class EditorPanel : UserControl
         _canvasScroll = new ScrollViewer
         {
             Background = UiKit.Brush("#2B2F36"),
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
             Content = canvasGrid,
             IsTabStop = false,
         };
@@ -474,14 +482,33 @@ public class EditorPanel : UserControl
             canvasGrid.MinWidth = Math.Max(0, vw);
             canvasGrid.MinHeight = Math.Max(0, vh);
             if (_fitMode) UpdateStageLayout();
+            SyncCanvasScrollBars();
         };
+        _canvasScroll.ViewChanged += (_, __) => SyncCanvasScrollBars();
+        canvasGrid.SizeChanged += (_, __) => SyncCanvasScrollBars();
         _canvasScroll.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(OnCanvasWheel), true);
+
+        _hScrollTrack = MakeScrollTrack(true);
+        _vScrollTrack = MakeScrollTrack(false);
+        var canvasView = new Grid();
+        canvasView.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        canvasView.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        canvasView.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        canvasView.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        canvasView.Children.Add(_canvasScroll);
+        Grid.SetRow(_hScrollTrack, 1);
+        Grid.SetColumn(_hScrollTrack, 0);
+        canvasView.Children.Add(_hScrollTrack);
+        Grid.SetRow(_vScrollTrack, 0);
+        Grid.SetColumn(_vScrollTrack, 1);
+        canvasView.Children.Add(_vScrollTrack);
+
         var canvasHost = new Border
         {
             Background = UiKit.Brush("#2B2F36"),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(8),
-            Child = _canvasScroll,
+            Child = canvasView,
             MinHeight = 140,
             AllowDrop = true,
         };
@@ -528,6 +555,9 @@ public class EditorPanel : UserControl
             Minimum = 0,
             Maximum = 5,
             Value = 0,
+            StepFrequency = 0.01,
+            SmallChange = 0.01,
+            LargeChange = 1.0,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(4, 0, 4, 0),
         };
@@ -656,11 +686,21 @@ public class EditorPanel : UserControl
         _symAxisCombo.SelectedIndex = 0;
 
         _propsPanel.Children.Add(UiKit.FormRow(L.T("对称"), _symModeCombo, 90));
-        _propsPanel.Children.Add(UiKit.FormRow(L.T("对称线"), _symAxisCombo, 90));
-        _propsPanel.Children.Add(UiKit.FormRow(L.T("对称位置(%)"), _symPosBox, 90));
-        var symHint = UiKit.Hint(L.T("对称：映射时镜像随本体联动，移动/缩放本层时显示对称线，导出时多生成一份镜像；克隆是按当前对称线和位置生成一个独立图层的动作，完成后两层互不关联。"));
-        symHint.Margin = new Thickness(0, 0, 0, 8);
-        _propsPanel.Children.Add(symHint);
+        _symAxisRow = UiKit.FormRow(L.T("对称线"), _symAxisCombo, 90);
+        _symPosRow = UiKit.FormRow(L.T("对称位置(%)"), _symPosBox, 90);
+        _symAxisRow.Visibility = Visibility.Collapsed;
+        _symPosRow.Visibility = Visibility.Collapsed;
+        _propsPanel.Children.Add(_symAxisRow);
+        _propsPanel.Children.Add(_symPosRow);
+        _symHint = UiKit.Hint(L.T("对称：映射时镜像随本体联动，移动/缩放本层时显示对称线，导出时多生成一份镜像；克隆是按当前对称线和位置生成一个独立图层的动作，完成后两层互不关联。"));
+        _symHint.Margin = new Thickness(0, 0, 0, 8);
+        _symHint.Visibility = Visibility.Collapsed;
+        _propsPanel.Children.Add(_symHint);
+        _symModeCombo.SelectionChanged += (_, __) =>
+        {
+            if (_syncing) return;
+            UpdateSymmetryRows();
+        };
 
         var chkRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 8) };
         chkRow.Children.Add(_chkVisible);
@@ -770,6 +810,136 @@ public class EditorPanel : UserControl
     {
         _fitMode = true;
         UpdateStageLayout();
+    }
+
+    // Always-visible, draggable scroll bars for the canvas viewport (WinUI's built-in
+    // auto-hide scroll bars are practically invisible with a mouse).
+    private Border MakeScrollTrack(bool horizontal)
+    {
+        var track = new Border
+        {
+            Background = ScrollTrackBrush,
+            CornerRadius = new CornerRadius(7),
+            Height = horizontal ? 14 : double.NaN,
+            Width = horizontal ? double.NaN : 14,
+            Margin = horizontal ? new Thickness(0, 4, 0, 0) : new Thickness(4, 0, 0, 0),
+            Visibility = Visibility.Visible,
+        };
+        var thumb = new Border
+        {
+            Background = ScrollThumbBrush,
+            CornerRadius = new CornerRadius(7),
+            HorizontalAlignment = horizontal ? HorizontalAlignment.Left : HorizontalAlignment.Stretch,
+            VerticalAlignment = horizontal ? VerticalAlignment.Stretch : VerticalAlignment.Top,
+        };
+        track.Child = thumb;
+        track.SizeChanged += (_, __) => SyncCanvasScrollBars();
+        if (horizontal) { _hScrollTrack = track; _hScrollThumb = thumb; }
+        else { _vScrollTrack = track; _vScrollThumb = thumb; }
+        thumb.PointerPressed += (_, e) => BeginScrollDrag(horizontal, e);
+        thumb.PointerMoved += (_, e) => MoveScrollDrag(horizontal, e);
+        thumb.PointerReleased += (_, e) => EndScrollDrag(horizontal);
+        thumb.PointerCaptureLost += (_, e) => EndScrollDrag(horizontal);
+        track.PointerPressed += (_, e) => TrackPress(horizontal, e);
+        return track;
+    }
+
+    private void SyncCanvasScrollBars()
+    {
+        if (_canvasScroll == null || _hScrollTrack == null || _vScrollTrack == null) return;
+        double sw = _canvasScroll.ScrollableWidth;
+        double sh = _canvasScroll.ScrollableHeight;
+        bool needH = sw > 0.5;
+        bool needV = sh > 0.5;
+        Brush hBg = needH ? ScrollTrackBrush : UiKit.Transparent;
+        Brush vBg = needV ? ScrollTrackBrush : UiKit.Transparent;
+        if (!ReferenceEquals(_hScrollTrack.Background, hBg)) _hScrollTrack.Background = hBg;
+        if (!ReferenceEquals(_vScrollTrack.Background, vBg)) _vScrollTrack.Background = vBg;
+        var hv = needH ? Visibility.Visible : Visibility.Collapsed;
+        if (_hScrollThumb.Visibility != hv) _hScrollThumb.Visibility = hv;
+        var vv = needV ? Visibility.Visible : Visibility.Collapsed;
+        if (_vScrollThumb.Visibility != vv) _vScrollThumb.Visibility = vv;
+        if (needH)
+        {
+            double trackLen = _hScrollTrack.ActualWidth;
+            if (trackLen > 0)
+            {
+                double ratio = _canvasScroll.ViewportWidth / Math.Max(1e-6, _canvasScroll.ViewportWidth + sw);
+                double thumbLen = Math.Clamp(Math.Round(trackLen * ratio), Math.Min(24, trackLen), trackLen);
+                _hScrollThumb.Width = thumbLen;
+                double max = Math.Max(1, trackLen - thumbLen);
+                double x = Math.Clamp(_canvasScroll.HorizontalOffset / Math.Max(1e-6, sw) * max, 0, max);
+                _hScrollThumb.Margin = new Thickness(x, 0, 0, 0);
+            }
+        }
+        if (needV)
+        {
+            double trackLen = _vScrollTrack.ActualHeight;
+            if (trackLen > 0)
+            {
+                double ratio = _canvasScroll.ViewportHeight / Math.Max(1e-6, _canvasScroll.ViewportHeight + sh);
+                double thumbLen = Math.Clamp(Math.Round(trackLen * ratio), Math.Min(24, trackLen), trackLen);
+                _vScrollThumb.Height = thumbLen;
+                double max = Math.Max(1, trackLen - thumbLen);
+                double y = Math.Clamp(_canvasScroll.VerticalOffset / Math.Max(1e-6, sh) * max, 0, max);
+                _vScrollThumb.Margin = new Thickness(0, y, 0, 0);
+            }
+        }
+    }
+
+    private void BeginScrollDrag(bool horizontal, PointerRoutedEventArgs e)
+    {
+        var track = horizontal ? _hScrollTrack : _vScrollTrack;
+        var thumb = horizontal ? _hScrollThumb : _vScrollThumb;
+        var pt = e.GetCurrentPoint(track).Position;
+        if (horizontal) { _hScrollDragging = true; _hScrollDragStart = pt.X; _hScrollDragOffset = _canvasScroll.HorizontalOffset; }
+        else { _vScrollDragging = true; _vScrollDragStart = pt.Y; _vScrollDragOffset = _canvasScroll.VerticalOffset; }
+        thumb.CapturePointer(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void MoveScrollDrag(bool horizontal, PointerRoutedEventArgs e)
+    {
+        if (horizontal ? !_hScrollDragging : !_vScrollDragging) return;
+        var track = horizontal ? _hScrollTrack : _vScrollTrack;
+        var thumb = horizontal ? _hScrollThumb : _vScrollThumb;
+        double pos = horizontal ? e.GetCurrentPoint(track).Position.X : e.GetCurrentPoint(track).Position.Y;
+        double trackLen = horizontal ? _hScrollTrack.ActualWidth : _vScrollTrack.ActualHeight;
+        double thumbLen = horizontal ? _hScrollThumb.ActualWidth : _vScrollThumb.ActualHeight;
+        double max = horizontal ? _canvasScroll.ScrollableWidth : _canvasScroll.ScrollableHeight;
+        double denom = Math.Max(1, trackLen - thumbLen);
+        double delta = (pos - (horizontal ? _hScrollDragStart : _vScrollDragStart)) * max / denom;
+        double off = Math.Clamp((horizontal ? _hScrollDragOffset : _vScrollDragOffset) + delta, 0, max);
+        if (horizontal) _canvasScroll.ChangeView(off, null, null, true);
+        else _canvasScroll.ChangeView(null, off, null, true);
+    }
+
+    private void EndScrollDrag(bool horizontal)
+    {
+        bool was = horizontal ? _hScrollDragging : _vScrollDragging;
+        if (horizontal) _hScrollDragging = false;
+        else _vScrollDragging = false;
+        if (!was) return;
+        var thumb = horizontal ? _hScrollThumb : _vScrollThumb;
+        if (thumb != null && thumb.PointerCaptures != null && thumb.PointerCaptures.Count > 0)
+            thumb.ReleasePointerCaptures();
+    }
+
+    private void TrackPress(bool horizontal, PointerRoutedEventArgs e)
+    {
+        if (_canvasScroll == null) return;
+        var track = horizontal ? _hScrollTrack : _vScrollTrack;
+        var thumb = horizontal ? _hScrollThumb : _vScrollThumb;
+        double len = horizontal ? track.ActualWidth : track.ActualHeight;
+        double thumbLen = horizontal ? thumb.ActualWidth : thumb.ActualHeight;
+        if (len <= thumbLen + 1) return;
+        double pos = horizontal ? e.GetCurrentPoint(track).Position.X : e.GetCurrentPoint(track).Position.Y;
+        double ratio = Math.Clamp((pos - thumbLen / 2) / (len - thumbLen), 0, 1);
+        double max = horizontal ? _canvasScroll.ScrollableWidth : _canvasScroll.ScrollableHeight;
+        double off = ratio * max;
+        if (horizontal) _canvasScroll.ChangeView(off, null, null, true);
+        else _canvasScroll.ChangeView(null, off, null, true);
+        e.Handled = true;
     }
 
     private void OnTimeSliderChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -925,6 +1095,7 @@ public class EditorPanel : UserControl
         foreach (var l in _p.Layers) UpdateLayerVisual(l);
         UpdateSymmetryLineGeometry();
         ApplyTimeToAll();
+        if (DispatcherQueue != null) DispatcherQueue.TryEnqueue(() => SyncCanvasScrollBars());
     }
 
     private static bool IsVideoExt(string ext) => VideoExts.Contains(ext ?? "", StringComparer.OrdinalIgnoreCase);
@@ -1606,7 +1777,18 @@ public class EditorPanel : UserControl
         }
         if (_tlDurationBox != null)
             _tlDurationBox.Text = Fm(_p.TimelineDuration);
+        UpdateSymmetryRows();
         _syncing = false;
+    }
+
+    private void UpdateSymmetryRows()
+    {
+        if (_symAxisRow == null || _symPosRow == null || _symHint == null) return;
+        bool show = _selected != null && _symModeCombo.SelectedIndex > 0;
+        var v = show ? Visibility.Visible : Visibility.Collapsed;
+        _symAxisRow.Visibility = v;
+        _symPosRow.Visibility = v;
+        _symHint.Visibility = v;
     }
 
     private void SetPropsEnabled(bool enabled)

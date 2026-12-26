@@ -13,7 +13,13 @@ public class MainWindow : Window
     private const double MinWindowWidth = 900;
     private const double MinWindowHeight = 600;
 
-    private readonly ContentControl _content = new();
+    private readonly ContentControl _content = new()
+    {
+        HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        VerticalContentAlignment = VerticalAlignment.Stretch,
+        HorizontalAlignment = HorizontalAlignment.Stretch,
+        VerticalAlignment = VerticalAlignment.Stretch,
+    };
     private readonly TextBlock _gamePath = UiKit.Text("", 12, false, UiKit.Muted);
     private readonly TextBlock _projectInfo = UiKit.Text("", 13, false, UiKit.Ink);
     private readonly TextBlock _status = UiKit.Text("", 12, false, UiKit.Muted);
