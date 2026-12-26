@@ -25,16 +25,25 @@ public class MainWindow : Window
     };
     private readonly Border _simpleFrame;
     private readonly Grid _bodyHost = new();
-    private NavigationView _workspace;
     private Grid _workspaceHost;
-    private NavigationViewItem _navEditor;
-    private NavigationViewItem _navExport;
+    private Border _pane;
+    private Grid _paneHeader;
+    private StackPanel _paneItems;
+    private StackPanel _paneInfo;
     private Button _btnPaneBack;
     private Button _btnPaneToggle;
+    private Button _navEditorBtn;
+    private Button _navExportBtn;
+    private StackPanel _navEditorContent;
+    private StackPanel _navExportContent;
+    private TextBlock _navEditorLabel;
+    private TextBlock _navExportLabel;
+    private Border _navEditorBar;
+    private Border _navExportBar;
+    private ContentControl _workspaceContent;
     private TextBlock _paneTitle;
     private TextBlock _paneVehicle;
-    private StackPanel _paneInfo;
-    private bool _navSync;
+    private bool _paneCollapsed;
     private ShellPage _page = ShellPage.Start;
     private readonly TextBlock _status = UiKit.Text("", 12, false, UiKit.Muted);
     private readonly TextBlock _titleText;
@@ -102,7 +111,7 @@ public class MainWindow : Window
         _root.Children.Add(titleRow);
 
         // ---- content host: simple pages (home/setup) are padded; the editor workspace
-        // uses a Fluent NavigationView pane on the left with project info + back-home at its top ----
+        // uses a self-drawn Fluent-style pane on the left with project info + back-home at its top ----
         _simpleFrame = new Border
         {
             Padding = new Thickness(24, 4, 24, 8),
@@ -192,15 +201,11 @@ public class MainWindow : Window
         RefreshHeader();
     }
 
-    // ---------- editor workspace (Fluent NavigationView with left pane) ----------
+    // ---------- editor workspace (custom Fluent-style left pane) ----------
 
     private void EnsureWorkspace()
     {
-        if (_workspace != null) return;
-        _navEditor = new NavigationViewItem { Tag = "editor" };
-        _navEditor.Icon = new FontIcon { Glyph = "\uE70F", FontSize = 16 };
-        _navExport = new NavigationViewItem { Tag = "export" };
-        _navExport.Icon = new SymbolIcon { Symbol = Symbol.Share };
+        if (_pane != null) return;
 
         _btnPaneBack = new Button
         {
@@ -208,30 +213,14 @@ public class MainWindow : Window
             Width = 36,
             Height = 36,
             Padding = new Thickness(0),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
             Background = UiKit.Transparent,
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(4),
+            VerticalAlignment = VerticalAlignment.Center,
         };
+        UiKit.Tip(_btnPaneBack, L.T("返回首页"));
+        AutomationProperties.SetName(_btnPaneBack, L.T("返回首页"));
         _btnPaneBack.Click += (_, __) => ShowStart();
-
-        _btnPaneToggle = new Button
-        {
-            Content = new FontIcon { Glyph = "\uE700", FontSize = 14 },
-            Width = 40,
-            Height = 36,
-            Padding = new Thickness(0),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Background = UiKit.Transparent,
-            BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(4),
-        };
-        _btnPaneToggle.Click += (_, __) =>
-        {
-            if (_workspace != null) _workspace.IsPaneOpen = !_workspace.IsPaneOpen;
-        };
 
         _paneTitle = UiKit.Text("", 14, true);
         _paneTitle.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -247,96 +236,214 @@ public class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Left,
             Child = _paneVehicle,
         };
-        var info = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Top };
+        var info = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         info.Children.Add(_paneTitle);
         info.Children.Add(vehicleTag);
         _paneInfo = info;
-        // Pane header shows only project info; the back button is an overlay so it
-        // stays visible when the pane is collapsed to the compact icon rail.
-        var header = new Grid { Margin = new Thickness(44, 2, 8, 12) };
-        header.Children.Add(info);
 
-        _workspace = new NavigationView
+        _paneHeader = new Grid { ColumnSpacing = 6, Padding = new Thickness(8, 10, 8, 10) };
+        _paneHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _paneHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _paneHeader.Children.Add(_btnPaneBack);
+        Grid.SetColumn(info, 1);
+        _paneHeader.Children.Add(info);
+
+        _navEditorBtn = MakePaneNavButton(out _navEditorContent, out _navEditorLabel, out _navEditorBar, "\uE70F", "编辑界面");
+        _navExportBtn = MakePaneNavButton(out _navExportContent, out _navExportLabel, out _navExportBar, "\uE72D", "导出");
+        _navEditorBtn.Click += (_, __) => { if (_page != ShellPage.Editor) ShowEditor(); };
+        _navExportBtn.Click += (_, __) => { if (_page != ShellPage.Export) ShowExport(); };
+
+        _paneItems = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Top };
+        _paneItems.Children.Add(_navEditorBtn);
+        _paneItems.Children.Add(_navExportBtn);
+
+        _btnPaneToggle = new Button
         {
-            PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
-            IsPaneOpen = !AppState.Config.NavPaneCollapsed,
-            IsPaneVisible = true,
-            OpenPaneLength = 260,
-            CompactPaneLength = 48,
-            IsPaneToggleButtonVisible = false,
-            IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
-            IsSettingsVisible = false,
-            IsTitleBarAutoPaddingEnabled = false,
-            SelectionFollowsFocus = NavigationViewSelectionFollowsFocus.Disabled,
-            PaneHeader = header,
+            Content = new FontIcon { Glyph = "\uE700", FontSize = 16 },
+            Width = 36,
+            Height = 36,
+            Padding = new Thickness(0),
             Background = UiKit.Transparent,
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(4),
+            HorizontalAlignment = HorizontalAlignment.Left,
         };
-        _workspace.MenuItems.Add(_navEditor);
-        _workspace.MenuItems.Add(_navExport);
-        _workspace.SelectionChanged += (_, __) => OnWorkspaceSelectionChanged();
-        _workspace.PaneOpened += (_, __) => OnPaneCompactState(false);
-        _workspace.PaneClosed += (_, __) => OnPaneCompactState(true);
+        _btnPaneToggle.Click += (_, __) => SetPaneCollapsed(!_paneCollapsed, true);
 
-        _btnPaneBack.Margin = new Thickness(8, 4, 0, 0);
-        _btnPaneToggle.Margin = new Thickness(8, 0, 0, 8);
-        var overlay = new Grid();
-        overlay.Children.Add(_btnPaneBack);
-        overlay.Children.Add(_btnPaneToggle);
+        var paneGrid = new Grid();
+        paneGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        paneGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        paneGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        paneGrid.Children.Add(_paneHeader);
+        Grid.SetRow(_paneItems, 1);
+        paneGrid.Children.Add(_paneItems);
+        Grid.SetRow(_btnPaneToggle, 2);
+        paneGrid.Children.Add(_btnPaneToggle);
+
+        _pane = new Border
+        {
+            Background = UiKit.White,
+            BorderBrush = UiKit.Line,
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            Child = paneGrid,
+        };
+
+        _workspaceContent = new ContentControl
+        {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+        };
+        var contentBorder = new Border
+        {
+            Padding = new Thickness(16, 4, 16, 8),
+            Child = _workspaceContent,
+        };
+
         _workspaceHost = new Grid();
-        _workspaceHost.Children.Add(_workspace);
-        _workspaceHost.Children.Add(overlay);
+        _workspaceHost.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _workspaceHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _workspaceHost.Children.Add(_pane);
+        Grid.SetColumn(contentBorder, 1);
+        _workspaceHost.Children.Add(contentBorder);
 
         UpdateWorkspaceTexts();
-        ApplyPaneCompactState(AppState.Config.NavPaneCollapsed);
+        SetPaneCollapsed(AppState.Config.NavPaneCollapsed, false);
+        UpdateNavSelection();
     }
 
-    private void OnPaneCompactState(bool collapsed)
+    private Button MakePaneNavButton(out StackPanel content, out TextBlock label, out Border bar, string glyph, string text)
     {
-        ApplyPaneCompactState(collapsed);
+        bar = new Border
+        {
+            Width = 3,
+            Height = 16,
+            CornerRadius = new CornerRadius(2),
+            Background = UiKit.Accent,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+        };
+        label = UiKit.Text(text, 13);
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        label.MaxLines = 1;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var icon = new FontIcon { Glyph = glyph, FontSize = 16, VerticalAlignment = VerticalAlignment.Center };
+        content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(11, 0, 0, 0),
+            Children =
+            {
+                icon,
+                label,
+            },
+        };
+        var grid = new Grid();
+        grid.Children.Add(bar);
+        grid.Children.Add(content);
+        var btn = new Button
+        {
+            Content = grid,
+            Height = 40,
+            Padding = new Thickness(0),
+            Background = UiKit.Transparent,
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(4),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Margin = new Thickness(8, 0, 8, 0),
+        };
+        btn.Resources["ButtonBackgroundPointerOver"] = UiKit.Brush("#EFEFEF");
+        btn.Resources["ButtonBackgroundPressed"] = UiKit.Brush("#E5E5E5");
+        btn.Resources["ButtonBackground"] = UiKit.Transparent;
+        AutomationProperties.SetName(btn, text);
+        return btn;
+    }
+
+    private void SetPaneCollapsed(bool collapsed, bool save)
+    {
+        _paneCollapsed = collapsed;
+        if (_pane != null) _pane.Width = collapsed ? 48 : 260;
+        if (_paneInfo != null) _paneInfo.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        if (_btnPaneBack != null)
+        {
+            if (collapsed)
+            {
+                Grid.SetColumnSpan(_btnPaneBack, 2);
+                _btnPaneBack.HorizontalAlignment = HorizontalAlignment.Center;
+            }
+            else
+            {
+                Grid.SetColumnSpan(_btnPaneBack, 1);
+                _btnPaneBack.HorizontalAlignment = HorizontalAlignment.Left;
+            }
+        }
+        foreach (var (label, content) in new[] { (_navEditorLabel, _navEditorContent), (_navExportLabel, _navExportContent) })
+        {
+            if (label != null) label.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+            if (content != null)
+            {
+                content.Spacing = collapsed ? 0 : 12;
+                content.Padding = collapsed ? new Thickness(0) : new Thickness(11, 0, 0, 0);
+                content.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            }
+        }
+        if (_btnPaneToggle != null)
+        {
+            _btnPaneToggle.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            _btnPaneToggle.Margin = new Thickness(collapsed ? 0 : 8, 0, 0, collapsed ? 10 : 8);
+        }
+        UpdatePaneToggleText();
+        if (!save) return;
         if (AppState.Config.NavPaneCollapsed == collapsed) return;
         AppState.Config.NavPaneCollapsed = collapsed;
         ConfigService.Save(AppState.Config);
     }
 
-    private void ApplyPaneCompactState(bool collapsed)
-    {
-        if (_paneInfo != null)
-            _paneInfo.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
-        if (_navEditor != null)
-            _navEditor.Margin = new Thickness(0, collapsed ? 48 : 0, 0, 0);
-        UpdatePaneToggleText();
-    }
-
     private void UpdatePaneToggleText()
     {
         if (_btnPaneToggle == null) return;
-        bool open = _workspace == null || _workspace.IsPaneOpen;
-        string text = open ? L.T("折叠侧栏") : L.T("展开侧栏");
+        string text = _paneCollapsed ? L.T("展开侧栏") : L.T("折叠侧栏");
         UiKit.Tip(_btnPaneToggle, text);
         AutomationProperties.SetName(_btnPaneToggle, text);
     }
 
-    private void OnWorkspaceSelectionChanged()
+    private void UpdateNavSelection()
     {
-        if (_navSync) return;
-        if (_workspace?.SelectedItem is NavigationViewItem item && item.Tag is string tag)
-        {
-            if (tag == "editor" && _page != ShellPage.Editor) ShowEditor();
-            else if (tag == "export" && _page != ShellPage.Export) ShowExport();
-        }
+        if (_pane == null) return;
+        bool editor = _page == ShellPage.Editor;
+        if (_navEditorBtn != null) _navEditorBtn.Background = editor ? UiKit.Brush("#F3F3F3") : UiKit.Transparent;
+        if (_navExportBtn != null) _navExportBtn.Background = editor ? UiKit.Transparent : UiKit.Brush("#F3F3F3");
+        if (_navEditorBar != null) _navEditorBar.Visibility = editor ? Visibility.Visible : Visibility.Collapsed;
+        if (_navExportBar != null) _navExportBar.Visibility = editor ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void UpdateWorkspaceTexts()
     {
-        if (_workspace == null) return;
-        _navEditor.Content = L.T("编辑界面");
-        _navExport.Content = L.T("导出");
-        AutomationProperties.SetName(_navEditor, L.T("编辑界面"));
-        AutomationProperties.SetName(_navExport, L.T("导出"));
-        UiKit.Tip(_navEditor, L.T("编辑界面"));
-        UiKit.Tip(_navExport, L.T("导出"));
-        UiKit.Tip(_btnPaneBack, L.T("返回首页"));
-        AutomationProperties.SetName(_btnPaneBack, L.T("返回首页"));
+        if (_pane == null) return;
+        if (_navEditorLabel != null) _navEditorLabel.Text = L.T("编辑界面");
+        if (_navExportLabel != null) _navExportLabel.Text = L.T("导出");
+        if (_navEditorBtn != null)
+        {
+            AutomationProperties.SetName(_navEditorBtn, L.T("编辑界面"));
+            UiKit.Tip(_navEditorBtn, L.T("编辑界面"));
+        }
+        if (_navExportBtn != null)
+        {
+            AutomationProperties.SetName(_navExportBtn, L.T("导出"));
+            UiKit.Tip(_navExportBtn, L.T("导出"));
+        }
+        if (_btnPaneBack != null)
+        {
+            UiKit.Tip(_btnPaneBack, L.T("返回首页"));
+            AutomationProperties.SetName(_btnPaneBack, L.T("返回首页"));
+        }
         UpdatePaneToggleText();
         UpdatePaneHeader();
     }
@@ -376,16 +483,11 @@ public class MainWindow : Window
             _bodyHost.Children.Add(_workspaceHost);
         }
         _page = page;
-        _navSync = true;
-        try { _workspace.SelectedItem = page == ShellPage.Editor ? (object)_navEditor : _navExport; }
-        finally { _navSync = false; }
-        _workspace.Content = new Border
-        {
-            Padding = new Thickness(16, 4, 16, 8),
-            Child = panel,
-        };
+        _workspaceContent.Content = panel;
+        UpdateNavSelection();
         UpdatePaneHeader();
     }
+
 
     private void OnShellKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
