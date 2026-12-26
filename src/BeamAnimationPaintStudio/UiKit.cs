@@ -227,18 +227,25 @@ public static class UiKit
         };
     }
 
-    /// <summary>统一页头：大标题（H1）加可选的说明段落（13 号弱化文字）。</summary>
+    /// <summary>统一页头：大标题（H1）加可选的小问号帮助图标（悬停显示说明）。</summary>
     public static StackPanel PageHeader(string title, string subtitle = null)
     {
         var header = new StackPanel();
-        header.Children.Add(H1(title ?? ""));
-        if (!string.IsNullOrWhiteSpace(subtitle))
+        var h1 = H1(title ?? "");
+        if (string.IsNullOrWhiteSpace(subtitle))
         {
-            var desc = Text(subtitle, 13, false, Muted, true);
-            desc.Margin = new Thickness(0, 8, 0, 0);
-            desc.LineHeight = 20;
-            header.Children.Add(desc);
+            header.Children.Add(h1);
+            return header;
         }
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        row.Children.Add(h1);
+        row.Children.Add(HelpIcon(subtitle));
+        header.Children.Add(row);
         return header;
     }
 
