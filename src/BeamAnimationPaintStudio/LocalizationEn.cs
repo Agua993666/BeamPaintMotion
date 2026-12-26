@@ -485,6 +485,7 @@ public static partial class L
         d["选择游戏目录…"] = "Choose game directory…";
         d["语言"] = "Language";
         d["主题"] = "Theme";
+        d["个性化"] = "Personalization";
         d["浅色"] = "Light";
         d["深色"] = "Dark";
         d["跟随系统"] = "Follow system";

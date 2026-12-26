@@ -54,7 +54,7 @@ public class MainWindow : Window
         _root = new Grid
         {
             RequestedTheme = UiKit.CurrentTheme,
-            Background = UiKit.PanelBg,
+            Background = UiKit.WindowSurface,
         };
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -67,6 +67,7 @@ public class MainWindow : Window
             IsPaneToggleButtonVisible = false,
             IsBackButtonVisible = true,
             IsBackButtonEnabled = false,
+            Background = UiKit.Transparent,
         };
         _titleBar.BackRequested += (_, __) => NavigateBack();
 
@@ -453,7 +454,7 @@ public class MainWindow : Window
             }
             else if (page == "theme")
             {
-                AddHeader(L.T("主题"));
+                AddHeader(L.T("个性化"));
                 AddParagraph(L.T("选择界面使用的主题。"));
                 string mode = AppState.Config.Theme == "dark" ? "dark" : AppState.Config.Theme == "system" ? "system" : "light";
                 foreach (var item in new[] { ("light", L.T("浅色")), ("dark", L.T("深色")), ("system", L.T("跟随系统")) })
@@ -513,7 +514,7 @@ public class MainWindow : Window
             AddItem("path", L.T("路径调整"), Symbol.Folder);
             AddItem("window", L.T("窗口"), Symbol.Setting);
             AddItem("lang", L.T("语言"), Symbol.Globe);
-            AddItem("theme", L.T("主题"), Symbol.Repair);
+            AddItem("theme", L.T("个性化"), Symbol.Repair);
             AddItem("opensource", L.T("使用的开源项目"), Symbol.Document);
             AddItem("about", L.T("关于"), Symbol.Message);
 

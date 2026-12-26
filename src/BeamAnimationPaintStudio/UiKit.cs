@@ -25,6 +25,22 @@ public static class UiKit
 
     private static bool _dark;
     private static bool _themeApplied;
+    private static bool? _micaSupported;
+
+    /// <summary>当前系统是否支持 Mica 材质（Windows 11 22000+）。</summary>
+    public static bool MicaSupported
+    {
+        get
+        {
+            if (_micaSupported.HasValue) return _micaSupported.Value;
+            try
+            {
+                _micaSupported = Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported();
+            }
+            catch { _micaSupported = false; }
+            return _micaSupported.Value;
+        }
+    }
 
     /// <summary>当前是否使用深色主题。</summary>
     public static bool IsDark => _dark;
@@ -59,6 +75,8 @@ public static class UiKit
     public static readonly SolidColorBrush Line = new(Color.FromArgb(0x1A, 0, 0, 0));
     public static readonly SolidColorBrush ControlLine = new(Color.FromArgb(0x1F, 0, 0, 0));
     public static readonly SolidColorBrush PanelBg = new(Color.FromArgb(255, 255, 255, 255));
+    /// <summary>窗口根背景：Mica 可用时为透明（透出材质），否则为当前主题的实色页面底色。</summary>
+    public static readonly SolidColorBrush WindowSurface = new(Color.FromArgb(255, 255, 255, 255));
     public static readonly SolidColorBrush CardBg = new(Color.FromArgb(255, 255, 255, 255));
     public static readonly SolidColorBrush LayerBg = new(Color.FromArgb(255, 0xFA, 0xFA, 0xFA));
     public static readonly SolidColorBrush Green = new(Color.FromArgb(255, 0x0F, 0x7B, 0x0F));
@@ -158,24 +176,52 @@ public static class UiKit
         Set(Line, d ? Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x1A, 0, 0, 0));
         Set(ControlLine, d ? Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x1F, 0, 0, 0));
         Set(PanelBg, d ? Color.FromArgb(0xFF, 0x20, 0x20, 0x20) : Colors.White);
-        Set(CardBg, d ? Color.FromArgb(0xFF, 0x2B, 0x2B, 0x2B) : Colors.White);
-        Set(LayerBg, d ? Color.FromArgb(0xFF, 0x25, 0x25, 0x25) : Color.FromArgb(0xFF, 0xFA, 0xFA, 0xFA));
+
+        bool mica = MicaSupported;
+        Set(WindowSurface, mica ? Colors.Transparent : (d ? Color.FromArgb(0xFF, 0x20, 0x20, 0x20) : Colors.White));
+        // 卡片/面板使用 Fluent 半透明填充，让 Mica 糊化背景透出来；不支持 Mica 时退回实色。
+        Set(CardBg, mica
+            ? (d ? Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF))
+            : (d ? Color.FromArgb(0xFF, 0x2B, 0x2B, 0x2B) : Colors.White));
+        Set(LayerBg, mica
+            ? (d ? Color.FromArgb(0x4C, 0x3A, 0x3A, 0x3A) : Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF))
+            : (d ? Color.FromArgb(0xFF, 0x25, 0x25, 0x25) : Color.FromArgb(0xFF, 0xFA, 0xFA, 0xFA)));
         Set(Green, d ? Color.FromArgb(0xFF, 0x6C, 0xCB, 0x5F) : Color.FromArgb(0xFF, 0x0F, 0x7B, 0x0F));
         Set(Red, d ? Color.FromArgb(0xFF, 0xFF, 0x99, 0xA4) : Color.FromArgb(0xFF, 0xC4, 0x2B, 0x1C));
         Set(Amber, d ? Color.FromArgb(0xFF, 0xFC, 0xE1, 0x00) : Color.FromArgb(0xFF, 0x9D, 0x5D, 0x00));
 
-        Set(ButtonHoverBg, d ? Color.FromArgb(0xFF, 0x2D, 0x38, 0x46) : Color.FromArgb(0xFF, 0xE9, 0xF0, 0xFA));
-        Set(ButtonPressedBg, d ? Color.FromArgb(0xFF, 0x24, 0x30, 0x3F) : Color.FromArgb(0xFF, 0xCF, 0xDE, 0xF2));
+        Set(ButtonHoverBg, mica
+            ? (d ? Color.FromArgb(0xCC, 0x2D, 0x38, 0x46) : Color.FromArgb(0xCC, 0xE9, 0xF0, 0xFA))
+            : (d ? Color.FromArgb(0xFF, 0x2D, 0x38, 0x46) : Color.FromArgb(0xFF, 0xE9, 0xF0, 0xFA)));
+        Set(ButtonPressedBg, mica
+            ? (d ? Color.FromArgb(0xE6, 0x24, 0x30, 0x3F) : Color.FromArgb(0xE6, 0xCF, 0xDE, 0xF2))
+            : (d ? Color.FromArgb(0xFF, 0x24, 0x30, 0x3F) : Color.FromArgb(0xFF, 0xCF, 0xDE, 0xF2)));
         Set(ButtonHoverBorder, d ? Color.FromArgb(0xFF, 0x3F, 0x52, 0x66) : Color.FromArgb(0xFF, 0xB9, 0xCC, 0xE6));
         Set(ButtonPressedBorder, d ? Color.FromArgb(0xFF, 0x4C, 0x68, 0x88) : Color.FromArgb(0xFF, 0x98, 0xB4, 0xDA));
-        Set(HeroHover, d ? Color.FromArgb(0xFF, 0x32, 0x32, 0x32) : Color.FromArgb(0xFF, 0xF7, 0xF7, 0xF7));
-        Set(HeroPressed, d ? Color.FromArgb(0xFF, 0x29, 0x29, 0x29) : Color.FromArgb(0xFF, 0xF0, 0xF0, 0xF0));
-        Set(HeroBorder, d ? Color.FromArgb(0xFF, 0x3A, 0x3A, 0x3A) : Color.FromArgb(0xFF, 0xE5, 0xE5, 0xE5));
-        Set(SurfaceHover, d ? Color.FromArgb(0xFF, 0x33, 0x37, 0x3D) : Color.FromArgb(0xFF, 0xF7, 0xF9, 0xFC));
-        Set(SurfacePressed, d ? Color.FromArgb(0xFF, 0x2A, 0x2D, 0x32) : Color.FromArgb(0xFF, 0xED, 0xF2, 0xF9));
-        Set(CardBorder, d ? Color.FromArgb(0xFF, 0x3A, 0x3A, 0x3A) : Color.FromArgb(0xFF, 0xE3, 0xE3, 0xE3));
-        Set(EmptyBg, d ? Color.FromArgb(0xFF, 0x24, 0x24, 0x24) : Color.FromArgb(0xFF, 0xFA, 0xFA, 0xFA));
-        Set(EmptyBorder, d ? Color.FromArgb(0xFF, 0x33, 0x33, 0x33) : Color.FromArgb(0xFF, 0xE5, 0xE5, 0xE5));
+        Set(HeroHover, mica
+            ? (d ? Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF))
+            : (d ? Color.FromArgb(0xFF, 0x32, 0x32, 0x32) : Color.FromArgb(0xFF, 0xF7, 0xF7, 0xF7)));
+        Set(HeroPressed, mica
+            ? (d ? Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF))
+            : (d ? Color.FromArgb(0xFF, 0x29, 0x29, 0x29) : Color.FromArgb(0xFF, 0xF0, 0xF0, 0xF0)));
+        Set(HeroBorder, mica
+            ? (d ? Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x0F, 0, 0, 0))
+            : (d ? Color.FromArgb(0xFF, 0x3A, 0x3A, 0x3A) : Color.FromArgb(0xFF, 0xE5, 0xE5, 0xE5)));
+        Set(SurfaceHover, mica
+            ? (d ? Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF))
+            : (d ? Color.FromArgb(0xFF, 0x33, 0x37, 0x3D) : Color.FromArgb(0xFF, 0xF7, 0xF9, 0xFC)));
+        Set(SurfacePressed, mica
+            ? (d ? Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF))
+            : (d ? Color.FromArgb(0xFF, 0x2A, 0x2D, 0x32) : Color.FromArgb(0xFF, 0xED, 0xF2, 0xF9)));
+        Set(CardBorder, mica
+            ? (d ? Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x0F, 0, 0, 0))
+            : (d ? Color.FromArgb(0xFF, 0x3A, 0x3A, 0x3A) : Color.FromArgb(0xFF, 0xE3, 0xE3, 0xE3)));
+        Set(EmptyBg, mica
+            ? (d ? Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF))
+            : (d ? Color.FromArgb(0xFF, 0x24, 0x24, 0x24) : Color.FromArgb(0xFF, 0xFA, 0xFA, 0xFA)));
+        Set(EmptyBorder, mica
+            ? (d ? Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x0F, 0, 0, 0))
+            : (d ? Color.FromArgb(0xFF, 0x33, 0x33, 0x33) : Color.FromArgb(0xFF, 0xE5, 0xE5, 0xE5)));
         Set(DeleteBg, d ? Color.FromArgb(0xFF, 0x3A, 0x3A, 0x3A) : Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF));
         Set(DeleteHover, d ? Color.FromArgb(0xFF, 0x45, 0x45, 0x45) : Colors.White);
         Set(DeletePressed, d ? Color.FromArgb(0xFF, 0x30, 0x30, 0x30) : Color.FromArgb(0xFF, 0xE6, 0xE6, 0xE6));
@@ -227,24 +273,35 @@ public static class UiKit
         return 1.0;
     }
 
-    /// <summary>窗口外观：按当前浅色/深色主题设置标题栏与根元素主题。</summary>
+    /// <summary>窗口外观：按当前浅色/深色主题设置标题栏与根元素主题（支持 Mica 时为窗口启用材质背景）。</summary>
     public static void StyleWindow(Window w, string title)
     {
         w.Title = title;
-        try { w.SystemBackdrop = null; } catch { }
         ApplyWindowTheme(w);
     }
 
-    /// <summary>把当前主题应用到指定窗口：系统标题栏配色、根元素 RequestedTheme 与字体。</summary>
+    /// <summary>把当前主题应用到指定窗口：Mica 材质背景、系统标题栏配色、根元素 RequestedTheme 与字体。</summary>
     public static void ApplyWindowTheme(Window w)
     {
         if (w == null) return;
         bool dark = _dark;
+        bool mica = MicaSupported;
+        try
+        {
+            if (mica) w.SystemBackdrop = new MicaBackdrop();
+            else w.SystemBackdrop = null;
+        }
+        catch
+        {
+            try { w.SystemBackdrop = null; } catch { }
+        }
         try
         {
             var tb = w.AppWindow.TitleBar;
             tb.PreferredTheme = dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
-            tb.BackgroundColor = dark ? Color.FromArgb(255, 0x20, 0x20, 0x20) : Color.FromArgb(255, 255, 255, 255);
+            tb.BackgroundColor = mica
+                ? Colors.Transparent
+                : (dark ? Color.FromArgb(255, 0x20, 0x20, 0x20) : Color.FromArgb(255, 255, 255, 255));
             tb.ForegroundColor = dark ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(0xE4, 0, 0, 0);
             tb.ButtonBackgroundColor = Colors.Transparent;
             tb.ButtonInactiveBackgroundColor = Colors.Transparent;
