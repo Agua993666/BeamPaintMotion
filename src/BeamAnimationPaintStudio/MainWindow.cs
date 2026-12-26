@@ -451,10 +451,6 @@ public class MainWindow : Window
                 pagePanel.Children.Add(new RadioButton { Content = L.T("浅色（当前）"), GroupName = "bapsTheme", IsChecked = true });
                 pagePanel.Children.Add(new RadioButton { Content = L.T("深色（即将推出）"), GroupName = "bapsTheme", IsEnabled = false });
             }
-            else if (page == "shortcuts")
-            {
-                pagePanel.Children.Add(BuildShortcutsContent());
-            }
             else if (page == "opensource")
             {
                 AddHeader(L.T("使用的开源项目"));
@@ -499,7 +495,6 @@ public class MainWindow : Window
             AddItem("window", L.T("窗口"), Symbol.Setting);
             AddItem("lang", L.T("语言"), Symbol.Globe);
             AddItem("theme", L.T("主题"), Symbol.Repair);
-            AddItem("shortcuts", L.T("快捷键设置…"), Symbol.Help);
             AddItem("opensource", L.T("使用的开源项目"), Symbol.Document);
             AddItem("about", L.T("关于"), Symbol.Message);
 

@@ -489,7 +489,7 @@ public static partial class L
         d["深色（即将推出）"] = "Dark (coming soon)";
         d["使用的开源项目"] = "Open-source projects";
         d["关于"] = "About";
-        d["快捷键设置…"] = "Keyboard shortcuts…";
+
         d["打开工程…"] = "Open project…";
         d["从车辆与 UV 开始创建新的动画涂装工程"] = "Start a new animated paintwork project from a vehicle and its UV map";
         d["用于构建桌面界面的界面框架。"] = "UI framework used to build the desktop interface.";
