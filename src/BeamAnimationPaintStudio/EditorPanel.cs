@@ -64,7 +64,6 @@ public class EditorPanel : UserControl
     private readonly ComboBox _symAxisCombo = UiKit.Combo();
     private readonly TextBox _symPosBox = UiKit.Input("50");
     private Grid _symAxisRow = null!, _symPosRow = null!;
-    private TextBlock _symHint = null!;
     private readonly List<SymmetryVisual> _symVisuals = new();
     private Line _symLine;
     private Layer _symLineLayer;
@@ -72,7 +71,7 @@ public class EditorPanel : UserControl
     private DispatcherTimer _symLineTimer;
 
     // Right panel
-    private readonly ListBox _layerList = new() { Height = 170, FontSize = 12, CornerRadius = new CornerRadius(8), Padding = new Thickness(2) };
+    private readonly ListBox _layerList = new() { Height = 170, FontSize = 12, CornerRadius = new CornerRadius(8), Padding = new Thickness(0) };
     private readonly StackPanel _propsPanel = new();
     private readonly TextBox _name = UiKit.Input("");
     private readonly TextBox _x = UiKit.Input();
@@ -105,7 +104,6 @@ public class EditorPanel : UserControl
     // Timeline
     private readonly StackPanel _tlRows = new();
     private readonly TextBox _tlDurationBox = UiKit.Input("", 60);
-    private readonly TextBlock _totalInfo = UiKit.Hint("");
     private double _tlWidth = 460;
     private ScrollViewer _tlScroll = null!;
     private double _tlTotal = 1;
@@ -418,56 +416,63 @@ public class EditorPanel : UserControl
 
     private void BuildUi()
     {
-        // Top toolbar (Fluent subtle buttons; wraps to multiple lines when the window is narrow)
+        // Top toolbar：两行共用网格列，缩放控件与“导入素材…”左对齐、“适应窗口”与“保存”左对齐
         Button ToolBtn(string label, Symbol icon, Action act, string tip = null, bool primary = false)
         {
             var b = UiKit.ToolButton(label, icon, act, tip, primary);
-            b.Margin = new Thickness(0, 0, 2, 0);
+            b.Margin = new Thickness(0);
             return b;
         }
         _undoBtn = ToolBtn(L.T("撤销"), Symbol.Undo, OnUndo, "Ctrl+Z");
         _undoBtn.IsEnabled = false;
         _redoBtn = ToolBtn(L.T("重做"), Symbol.Redo, OnRedo, "Ctrl+Y / Ctrl+Shift+Z");
         _redoBtn.IsEnabled = false;
-        var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 4), ItemSpacing = 2, LineSpacing = 4 };
-        toolbar.Children.Add(ToolBtn(L.T("导入素材…"), Symbol.Add, OnImport, null, true));
-        toolbar.Children.Add(ToolBtn(L.T("保存"), Symbol.Save, OnSave, "Ctrl+S"));
-        toolbar.Children.Add(_undoBtn);
-        toolbar.Children.Add(_redoBtn);
-        toolbar.Children.Add(ToolBtn(L.T("快捷键…"), Symbol.Help, () => _main.ShowShortcuts(), "F1"));
 
-        // Canvas zoom row
-        var viewRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 8), VerticalAlignment = VerticalAlignment.Center };
-        void AddViewLabel(string s)
+        var toolbarGrid = new Grid { ColumnSpacing = 2, RowSpacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
+        for (int i = 0; i < 5; i++) toolbarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        toolbarGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        toolbarGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        void Place(FrameworkElement el, int col, int row)
         {
-            var t = UiKit.Text(s, 12, false, UiKit.Muted);
-            t.VerticalAlignment = VerticalAlignment.Center;
-            t.Margin = new Thickness(10, 0, 5, 0);
-            viewRow.Children.Add(t);
+            Grid.SetColumn(el, col);
+            Grid.SetRow(el, row);
+            toolbarGrid.Children.Add(el);
         }
+        Place(ToolBtn(L.T("导入素材…"), Symbol.Add, OnImport, null, true), 0, 0);
+        Place(ToolBtn(L.T("保存"), Symbol.Save, OnSave, "Ctrl+S"), 1, 0);
+        Place(_undoBtn, 2, 0);
+        Place(_redoBtn, 3, 0);
+        Place(ToolBtn(L.T("快捷键…"), Symbol.Help, () => _main.ShowShortcuts(), "F1"), 4, 0);
 
+        // Canvas zoom row（去掉“缩放”文字，只保留 − / 百分比 / + / 适应窗口）
         Button ZoomBtn(string text, Action act)
         {
             var b = UiKit.Btn(text, false, act);
             b.Padding = new Thickness(8, 2, 8, 2);
             b.MinHeight = 26;
             b.FontSize = 12;
-            b.Margin = new Thickness(0, 0, 4, 0);
+            b.Margin = new Thickness(0);
             return b;
         }
-        AddViewLabel(L.T("缩放"));
-        viewRow.Children.Add(ZoomBtn("−", () => ZoomBy(1 / 1.25)));
+        var zoomGroup = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 4,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        zoomGroup.Children.Add(ZoomBtn("−", () => ZoomBy(1 / 1.25)));
         _zoomLabel = UiKit.Text("100%", 12, false, UiKit.Muted);
         _zoomLabel.VerticalAlignment = VerticalAlignment.Center;
         _zoomLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        _zoomLabel.Margin = new Thickness(0, 0, 4, 0);
         _zoomLabel.MinWidth = 44;
         _zoomLabel.TextAlignment = TextAlignment.Center;
-        viewRow.Children.Add(_zoomLabel);
-        viewRow.Children.Add(ZoomBtn("+", () => ZoomBy(1.25)));
+        zoomGroup.Children.Add(_zoomLabel);
+        zoomGroup.Children.Add(ZoomBtn("+", () => ZoomBy(1.25)));
+        Place(zoomGroup, 0, 1);
         var fitBtn = ZoomBtn(L.T("适应窗口"), SetFitMode);
+        fitBtn.VerticalAlignment = VerticalAlignment.Center;
         UiKit.Tip(fitBtn, "Ctrl+0");
-        viewRow.Children.Add(fitBtn);
+        Place(fitBtn, 1, 1);
 
         // Canvas host
         _stage.PointerEntered += (_, e) => UpdateStageCursor(e.GetCurrentPoint(_stage).Position);
@@ -542,15 +547,8 @@ public class EditorPanel : UserControl
         };
         canvasHost.Drop += OnFileDrop;
 
-        // Timeline
-        var tlHead = new WrapPanel { Margin = new Thickness(0, 0, 0, 2), VerticalAlignment = VerticalAlignment.Center };
-        tlHead.Children.Add(UiKit.Text(L.T("时间轴"), 14, true, UiKit.Ink));
-        var tlHint = UiKit.Text(L.T("拖动条形移动图层；拖动左端手柄裁剪开始，右端手柄调整结束时间。"), 11, false, UiKit.Muted);
-        tlHint.VerticalAlignment = VerticalAlignment.Center;
-        tlHint.Margin = new Thickness(10, 0, 0, 0);
-        tlHead.Children.Add(tlHint);
-
-        var tlTransport = new WrapPanel { Margin = new Thickness(0, 2, 0, 4), VerticalAlignment = VerticalAlignment.Center };
+        // Timeline（不再显示“时间轴”标题与说明）
+        var tlTransport = new WrapPanel { Margin = new Thickness(0, 0, 0, 4), VerticalAlignment = VerticalAlignment.Center };
         Button TransportBtn(string text, Action act)
         {
             var b = UiKit.Btn(text, false, act);
@@ -601,11 +599,9 @@ public class EditorPanel : UserControl
         var applyTl = UiKit.Btn(L.T("应用"), false, OnApplyTimeline);
         applyTl.Margin = new Thickness(0, 0, 0, 0);
         applyTl.Padding = new Thickness(10, 3, 10, 3);
-        applyTl.MinHeight = 26;
+        applyTl.MinHeight = 32;
+        applyTl.VerticalAlignment = VerticalAlignment.Center;
         tlControls.Children.Add(applyTl);
-        _totalInfo.Margin = new Thickness(10, 0, 0, 0);
-        _totalInfo.VerticalAlignment = VerticalAlignment.Center;
-        tlControls.Children.Add(_totalInfo);
 
         _tlScroll = new ScrollViewer
         {
@@ -623,11 +619,9 @@ public class EditorPanel : UserControl
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12, 8, 12, 8),
             Margin = new Thickness(0, 8, 0, 0),
-            Child = new StackPanel { Children = { tlHead, tlTransport, tlControls, _tlScroll } },
+            Child = new StackPanel { Children = { tlTransport, tlControls, _tlScroll } },
         };
 
-        toolbar.Margin = new Thickness(0, 0, 0, 6);
-        viewRow.Margin = new Thickness(0);
         var topBar = new Border
         {
             Background = UiKit.CardBg,
@@ -636,7 +630,7 @@ public class EditorPanel : UserControl
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(10, 8, 10, 8),
             Margin = new Thickness(0, 0, 0, 8),
-            Child = new StackPanel { Children = { toolbar, viewRow } },
+            Child = toolbarGrid,
         };
 
         var leftGrid = new Grid();
@@ -649,7 +643,15 @@ public class EditorPanel : UserControl
         leftGrid.Margin = new Thickness(0, 0, 12, 0);
 
         // Right panel
-        var layersTitle = UiKit.Text(L.T("图层（从上到下 = 从前到后）"), 14, true);
+        var layersTitle = UiKit.Text(L.T("图层"), 14, true);
+        // 列表项选中改用深灰配色（默认是强调色蓝），文字随之变白。
+        _layerList.Resources["ListViewItemBackground"] = UiKit.Transparent;
+        _layerList.Resources["ListViewItemBackgroundPointerOver"] = UiKit.Brush("#ECEEF1");
+        _layerList.Resources["ListViewItemBackgroundPressed"] = UiKit.Brush("#DFE2E6");
+        _layerList.Resources["ListViewItemBackgroundSelected"] = UiKit.Brush("#4E5257");
+        _layerList.Resources["ListViewItemBackgroundSelectedPointerOver"] = UiKit.Brush("#5C6066");
+        _layerList.Resources["ListViewItemBackgroundSelectedPressed"] = UiKit.Brush("#44474C");
+        _layerList.Resources["ListViewItemForegroundSelected"] = UiKit.White;
         _layerList.SelectionChanged += OnLayerSelectionChanged;
         var listBorder = new Border
         {
@@ -679,9 +681,22 @@ public class EditorPanel : UserControl
         AddListBtn(L.T("重新指定素材…"), OnRelocate);
 
         // Fields：两列配对排布，所有标签列宽一致，输入框左右边垂直对齐
-        _propsPanel.Children.Add(UiKit.H2(L.T("选中图层属性")));
-        const double LabelW = 52;
         const double LabelSize = 12;
+        double LabelW = L.IsEn ? 84 : 52;
+        var propsHeader = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        propsHeader.Children.Add(UiKit.H2(L.T("选中图层属性")));
+        propsHeader.Children.Add(UiKit.HelpIcon(L.T(
+            "位置/大小用画布百分比；X/Y 为左上角；旋转角度顺时针为正，镜像按图层中心翻转。\n" +
+            "每层长度必须大于 0 秒；工程时间轴上方设置工程总时长。\n" +
+            "动画素材可选择循环播放，或播完后停在最后一帧。不透明度为 0–100%。\n" +
+            "锁定的图层不能在画布上拖动或缩放。\n" +
+            "拖动右下角手柄缩放时按住 Shift 可按原比例缩放。")));
+        _propsPanel.Children.Add(propsHeader);
         FrameworkElement Pair(FrameworkElement a, FrameworkElement b)
         {
             var g = new Grid { Margin = new Thickness(0, 0, 0, 2), ColumnSpacing = 8 };
@@ -696,9 +711,9 @@ public class EditorPanel : UserControl
         _propsPanel.Children.Add(UiKit.FormRow(L.T("名称"), _name, LabelW, true, LabelSize));
         _propsPanel.Children.Add(Pair(NumRow(L.T("X (%)"), _x, 0.5), NumRow(L.T("Y (%)"), _y, 0.5)));
         _propsPanel.Children.Add(Pair(NumRow(L.T("宽 (%)"), _w, 0.5), NumRow(L.T("高 (%)"), _h, 0.5)));
-        _propsPanel.Children.Add(Pair(NumRow(L.T("开始(秒)"), _start, 0.1), NumRow(L.T("长度(秒)"), _length, 0.1)));
-        _propsPanel.Children.Add(Pair(NumRow(L.T("裁剪(秒)"), _trim, 0.1), NumRow(L.T("速度(倍)"), _speed, 0.1)));
-        _propsPanel.Children.Add(Pair(NumRow(L.T("不透明度"), _opacity, 1), NumRow(L.T("旋转(°)"), _rotation, 1)));
+        _propsPanel.Children.Add(Pair(NumRow(L.T("开始"), _start, 0.1), NumRow(L.T("长度"), _length, 0.1)));
+        _propsPanel.Children.Add(Pair(NumRow(L.T("裁剪"), _trim, 0.1), NumRow(L.T("倍速"), _speed, 0.1)));
+        _propsPanel.Children.Add(Pair(NumRow(L.T("不透明度"), _opacity, 1), NumRow(L.T("旋转"), _rotation, 1)));
 
         var flipRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
         flipRow.Children.Add(_chkFlipH);
@@ -721,17 +736,14 @@ public class EditorPanel : UserControl
         _symAxisCombo.Items.Add(L.T("水平居中（上下对称）"));
         _symAxisCombo.SelectedIndex = 0;
 
-        _propsPanel.Children.Add(UiKit.FormRow(L.T("对称"), _symModeCombo, LabelW, true, LabelSize));
+        _propsPanel.Children.Add(UiKit.FormRow(L.T("对称"), _symModeCombo, LabelW, true, LabelSize,
+            UiKit.HelpIcon(L.T("对称：映射时镜像随本体联动，移动/缩放本层时显示对称线，导出时多生成一份镜像；克隆是按当前对称线和位置生成一个独立图层的动作，完成后两层互不关联。"))));
         _symAxisRow = UiKit.FormRow(L.T("对称线"), _symAxisCombo, LabelW, true, LabelSize);
         _symPosRow = UiKit.FormRow(L.T("对称位置"), UiKit.Numeric(_symPosBox, 1, ApplyFromSpin), LabelW, true, LabelSize);
         _symAxisRow.Visibility = Visibility.Collapsed;
         _symPosRow.Visibility = Visibility.Collapsed;
         _propsPanel.Children.Add(_symAxisRow);
         _propsPanel.Children.Add(_symPosRow);
-        _symHint = UiKit.Hint(L.T("对称：映射时镜像随本体联动，移动/缩放本层时显示对称线，导出时多生成一份镜像；克隆是按当前对称线和位置生成一个独立图层的动作，完成后两层互不关联。"));
-        _symHint.Margin = new Thickness(0, 0, 0, 8);
-        _symHint.Visibility = Visibility.Collapsed;
-        _propsPanel.Children.Add(_symHint);
         _symModeCombo.SelectionChanged += (_, __) =>
         {
             if (_syncing) return;
@@ -748,14 +760,6 @@ public class EditorPanel : UserControl
         var apply = UiKit.Btn(L.T("应用属性"), true, OnApplyFields);
         UiKit.Tip(apply, "Enter");
         _propsPanel.Children.Add(apply);
-        var hint = UiKit.Hint(L.T(
-            "位置/大小用画布百分比；X/Y 为左上角；旋转角度顺时针为正，镜像按图层中心翻转。\n" +
-            "每层长度必须大于 0 秒；工程时间轴上方设置工程总时长。\n" +
-            "动画素材可选择循环播放，或播完后停在最后一帧。不透明度为 0–100%。\n" +
-            "锁定的图层不能在画布上拖动或缩放。\n" +
-            "拖动右下角手柄缩放时按住 Shift 可按原比例缩放。"));
-        hint.Margin = new Thickness(0, 10, 0, 0);
-        _propsPanel.Children.Add(hint);
 
         var rightPanel = new StackPanel();
         rightPanel.Children.Add(layersTitle);
@@ -787,7 +791,7 @@ public class EditorPanel : UserControl
         Grid.SetColumn(rightCard, 1); root.Children.Add(rightCard);
         root.SizeChanged += (_, __) => UpdateResponsiveColumns();
 
-        var header = UiKit.PageHeader(L.T("编辑界面"), L.T("导入素材、调整图层与时间轴，在画布上拖动或缩放图层；右侧可编辑选中图层的属性。"));
+        var header = UiKit.PageHeader(L.T("设计"), L.T("导入素材、调整图层与时间轴，在画布上拖动或缩放图层；右侧可编辑选中图层的属性。"));
         header.Margin = new Thickness(0, UiKit.PageTopPadding, 0, UiKit.PageContentSpacing);
 
         var page = new Grid();
@@ -1164,14 +1168,8 @@ public class EditorPanel : UserControl
         RefreshFields();
         RebuildTimeline();
         RefreshHistoryButtons();
-        UpdateTotalInfo();
         SyncTimeUi();
         UpdatePlayheadUI();
-    }
-
-    private void UpdateTotalInfo()
-    {
-        _totalInfo.Text = L.F("工程总时长：{0:0.00} 秒", Timing.Total(_p));
     }
 
     private void RebuildCanvas()
@@ -1808,6 +1806,26 @@ public class EditorPanel : UserControl
         }
         _layerList.SelectedItem = selectedRow;
         _syncing = false;
+        RefreshLayerRowColors();
+    }
+
+    /// <summary>列表项选中时是深灰底、白色文字；未选中恢复常规颜色。</summary>
+    private void RefreshLayerRowColors()
+    {
+        foreach (var obj in _layerList.Items)
+        {
+            if (obj is not ListBoxItem item || item.Tag is not Layer l) continue;
+            bool selected = ReferenceEquals(l, _selected);
+            item.Background = selected ? UiKit.Brush("#4E5257") : UiKit.Transparent;
+            if (item.Content is not Grid row || row.Children.Count == 0 || row.Children[0] is not Grid content) continue;
+            if (row.Children.Count > 1 && row.Children[1] is Border sep)
+                sep.Background = selected ? UiKit.Brush("#70767C") : UiKit.Line;
+            foreach (var child in content.Children)
+            {
+                if (child is TextBlock tb)
+                    tb.Foreground = selected ? UiKit.White : (l.Visible ? UiKit.Ink : UiKit.Muted);
+            }
+        }
     }
 
     private ListBoxItem BuildLayerRow(Layer l)
@@ -1870,14 +1888,44 @@ public class EditorPanel : UserControl
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             CornerRadius = new CornerRadius(8),
             Margin = new Thickness(0, 1, 0, 0),
+            Background = UiKit.Transparent,
+            Template = LayerItemTemplate(),
+        };
+        // 自定义模板去掉了系统选中高亮（浅蓝），这里自己提供悬停反馈
+        item.PointerEntered += (_, __) =>
+        {
+            if (!ReferenceEquals(l, _selected) && !_syncing) item.Background = UiKit.Brush("#ECEEF1");
+        };
+        item.PointerExited += (_, __) =>
+        {
+            if (!ReferenceEquals(l, _selected)) item.Background = UiKit.Transparent;
         };
         return item;
+    }
+
+    private static ControlTemplate _layerItemTemplate;
+
+    /// <summary>图层列表项只用最简模板，去掉系统默认的蓝色选中底色，由选中逻辑自己画深灰圆角底。</summary>
+    private static ControlTemplate LayerItemTemplate()
+    {
+        if (_layerItemTemplate == null)
+        {
+            const string xaml =
+                "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"ListBoxItem\">" +
+                "<Border Background=\"{TemplateBinding Background}\" CornerRadius=\"{TemplateBinding CornerRadius}\" Padding=\"{TemplateBinding Padding}\">" +
+                "<ContentPresenter Content=\"{TemplateBinding Content}\" ContentTemplate=\"{TemplateBinding ContentTemplate}\" " +
+                "HorizontalContentAlignment=\"{TemplateBinding HorizontalContentAlignment}\" VerticalContentAlignment=\"{TemplateBinding VerticalContentAlignment}\"/>" +
+                "</Border></ControlTemplate>";
+            _layerItemTemplate = (ControlTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(xaml);
+        }
+        return _layerItemTemplate;
     }
 
     private void OnLayerSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncing) return;
         _selected = (_layerList.SelectedItem as ListBoxItem)?.Tag as Layer;
+        RefreshLayerRowColors();
         RefreshFields();
         UpdateAllVisuals();
         RebuildTimeline();
@@ -1896,6 +1944,7 @@ public class EditorPanel : UserControl
         }
         _layerList.SelectedItem = found;
         _syncing = false;
+        RefreshLayerRowColors();
         RefreshFields();
         UpdateAllVisuals();
         RefreshTimelineSelection();
@@ -1927,6 +1976,7 @@ public class EditorPanel : UserControl
         _syncing = true;
         _layerList.SelectedItem = null;
         _syncing = false;
+        RefreshLayerRowColors();
         RefreshFields();
         UpdateAllVisuals();
         RefreshTimelineSelection();
@@ -1985,12 +2035,11 @@ public class EditorPanel : UserControl
 
     private void UpdateSymmetryRows()
     {
-        if (_symAxisRow == null || _symPosRow == null || _symHint == null) return;
+        if (_symAxisRow == null || _symPosRow == null) return;
         bool show = _selected != null && _symModeCombo.SelectedIndex > 0;
         var v = show ? Visibility.Visible : Visibility.Collapsed;
         _symAxisRow.Visibility = v;
         _symPosRow.Visibility = v;
-        _symHint.Visibility = v;
     }
 
     private void SetPropsEnabled(bool enabled)
@@ -2134,9 +2183,9 @@ public class EditorPanel : UserControl
         }
         if (!TryParseNum(_x, L.T("X (%)"), out var px, showErrors) || !TryParseNum(_y, L.T("Y (%)"), out var py, showErrors) ||
             !TryParseNum(_w, L.T("宽 (%)"), out var pw, showErrors) || !TryParseNum(_h, L.T("高 (%)"), out var ph, showErrors) ||
-            !TryParseNum(_start, L.T("开始(秒)"), out var st, showErrors) || !TryParseNum(_length, L.T("长度(秒)"), out var len, showErrors) ||
-            !TryParseNum(_trim, L.T("裁剪(秒)"), out var tr, showErrors) || !TryParseNum(_speed, L.T("速度(倍)"), out var sp, showErrors) ||
-            !TryParseNum(_opacity, L.T("不透明度(%)"), out var op, showErrors) || !TryParseNum(_rotation, L.T("旋转(°)"), out var rot, showErrors)) return false;
+            !TryParseNum(_start, L.T("开始"), out var st, showErrors) || !TryParseNum(_length, L.T("长度"), out var len, showErrors) ||
+            !TryParseNum(_trim, L.T("裁剪"), out var tr, showErrors) || !TryParseNum(_speed, L.T("倍速"), out var sp, showErrors) ||
+            !TryParseNum(_opacity, L.T("不透明度"), out var op, showErrors) || !TryParseNum(_rotation, L.T("旋转"), out var rot, showErrors)) return false;
 
         double nx = px / 100.0;
         double ny = py / 100.0;
@@ -2155,7 +2204,7 @@ public class EditorPanel : UserControl
         bool nFlipV = _chkFlipV.IsChecked == true;
         bool nLoop = _loopCombo.SelectedIndex != 1;
 
-        if (!TryParseNum(_symPosBox, L.T("对称位置(%)"), out var spos, showErrors)) return false;
+        if (!TryParseNum(_symPosBox, L.T("对称位置"), out var spos, showErrors)) return false;
         double npos = Clamp(spos / 100.0, 0, 1);
         int symIdx = _symModeCombo.SelectedIndex;
         string nmode = symIdx == 1 ? SymmetryUtil.ModeMap : "";
@@ -2226,7 +2275,6 @@ public class EditorPanel : UserControl
         RebuildLayersList();
         RebuildTimeline();
         RefreshFields();
-        UpdateTotalInfo();
     }
 
     private void OnApplyTimeline() => OnApplyTimeline(true);
@@ -2489,7 +2537,6 @@ public class EditorPanel : UserControl
         if (_dragPushed)
         {
             RebuildTimeline();
-            UpdateTotalInfo();
             RefreshFields();
             SetStatus(L.T("已调整图层。"));
         }
@@ -2558,16 +2605,19 @@ public class EditorPanel : UserControl
             Canvas.SetTop(tick, 10);
             rulerCanvas.Children.Add(tick);
             string txt = t.ToString("0.#", CultureInfo.InvariantCulture) + "s";
-            double lw = txt.Length * 5.0 + 4;
-            double lx = Math.Min(x + 2, _tlWidth - lw);
-            if (lx < 0) lx = 0;
-            if (lx < lastRight + 2) continue;
             var lbl = new TextBlock
             {
                 Text = txt,
                 FontSize = 9,
                 Foreground = UiKit.Muted,
             };
+            lbl.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double lw = lbl.DesiredSize.Width;
+            // 文本以刻度为中心；靠两端时夹在画布内，避免溢出
+            double lx = x - lw / 2.0;
+            if (lx < 0) lx = 0;
+            if (lx > _tlWidth - lw) lx = _tlWidth - lw;
+            if (lx < lastRight + 2) continue;
             Canvas.SetLeft(lbl, lx);
             Canvas.SetTop(lbl, 0);
             rulerCanvas.Children.Add(lbl);
@@ -2781,7 +2831,6 @@ public class EditorPanel : UserControl
         // Update bar geometry live.
         UpdateTimelineBarGeometry(l);
         RefreshGeometryFields();
-        UpdateTotalInfo();
         ApplyTimeToAll();
     }
 
@@ -2921,7 +2970,6 @@ public class EditorPanel : UserControl
         if (ok > 0)
         {
             RebuildAll();
-            UpdateTotalInfo();
             string msg = L.F("已导入 {0} 个素材。", ok);
             if (failed > 0) msg += " " + L.F("{0} 个素材未能读取（时长/尺寸未知或格式不支持）。", failed);
             SetStatus(msg);
@@ -2992,7 +3040,6 @@ public class EditorPanel : UserControl
         RebuildCanvas();
         RefreshFields();
         RebuildTimeline();
-        UpdateTotalInfo();
         SetStatus(L.T("已重新指定素材。"));
     }
 

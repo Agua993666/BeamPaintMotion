@@ -320,8 +320,19 @@ public static class UiKit
         }
         else
         {
+            // 透明底按钮默认几乎看不出边界；悬停/按下时给出明显的浅色底纹与描边。
             b.Background = Transparent;
-            b.BorderThickness = new Thickness(0);
+            b.BorderThickness = new Thickness(1);
+            b.BorderBrush = Transparent;
+            b.Padding = new Thickness(9, 4, 11, 4);
+            b.Resources["ButtonBackground"] = Transparent;
+            b.Resources["ButtonBackgroundPointerOver"] = Brush("#E9F0FA");
+            b.Resources["ButtonBackgroundPressed"] = Brush("#CFDEF2");
+            b.Resources["ButtonBackgroundDisabled"] = Transparent;
+            b.Resources["ButtonBorderBrush"] = Transparent;
+            b.Resources["ButtonBorderBrushPointerOver"] = Brush("#B9CCE6");
+            b.Resources["ButtonBorderBrushPressed"] = Brush("#98B4DA");
+            b.Resources["ButtonBorderBrushDisabled"] = Transparent;
         }
         if (!string.IsNullOrEmpty(tip)) Tip(b, tip);
         b.Click += (_, __) => onClick?.Invoke();

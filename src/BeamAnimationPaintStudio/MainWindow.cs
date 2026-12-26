@@ -233,13 +233,13 @@ public class MainWindow : Window
     {
         if (_workspace == null) return;
         _navHome.Content = L.T("主页");
-        _navEditor.Content = L.T("编辑界面");
+        _navEditor.Content = L.T("设计");
         _navExport.Content = L.T("导出");
         AutomationProperties.SetName(_navHome, L.T("主页"));
-        AutomationProperties.SetName(_navEditor, L.T("编辑界面"));
+        AutomationProperties.SetName(_navEditor, L.T("设计"));
         AutomationProperties.SetName(_navExport, L.T("导出"));
         UiKit.Tip(_navHome, L.T("主页"));
-        UiKit.Tip(_navEditor, L.T("编辑界面"));
+        UiKit.Tip(_navEditor, L.T("设计"));
         UiKit.Tip(_navExport, L.T("导出"));
         UpdateNavEnabled();
     }
