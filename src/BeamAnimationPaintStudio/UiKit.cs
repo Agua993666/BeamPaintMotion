@@ -206,6 +206,37 @@ public static class UiKit
     public static TextBlock H3(string text) => Text(text, 14, true);
     public static TextBlock Hint(string text) => Text(text, 12, false, Muted, true);
 
+    // ---------- unified page chrome: every page is "big title + content" ----------
+    public const double PageMaxWidth = 1120;
+    public const double PageTopPadding = 12;
+
+    /// <summary>统一页面内容容器：居中、固定最大宽度、统一上/下留白与块间距。</summary>
+    public static StackPanel PageStack(double spacing = 14)
+    {
+        return new StackPanel
+        {
+            MaxWidth = PageMaxWidth,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Spacing = spacing,
+            Padding = new Thickness(0, PageTopPadding, 0, 16),
+        };
+    }
+
+    /// <summary>统一页头：大标题（H1）加可选的说明段落（13 号弱化文字）。</summary>
+    public static StackPanel PageHeader(string title, string subtitle = null)
+    {
+        var header = new StackPanel();
+        header.Children.Add(H1(title ?? ""));
+        if (!string.IsNullOrWhiteSpace(subtitle))
+        {
+            var desc = Text(subtitle, 13, false, Muted, true);
+            desc.Margin = new Thickness(0, 8, 0, 0);
+            desc.LineHeight = 20;
+            header.Children.Add(desc);
+        }
+        return header;
+    }
+
     public static Button Btn(string text, bool primary = false, Action onClick = null)
     {
         var b = new Button

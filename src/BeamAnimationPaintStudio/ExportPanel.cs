@@ -67,9 +67,7 @@ public class ExportPanel : UserControl
         _btnBrowse = UiKit.Btn(L.T("浏览…"), false, OnBrowse);
         _btnOpenOutput.IsEnabled = false;
 
-        var title = UiKit.H1(L.T("导出并打包 BeamNG 模组"));
-        var subtitle = UiKit.Text(L.T("程序会把 UV 底图与所有可见图层合成为一段 VP9 WebM 视频，并自动生成 HTML、Lua、jbeam、materials.json，打包成一个可直接放进 mods 文件夹的模组。视频永远静音（-an）。"), 14, false, UiKit.Muted, true);
-        subtitle.Margin = new Thickness(0, 8, 0, 0);
+        var header = UiKit.PageHeader(L.T("导出并打包 BeamNG 模组"), L.T("程序会把 UV 底图与所有可见图层合成为一段 VP9 WebM 视频，并自动生成 HTML、Lua、jbeam、materials.json，打包成一个可直接放进 mods 文件夹的模组。视频永远静音（-an）。"));
 
         // Project summary
         int lw, lh;
@@ -151,15 +149,8 @@ public class ExportPanel : UserControl
 
         summary.Margin = new Thickness(0);
 
-        var body = new StackPanel
-        {
-            MaxWidth = 1040,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Spacing = 14,
-            Padding = new Thickness(0, 4, 0, 16),
-        };
-        body.Children.Add(title);
-        body.Children.Add(subtitle);
+        var body = UiKit.PageStack(14);
+        body.Children.Add(header);
         body.Children.Add(summary);
         body.Children.Add(settingsCard);
         body.Children.Add(actions);

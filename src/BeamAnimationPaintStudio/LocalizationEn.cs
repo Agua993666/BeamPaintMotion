@@ -493,6 +493,7 @@ public static partial class L
         d["主题切换将在后续版本提供。"] = "Theme switching will be available in a later version.";
         d["编辑界面"] = "Editor";
         d["主页"] = "Home";
+        d["导入素材、调整图层与时间轴，在画布上拖动或缩放图层；右侧可编辑选中图层的属性。"] = "Import media, adjust layers and the timeline, and drag or resize layers on the canvas; edit the selected layer's properties on the right.";
         return d;
     }
 }

@@ -37,13 +37,10 @@ public class SetupPanel : UserControl
     {
         _main = main;
 
-        var title = UiKit.H1(L.T("新建工程"));
-        var desc = UiKit.Text(L.T(
+        var header = UiKit.PageHeader(L.T("新建工程"), L.T(
             "先在“车辆”中选择大体车型；如果该车型有多个 UV（车身/变体/附件），下方会出现第二个下拉框供选择变体。\n" +
             "工程信息确认并点击创建后，程序才会从游戏车辆包中读取所选 UV 并复制到工程文件夹（仅读取路径的阶段不会读取贴图）。\n" +
-            "也可以创建自定义 mod 车辆工程：手动填写车辆 ID，并提供 UV 底图（不提供则使用黑色画布）。自定义车辆不要求官方游戏目录。"),
-            14, false, UiKit.Muted, true);
-        desc.Margin = new Thickness(0, 8, 0, 0);
+            "也可以创建自定义 mod 车辆工程：手动填写车辆 ID，并提供 UV 底图（不提供则使用黑色画布）。自定义车辆不要求官方游戏目录。"));
 
         _vehicleCombo.SelectionChanged += (_, __) => OnVehicleChanged();
         _variantCombo.SelectionChanged += (_, __) => UpdateVariantInfo();
@@ -119,23 +116,11 @@ public class SetupPanel : UserControl
         _create = UiKit.Btn(L.T("创建工程并复制 UV"), true, OnCreate);
         _create.IsEnabled = false;
         _rescan = UiKit.Btn(L.T("重新扫描"), false, () => { if (!_scanning) _ = ScanAsync(); });
-        var back = UiKit.Btn(L.T("返回首页"), false, () =>
-        {
-            _main.SaveQuietly();
-            _main.ShowStart();
-        });
-        var actions = UiKit.HStack(8, _create, _rescan, back);
+        var actions = UiKit.HStack(8, _create, _rescan);
         actions.Margin = new Thickness(0, 4, 0, 0);
 
-        var panel = new StackPanel
-        {
-            MaxWidth = 1040,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Spacing = 14,
-            Padding = new Thickness(0, 4, 0, 16),
-        };
-        panel.Children.Add(title);
-        panel.Children.Add(desc);
+        var panel = UiKit.PageStack(14);
+        panel.Children.Add(header);
         panel.Children.Add(UiKit.Card(projectCard, 20));
         panel.Children.Add(UiKit.Card(vehicleCard, 20));
         panel.Children.Add(actions);

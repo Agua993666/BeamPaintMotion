@@ -12,6 +12,9 @@ BeamNG.drive 动画涂装制作工具：在类似 paint.net 的编辑器里，�
 所有页面（主页、新建工程、编辑界面、导出）共用 WinUI `NavigationView` 左侧栏：导航项为 主页 / 编辑界面 / 导出，
 栏顶是控件自带的展开/折叠开关（展开 260 DIP / 折叠为 48 DIP 图标窄栏，悬停显示名称提示），折叠状态保存在配置中。
 未新建或打开工程时，编辑界面 / 导出 两项置灰不可进入，只有新建或打开工程后才可用；打开主页时侧栏仍在左侧显示。
+所有页面采用统一的「大标题 + 说明段落 + 内容」版式：标题为 28 号半粗体，下方是一段 13 号弱化说明文字，
+内容区统一居中对齐、最大宽度 1120 DIP、顶部留白 12 DIP（主页边距较旧版收紧）；编辑界面也在画布上方显示大标题与说明。
+新建工程页不再提供“返回首页”按钮，统一通过左侧栏的 主页 导航项返回。
 工具栏、时间轴控制行与右侧属性栏会随窗口宽度自动折行或调整宽度，窄窗口的时间轴与放大的画布均提供常显可拖动的水平/垂直滚动条。
 本程序对应需求文档 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) 中描述的全部功能。
 
@@ -190,7 +193,7 @@ dotnet build .\_probe\FullTest\FullTest.csproj -c Release -p:Platform=x64 -m:1 -
 ```
 
 `_probe\check_keys.ps1` 可检查源码中 `L.T/L.F` 用到的文案是否都已在
-`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 403 个使用、484 条字典、缺失 0。
+`src\BeamAnimationPaintStudio\LocalizationEn.cs` 中提供英文；当前 403 个使用、485 条字典、缺失 0。
 
 ## 数据与测试资料
 

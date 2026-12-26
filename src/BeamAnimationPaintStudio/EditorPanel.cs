@@ -766,7 +766,16 @@ public class EditorPanel : UserControl
         Grid.SetColumn(leftGrid, 0); root.Children.Add(leftGrid);
         Grid.SetColumn(rightCard, 1); root.Children.Add(rightCard);
         root.SizeChanged += (_, __) => UpdateResponsiveColumns();
-        Content = root;
+
+        var header = UiKit.PageHeader(L.T("编辑界面"), L.T("导入素材、调整图层与时间轴，在画布上拖动或缩放图层；右侧可编辑选中图层的属性。"));
+        header.Margin = new Thickness(0, UiKit.PageTopPadding, 0, 10);
+
+        var page = new Grid();
+        page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        Grid.SetRow(header, 0); page.Children.Add(header);
+        Grid.SetRow(root, 1); page.Children.Add(root);
+        Content = page;
     }
 
     private void UpdateResponsiveColumns()
