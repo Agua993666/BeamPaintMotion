@@ -455,12 +455,20 @@ public class MainWindow : Window
             {
                 AddHeader(L.T("主题"));
                 AddParagraph(L.T("选择界面使用的主题。"));
-                var light = new RadioButton { Content = L.T("浅色"), GroupName = "bapsTheme", IsChecked = !UiKit.IsDark };
-                var dark = new RadioButton { Content = L.T("深色"), GroupName = "bapsTheme", IsChecked = UiKit.IsDark };
-                light.Click += (_, __) => { if (UiKit.IsDark) ApplyThemeChoice("light"); };
-                dark.Click += (_, __) => { if (!UiKit.IsDark) ApplyThemeChoice("dark"); };
-                pagePanel.Children.Add(light);
-                pagePanel.Children.Add(dark);
+                string mode = AppState.Config.Theme == "dark" ? "dark" : AppState.Config.Theme == "system" ? "system" : "light";
+                foreach (var item in new[] { ("light", L.T("浅色")), ("dark", L.T("深色")), ("system", L.T("跟随系统")) })
+                {
+                    string value = item.Item1;
+                    var rb = new RadioButton
+                    {
+                        Content = item.Item2,
+                        GroupName = "bapsTheme",
+                        IsChecked = mode == value,
+                    };
+                    rb.Click += (_, __) => { if (mode != value) ApplyThemeChoice(value); };
+                    pagePanel.Children.Add(rb);
+                }
+                AddParagraph(L.T("选择“跟随系统”时，界面会随 Windows 的深色/浅色应用模式自动切换。"));
             }
             else if (page == "opensource")
             {
@@ -542,12 +550,13 @@ public class MainWindow : Window
 
         void ApplyThemeChoice(string theme)
         {
-            theme = theme == "dark" ? "dark" : "light";
-            if ((theme == "dark") == UiKit.IsDark) return;
+            theme = theme == "dark" ? "dark" : theme == "system" ? "system" : "light";
+            string current = AppState.Config.Theme == "dark" ? "dark" : AppState.Config.Theme == "system" ? "system" : "light";
+            if (current == theme) return;
             if (!SaveQuietly()) return;
             AppState.Config.Theme = theme;
             ConfigService.Save(AppState.Config);
-            UiKit.ApplyTheme(theme == "dark");
+            UiKit.ApplyTheme(App.IsThemeDark(theme));
             SetStatus(L.T("已切换界面主题。"));
             RebuildDialogTexts();
         }

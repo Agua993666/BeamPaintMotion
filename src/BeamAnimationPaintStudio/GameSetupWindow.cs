@@ -16,6 +16,7 @@ public class GameSetupWindow : Window
     {
         _lookup = initial;
         BuildUi();
+        UiKit.ThemeChanged += ApplyThemeToWindow;
 
         if (initial == null)
         {
@@ -27,6 +28,13 @@ public class GameSetupWindow : Window
             _state = initial.Ok ? "ok" : "fail";
         }
         UiKit.SizeWindow(this, 760, 480, 660, 460);
+    }
+
+    private void ApplyThemeToWindow()
+    {
+        if (_root == null) return;
+        _root.RequestedTheme = UiKit.CurrentTheme;
+        UiKit.ApplyWindowTheme(this);
     }
 
     private void BuildUi()

@@ -26,7 +26,8 @@ public partial class App : Application
         AppState.Config = ConfigService.Load();
         AppState.Config.LastProject ??= "";
         L.Lang = AppState.Config.Language == "en" ? "en" : "zh";
-        UiKit.ApplyTheme(AppState.Config.Theme == "dark");
+        UiKit.ApplyTheme(IsThemeDark(AppState.Config.Theme));
+        UiKit.EnableSystemThemeWatcher();
         ConfigService.RefreshRecentFromDisk(AppState.Config);
 
         if (!ConfigService.SavedPathValid(AppState.Config))
@@ -56,6 +57,12 @@ public partial class App : Application
         var win = new MainWindow();
         MainWindowInstance = win;
         win.Activate();
+    }
+
+    /// <summary>按配置的主题模式解析是否使用深色："dark" 直接深色，"system" 跟随 Windows 应用模式。</summary>
+    public static bool IsThemeDark(string theme)
+    {
+        return theme == "dark" || (theme == "system" && UiKit.SystemPrefersDark());
     }
 
     public static void SaveLookup(SteamLookup lookup)

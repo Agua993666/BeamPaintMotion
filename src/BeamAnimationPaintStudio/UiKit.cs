@@ -95,6 +95,48 @@ public static class UiKit
     public static readonly SolidColorBrush TimelineHandleBorder = new(Color.FromArgb(255, 0x8E, 0xA6, 0xCC));
     public static readonly SolidColorBrush Playhead = new(Color.FromArgb(255, 0xFF, 0x6A, 0x00));
 
+    private static Windows.UI.ViewManagement.UISettings _systemSettings;
+    private static Microsoft.UI.Dispatching.DispatcherQueue _systemQueue;
+
+    /// <summary>读取 Windows 当前的应用模式：系统深色时背景色偏黑，浅色时偏白。</summary>
+    public static bool SystemPrefersDark()
+    {
+        try
+        {
+            _systemSettings ??= new Windows.UI.ViewManagement.UISettings();
+            var c = _systemSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background);
+            double luminance = 0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B;
+            return luminance < 128;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>主题设为“跟随系统”时监听系统明暗切换并自动应用（在 UI 线程排队执行）。</summary>
+    public static void EnableSystemThemeWatcher()
+    {
+        try
+        {
+            if (_systemQueue != null) return;
+            _systemSettings ??= new Windows.UI.ViewManagement.UISettings();
+            _systemQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+            _systemSettings.ColorValuesChanged += (_, __) =>
+            {
+                _systemQueue?.TryEnqueue(() =>
+                {
+                    try
+                    {
+                        if ((AppState.Config?.Theme ?? "light") == "system")
+                        {
+                            ApplyTheme(SystemPrefersDark());
+                        }
+                    }
+                    catch { }
+                });
+            };
+        }
+        catch { }
+    }
+
     /// <summary>切换浅色/深色主题：更新全部色板笔刷并通知窗口刷新。</summary>
     public static void ApplyTheme(bool dark)
     {

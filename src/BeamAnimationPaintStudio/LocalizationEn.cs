@@ -487,6 +487,8 @@ public static partial class L
         d["主题"] = "Theme";
         d["浅色"] = "Light";
         d["深色"] = "Dark";
+        d["跟随系统"] = "Follow system";
+        d["选择“跟随系统”时，界面会随 Windows 的深色/浅色应用模式自动切换。"] = "When “Follow system” is selected, the interface switches automatically with the Windows dark/light app mode.";
         d["使用的开源项目"] = "Open-source projects";
         d["关于"] = "About";
 
