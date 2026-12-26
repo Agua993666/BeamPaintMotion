@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
+using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -18,8 +19,6 @@ public class StartPanel : UserControl
     private const double CardPadding = 16;
     private const double ThumbWidth = CardWidth - 2 - CardPadding * 2;
     private const double ThumbHeight = 180;
-
-    private static readonly string[] ThumbImageExts = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" };
 
     public StartPanel(MainWindow main)
     {
@@ -362,11 +361,11 @@ public class StartPanel : UserControl
         foreach (var l in project.Layers ?? new List<Layer>())
         {
             if (l == null || !l.Visible) continue;
-            AddThumbLayer(stage, l, sw, sh);
+            AddThumbLayer(stage, l, sw, sh, projectDir);
             if (SymmetryUtil.IsMapActive(l))
             {
                 var mirrored = SymmetryUtil.MirroredLayer(l, keepId: true);
-                if (mirrored != null) AddThumbLayer(stage, mirrored, sw, sh);
+                if (mirrored != null) AddThumbLayer(stage, mirrored, sw, sh, projectDir);
             }
         }
         host.Children.Add(stage);
@@ -383,12 +382,10 @@ public class StartPanel : UserControl
         Child = child,
     };
 
-    private static void AddThumbLayer(Canvas stage, Layer l, double stageW, double stageH)
+    private static void AddThumbLayer(Canvas stage, Layer l, double stageW, double stageH, string projectDir)
     {
-        string src = ThumbLayerSource(l);
+        string src = ThumbLayerSource(l, projectDir, out bool decodeFirstFrame);
         if (string.IsNullOrWhiteSpace(src)) return;
-        var bmp = MediaUtil.LoadImage(src);
-        if (bmp == null) return;
         double w = Math.Max(2, l.Width * stageW), h = Math.Max(2, l.Height * stageH);
         var g = new Grid
         {
@@ -400,28 +397,79 @@ public class StartPanel : UserControl
             Clip = new RectangleGeometry { Rect = new Rect(0, 0, w, h) },
             IsHitTestVisible = false,
         };
-        g.Children.Add(new Image
+        var img = new Image
         {
-            Source = bmp,
             Stretch = Stretch.Fill,
             IsHitTestVisible = false,
             RenderTransformOrigin = new Point(0.5, 0.5),
             RenderTransform = new ScaleTransform { ScaleX = l.FlipH ? -1 : 1, ScaleY = l.FlipV ? -1 : 1 },
-        });
+        };
+        if (decodeFirstFrame)
+        {
+            // 动图不能直接交给 BitmapImage：WinUI 会把它播放成动画；只解码首帧作为静态封面。
+            _ = SetThumbImageAsync(img, src);
+        }
+        else
+        {
+            var bmp = MediaUtil.LoadImage(src);
+            if (bmp == null) return;
+            img.Source = bmp;
+        }
+        g.Children.Add(img);
         Canvas.SetLeft(g, l.X * stageW);
         Canvas.SetTop(g, l.Y * stageH);
         stage.Children.Add(g);
     }
 
-    private static string ThumbLayerSource(Layer l)
+    private static async Task SetThumbImageAsync(Image img, string path)
     {
+        try
+        {
+            var src = await MediaUtil.LoadImageAsync(path);
+            if (src != null) img.Source = src;
+        }
+        catch { }
+    }
+
+    private static string ThumbLayerSource(Layer l, string projectDir, out bool decodeFirstFrame)
+    {
+        decodeFirstFrame = false;
         if (l == null) return "";
         if (!string.IsNullOrWhiteSpace(l.PreviewPath) && File.Exists(l.PreviewPath)) return l.PreviewPath;
         string src = l.SourcePath ?? "";
         if (string.IsNullOrWhiteSpace(src) || !File.Exists(src)) return "";
         string ext = Path.GetExtension(src);
-        foreach (var e in ThumbImageExts)
-            if (e.Equals(ext, StringComparison.OrdinalIgnoreCase)) return src;
-        return "";
+        if (ext.Equals(".gif", StringComparison.OrdinalIgnoreCase) || ext.Equals(".webp", StringComparison.OrdinalIgnoreCase))
+        {
+            string frame = FirstPreviewFrame(l.Id, projectDir);
+            if (!string.IsNullOrWhiteSpace(frame)) return frame;
+            decodeFirstFrame = true;
+            return src;
+        }
+        if (ext.Equals(".png", StringComparison.OrdinalIgnoreCase) || ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
+            ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) || ext.Equals(".bmp", StringComparison.OrdinalIgnoreCase))
+            return src;
+        // 视频图层没有静态预览时使用已抽出的首帧，避免封面空白。
+        return FirstPreviewFrame(l.Id, projectDir);
+    }
+
+    private static string FirstPreviewFrame(string layerId, string projectDir)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(layerId) || string.IsNullOrWhiteSpace(projectDir)) return "";
+            string dir = Path.Combine(projectDir, "preview_frames", layerId);
+            if (!Directory.Exists(dir)) return "";
+            string first = null;
+            foreach (var f in Directory.EnumerateFiles(dir))
+            {
+                string e = Path.GetExtension(f);
+                if (!e.Equals(".jpg", StringComparison.OrdinalIgnoreCase) && !e.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) &&
+                    !e.Equals(".png", StringComparison.OrdinalIgnoreCase)) continue;
+                if (first == null || string.CompareOrdinal(Path.GetFileName(f), Path.GetFileName(first)) < 0) first = f;
+            }
+            return first ?? "";
+        }
+        catch { return ""; }
     }
 }
