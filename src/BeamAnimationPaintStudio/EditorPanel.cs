@@ -396,8 +396,8 @@ public class EditorPanel : UserControl
     {
         if (_selected == null || _selected.Locked) return;
         var l = _selected;
-        double nx = Clamp(l.X + dx, 0, Math.Max(0, 1 - l.Width));
-        double ny = Clamp(l.Y + dy, 0, Math.Max(0, 1 - l.Height));
+        double nx = l.X + dx;
+        double ny = l.Y + dy;
         if (Math.Abs(nx - l.X) < 1e-9 && Math.Abs(ny - l.Y) < 1e-9) return;
         PushHistory();
         l.X = nx;
@@ -2020,12 +2020,10 @@ public class EditorPanel : UserControl
             !TryParseNum(_trim, L.T("裁剪(秒)"), out var tr) || !TryParseNum(_speed, L.T("速度(倍)"), out var sp) ||
             !TryParseNum(_opacity, L.T("不透明度(%)"), out var op) || !TryParseNum(_rotation, L.T("旋转(°)"), out var rot)) return false;
 
-        double nx = Clamp(px / 100.0, 0, 1);
-        double ny = Clamp(py / 100.0, 0, 1);
+        double nx = px / 100.0;
+        double ny = py / 100.0;
         double nw = Clamp(pw / 100.0, 0.02, 1);
         double nh = Clamp(ph / 100.0, 0.02, 1);
-        if (nx + nw > 1) nx = Math.Max(0, 1 - nw);
-        if (ny + nh > 1) ny = Math.Max(0, 1 - nh);
         double ns = Clamp(st, 0, 1800);
         double nl = Clamp(len, 0.05, 1800);
         if (ns + nl > 1800) ns = Math.Max(0, 1800 - nl);
@@ -2285,8 +2283,8 @@ public class EditorPanel : UserControl
         var l = _dragLayer;
         if (_dragMode == DragMode.Move)
         {
-            double nx = Clamp(_dragInitX + dx / _stageW, 0, 1 - _dragInitW);
-            double ny = Clamp(_dragInitY + dy / _stageH, 0, 1 - _dragInitH);
+            double nx = _dragInitX + dx / _stageW;
+            double ny = _dragInitY + dy / _stageH;
             if (Math.Abs(nx - l.X) > 1e-9 || Math.Abs(ny - l.Y) > 1e-9)
             {
                 if (!_dragPushed) { PushHistory(); _dragPushed = true; }
@@ -2338,8 +2336,8 @@ public class EditorPanel : UserControl
             double tly = c0y - (ow / 2.0) * ts - (oh / 2.0) * tc;
             double ncx = tlx + (nw * _stageW / 2.0) * tc - (nh * _stageH / 2.0) * ts;
             double ncy = tly + (nw * _stageW / 2.0) * ts + (nh * _stageH / 2.0) * tc;
-            double nx = Clamp((ncx - nw * _stageW / 2.0) / _stageW, 0, 1 - nw);
-            double ny = Clamp((ncy - nh * _stageH / 2.0) / _stageH, 0, 1 - nh);
+            double nx = (ncx - nw * _stageW / 2.0) / _stageW;
+            double ny = (ncy - nh * _stageH / 2.0) / _stageH;
             if (Math.Abs(nw - l.Width) > 1e-9 || Math.Abs(nh - l.Height) > 1e-9 ||
                 Math.Abs(nx - l.X) > 1e-9 || Math.Abs(ny - l.Y) > 1e-9)
             {

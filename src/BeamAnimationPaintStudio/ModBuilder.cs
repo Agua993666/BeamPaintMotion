@@ -571,8 +571,8 @@ public static class ModBuilder
             }
             int lw = Math.Max(2, (int)Math.Round(w * Math.Max(0.0001, layer.Width)));
             int lh = Math.Max(2, (int)Math.Round(h * Math.Max(0.0001, layer.Height)));
-            int x = (int)Math.Round(w * Math.Clamp(layer.X, 0, 1));
-            int y = (int)Math.Round(h * Math.Clamp(layer.Y, 0, 1));
+            int x = (int)Math.Round(w * layer.X);
+            int y = (int)Math.Round(h * layer.Y);
             double speed = layer.Speed > 0 ? layer.Speed : 1.0;
             double start = Math.Max(0, layer.Start);
             double end = Timing.End(layer);
