@@ -31,6 +31,7 @@ public class MainWindow : Window
     private Button _btnPaneBack;
     private TextBlock _paneTitle;
     private TextBlock _paneVehicle;
+    private StackPanel _paneInfo;
     private bool _navSync;
     private ShellPage _page = ShellPage.Start;
     private readonly TextBlock _status = UiKit.Text("", 12, false, UiKit.Muted);
@@ -230,6 +231,7 @@ public class MainWindow : Window
         var info = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Top };
         info.Children.Add(_paneTitle);
         info.Children.Add(vehicleTag);
+        _paneInfo = info;
         var header = new Grid { ColumnSpacing = 4, Margin = new Thickness(0, 2, 8, 12) };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -240,10 +242,11 @@ public class MainWindow : Window
         _workspace = new NavigationView
         {
             PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
-            IsPaneOpen = true,
+            IsPaneOpen = !AppState.Config.NavPaneCollapsed,
             IsPaneVisible = true,
             OpenPaneLength = 260,
-            IsPaneToggleButtonVisible = false,
+            CompactPaneLength = 48,
+            IsPaneToggleButtonVisible = true,
             IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
             IsSettingsVisible = false,
             IsTitleBarAutoPaddingEnabled = false,
@@ -254,7 +257,24 @@ public class MainWindow : Window
         _workspace.MenuItems.Add(_navEditor);
         _workspace.MenuItems.Add(_navExport);
         _workspace.SelectionChanged += (_, __) => OnWorkspaceSelectionChanged();
+        _workspace.PaneOpened += (_, __) => OnPaneCompactState(false);
+        _workspace.PaneClosed += (_, __) => OnPaneCompactState(true);
         UpdateWorkspaceTexts();
+        ApplyPaneCompactState(AppState.Config.NavPaneCollapsed);
+    }
+
+    private void OnPaneCompactState(bool collapsed)
+    {
+        ApplyPaneCompactState(collapsed);
+        if (AppState.Config.NavPaneCollapsed == collapsed) return;
+        AppState.Config.NavPaneCollapsed = collapsed;
+        ConfigService.Save(AppState.Config);
+    }
+
+    private void ApplyPaneCompactState(bool collapsed)
+    {
+        if (_paneInfo != null)
+            _paneInfo.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OnWorkspaceSelectionChanged()
@@ -274,6 +294,8 @@ public class MainWindow : Window
         _navExport.Content = L.T("导出");
         AutomationProperties.SetName(_navEditor, L.T("编辑界面"));
         AutomationProperties.SetName(_navExport, L.T("导出"));
+        UiKit.Tip(_navEditor, L.T("编辑界面"));
+        UiKit.Tip(_navExport, L.T("导出"));
         UiKit.Tip(_btnPaneBack, L.T("返回首页"));
         AutomationProperties.SetName(_btnPaneBack, L.T("返回首页"));
         UpdatePaneHeader();

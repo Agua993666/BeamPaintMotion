@@ -140,6 +140,7 @@ public class AppConfig
     public string SavedAt { get; set; } = "";
     public string LastProject { get; set; } = "";
     public string Language { get; set; } = "zh";
+    public bool NavPaneCollapsed { get; set; }
     public List<RecentProject> RecentProjects { get; set; } = new();
 }
 
