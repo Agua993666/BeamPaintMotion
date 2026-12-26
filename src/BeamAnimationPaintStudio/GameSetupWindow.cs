@@ -35,7 +35,7 @@ public class GameSetupWindow : Window
 
         _root = new Grid();
         _root.RequestedTheme = ElementTheme.Light;
-        _root.Background = UiKit.Transparent;
+        _root.Background = UiKit.PanelBg;
 
         var title = UiKit.Text(L.T("首次启动：寻找 BeamNG.drive"), 24, true, null, true);
         title.VerticalAlignment = VerticalAlignment.Center;

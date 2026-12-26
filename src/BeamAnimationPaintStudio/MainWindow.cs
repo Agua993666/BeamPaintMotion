@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.System;
@@ -20,15 +21,13 @@ public class MainWindow : Window
         HorizontalAlignment = HorizontalAlignment.Stretch,
         VerticalAlignment = VerticalAlignment.Stretch,
     };
-    private readonly TextBlock _gamePath = UiKit.Text("", 12, false, UiKit.Muted);
-    private readonly TextBlock _projectInfo = UiKit.Text("", 13, false, UiKit.Ink);
     private readonly TextBlock _status = UiKit.Text("", 12, false, UiKit.Muted);
-    private readonly Button _btnOpen;
+    private readonly TextBlock _titleText;
     private readonly Grid _root;
-    private readonly NavigationView _nav;
-    private readonly NavigationViewItem _navHome, _navNew, _navEditor, _navExport, _navGame, _navHelp, _navLang;
+    private readonly Grid _titleDrag;
+    private readonly Button _btnSettings;
+    private readonly ColumnDefinition _captionCol;
     private bool _dialogOpen;
-    private bool _navSync;
 
     public string GameDir => AppState.Config?.GameDir ?? "";
 
@@ -42,82 +41,59 @@ public class MainWindow : Window
         _root = new Grid
         {
             RequestedTheme = ElementTheme.Light,
-            Background = UiKit.Transparent,
+            Background = UiKit.White,
         };
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        // NavigationView (top mode) is the Fluent shell: main pages on the left, utilities on the right.
-        _nav = new NavigationView
+        // ---- custom title bar: app title on the left, settings button left of the system caption buttons ----
+        var titleRow = new Grid { Height = 40 };
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _captionCol = new ColumnDefinition { Width = new GridLength(140) };
+        titleRow.ColumnDefinitions.Add(_captionCol);
+
+        _titleDrag = new Grid
         {
-            PaneDisplayMode = NavigationViewPaneDisplayMode.Top,
-            IsSettingsVisible = false,
-            IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
-            IsPaneToggleButtonVisible = false,
-            IsTitleBarAutoPaddingEnabled = false,
-            SelectionFollowsFocus = NavigationViewSelectionFollowsFocus.Disabled,
             Background = UiKit.Transparent,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
         };
-        try
+        _titleText = UiKit.Text(AppState.AppTitle, 12.5, true);
+        _titleText.VerticalAlignment = VerticalAlignment.Center;
+        _titleText.Margin = new Thickness(16, 0, 0, 0);
+        _titleDrag.Children.Add(_titleText);
+        Grid.SetColumn(_titleDrag, 0);
+        titleRow.Children.Add(_titleDrag);
+
+        _btnSettings = new Button
         {
-            _nav.Resources["NavigationViewTopPaneBackground"] = UiKit.Transparent;
-            _nav.Resources["NavigationViewContentBackground"] = UiKit.Transparent;
-            _nav.Resources["NavigationViewDefaultPaneBackground"] = UiKit.Transparent;
-            _nav.Resources["NavigationViewExpandedPaneBackground"] = UiKit.Transparent;
-        }
-        catch { }
-
-        _navHome = NavItem(L.T("首页"), Symbol.Home, "home");
-        _navNew = NavItem(L.T("新建工程"), Symbol.Add, "new");
-        _navEditor = NavItem(L.T("编辑器"), Symbol.Edit, "editor");
-        _navExport = NavItem(L.T("导出"), Symbol.Share, "export");
-        _nav.MenuItems.Add(_navHome);
-        _nav.MenuItems.Add(_navNew);
-        _nav.MenuItems.Add(_navEditor);
-        _nav.MenuItems.Add(_navExport);
-
-        _navGame = NavItem(L.T("切换游戏目录"), Symbol.Folder, "game");
-        _navHelp = NavItem(L.T("快捷键…"), Symbol.Help, "help");
-        _navLang = NavItem(L.IsEn ? "中文" : "English", Symbol.Globe, "lang");
-        foreach (var item in new[] { _navGame, _navHelp, _navLang })
-        {
-            item.SelectsOnInvoked = false;
-            _nav.FooterMenuItems.Add(item);
-        }
-        _nav.SelectionChanged += OnNavSelectionChanged;
-        _nav.ItemInvoked += OnNavItemInvoked;
-
-        // Info strip: game / project context on the left, open button on the right.
-        _gamePath.TextTrimming = TextTrimming.CharacterEllipsis;
-        _projectInfo.TextTrimming = TextTrimming.CharacterEllipsis;
-        _gamePath.HorizontalAlignment = HorizontalAlignment.Stretch;
-        _projectInfo.HorizontalAlignment = HorizontalAlignment.Stretch;
-        var infoText = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        infoText.Children.Add(_gamePath);
-        infoText.Children.Add(_projectInfo);
-
-        _btnOpen = UiKit.Btn(L.T("打开工程"), false, OnOpenProject);
-        _btnOpen.VerticalAlignment = VerticalAlignment.Center;
-        var infoGrid = new Grid
-        {
-            Margin = new Thickness(24, 2, 24, 8),
-            ColumnSpacing = 12,
+            Content = new SymbolIcon(Symbol.Setting),
+            Width = 40,
+            Height = 32,
+            Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = UiKit.Transparent,
+            BorderThickness = new Thickness(0),
+            Margin = new Thickness(0, 0, 4, 0),
         };
-        infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(infoText, 0);
-        infoGrid.Children.Add(infoText);
-        Grid.SetColumn(_btnOpen, 1);
-        infoGrid.Children.Add(_btnOpen);
+        _btnSettings.Click += (_, __) => ShowSettingsMenu();
+        Grid.SetColumn(_btnSettings, 1);
+        titleRow.Children.Add(_btnSettings);
 
-        // Content host.
+        Grid.SetRow(titleRow, 0);
+        _root.Children.Add(titleRow);
+
+        // ---- content host ----
         var body = new Border
         {
-            Padding = new Thickness(24, 2, 24, 10),
+            Padding = new Thickness(24, 4, 24, 8),
             Child = _content,
         };
+        Grid.SetRow(body, 1);
+        _root.Children.Add(body);
 
-        // Status bar.
+        // ---- status bar ----
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
         _status.VerticalAlignment = VerticalAlignment.Center;
         var brand = UiKit.Text("BeamAnimationPaintStudio 0.1.0  ·  WinUI 3 / Fluent", 11, false, UiKit.Muted);
@@ -136,31 +112,33 @@ public class MainWindow : Window
             Padding = new Thickness(24, 5, 24, 5),
             Child = statusGrid,
         };
-
-        var bodyRoot = new Grid();
-        bodyRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        bodyRoot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        bodyRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetRow(infoGrid, 0);
-        bodyRoot.Children.Add(infoGrid);
-        Grid.SetRow(body, 1);
-        bodyRoot.Children.Add(body);
         Grid.SetRow(statusBar, 2);
-        bodyRoot.Children.Add(statusBar);
+        _root.Children.Add(statusBar);
 
-        _nav.Content = bodyRoot;
-        _root.Children.Add(_nav);
         Content = _root;
+
+        try
+        {
+            ExtendsContentIntoTitleBar = true;
+            SetTitleBar(_titleDrag);
+        }
+        catch { }
 
         ApplyLanguageTexts();
         _root.PreviewKeyDown += OnShellKey;
         _root.Loaded += (_, __) =>
         {
             UiKit.ApplyMinSize(this, MinWindowWidth, MinWindowHeight);
+            UpdateCaptionInset();
+            try { SetTitleBar(_titleDrag); } catch { }
             try
             {
                 if (_root.XamlRoot != null)
-                    _root.XamlRoot.Changed += (_, ___ ) => UiKit.ApplyMinSize(this, MinWindowWidth, MinWindowHeight);
+                    _root.XamlRoot.Changed += (_, ___ ) =>
+                    {
+                        UiKit.ApplyMinSize(this, MinWindowWidth, MinWindowHeight);
+                        UpdateCaptionInset();
+                    };
             }
             catch { }
             ShowStart();
@@ -169,75 +147,24 @@ public class MainWindow : Window
         UiKit.SizeWindow(this, 1280, 840, MinWindowWidth, MinWindowHeight);
     }
 
-    private static NavigationViewItem NavItem(string text, Symbol symbol, string tag) => new()
+    private void UpdateCaptionInset()
     {
-        Content = text,
-        Icon = new SymbolIcon(symbol),
-        Tag = tag,
-    };
+        try
+        {
+            _captionCol.Width = new GridLength(Math.Max(0, AppWindow.TitleBar.RightInset));
+        }
+        catch
+        {
+            _captionCol.Width = new GridLength(140);
+        }
+    }
 
     /// <summary>Refresh texts of the shell after a language change.</summary>
     private void ApplyLanguageTexts()
     {
-        _navHome.Content = L.T("首页");
-        _navNew.Content = L.T("新建工程");
-        _navEditor.Content = L.T("编辑器");
-        _navExport.Content = L.T("导出");
-        _navGame.Content = L.T("切换游戏目录");
-        _navHelp.Content = L.T("快捷键…");
-        _navLang.Content = L.IsEn ? "中文" : "English";
-        _btnOpen.Content = L.T("打开工程");
+        UiKit.Tip(_btnSettings, L.T("设置"));
+        AutomationProperties.SetName(_btnSettings, L.T("设置"));
         RefreshHeader();
-    }
-
-    private void SelectNav(string tag)
-    {
-        NavigationViewItem item = tag switch
-        {
-            "home" => _navHome,
-            "new" => _navNew,
-            "editor" => _navEditor,
-            "export" => _navExport,
-            _ => null,
-        };
-        if (item == null || ReferenceEquals(_nav.SelectedItem, item)) return;
-        _navSync = true;
-        try { _nav.SelectedItem = item; }
-        finally { _navSync = false; }
-    }
-
-    private void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
-    {
-        if (_navSync) return;
-        if (args.SelectedItemContainer?.Tag is not string tag) return;
-        switch (tag)
-        {
-            case "home": ShowStart(); break;
-            case "new": ShowSetup(); break;
-            case "editor":
-                if (AppState.Project != null) ShowEditor(); else ShowStart();
-                break;
-            case "export":
-                if (AppState.Project != null) ShowExport(); else ShowStart();
-                break;
-        }
-    }
-
-    private void OnNavItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
-    {
-        if (args.InvokedItemContainer is not NavigationViewItem item) return;
-        switch (item.Tag as string)
-        {
-            case "game":
-                OnSwitchGameDir();
-                break;
-            case "help":
-                ShowShortcuts();
-                break;
-            case "lang":
-                OnToggleLanguage();
-                break;
-        }
     }
 
     private void OnShellKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
@@ -265,10 +192,86 @@ public class MainWindow : Window
         }
     }
 
+    // ---------- settings menu ----------
+
+    private void ShowSettingsMenu()
+    {
+        try
+        {
+            MenuFlyoutItem Item(string text, Symbol symbol, Action onClick)
+            {
+                var item = new MenuFlyoutItem { Text = text };
+                try { item.Icon = new SymbolIcon(symbol); } catch { }
+                item.Click += (_, __) => onClick?.Invoke();
+                return item;
+            }
+
+            var flyout = new MenuFlyout();
+
+            // 路径调整
+            var pathMenu = new MenuFlyoutSubItem { Text = L.T("路径调整") };
+            try { pathMenu.Icon = new SymbolIcon(Symbol.Folder); } catch { }
+            string game = GameDir;
+            var currentPath = new MenuFlyoutItem
+            {
+                Text = L.T("当前游戏目录：") + (string.IsNullOrWhiteSpace(game) ? L.T("（未设置）") : ShortPath(game)),
+                IsEnabled = false,
+            };
+            UiKit.Tip(currentPath, string.IsNullOrWhiteSpace(game) ? L.T("（未设置）") : game);
+            pathMenu.Items.Add(currentPath);
+            var pickPath = new MenuFlyoutItem { Text = L.T("选择游戏目录…") };
+            pickPath.Click += (_, __) => OnSwitchGameDir();
+            pathMenu.Items.Add(pickPath);
+            flyout.Items.Add(pathMenu);
+
+            // 语言
+            var langMenu = new MenuFlyoutSubItem { Text = L.T("语言") };
+            try { langMenu.Icon = new SymbolIcon(Symbol.Globe); } catch { }
+            var zhItem = new ToggleMenuFlyoutItem { Text = "中文", IsChecked = !L.IsEn };
+            zhItem.Click += (_, __) => SetLanguage("zh");
+            var enItem = new ToggleMenuFlyoutItem { Text = "English", IsChecked = L.IsEn };
+            enItem.Click += (_, __) => SetLanguage("en");
+            langMenu.Items.Add(zhItem);
+            langMenu.Items.Add(enItem);
+            flyout.Items.Add(langMenu);
+
+            // 主题（后续版本扩展）
+            var themeMenu = new MenuFlyoutSubItem { Text = L.T("主题") };
+            themeMenu.Items.Add(new ToggleMenuFlyoutItem { Text = L.T("浅色（当前）"), IsChecked = true, IsEnabled = false });
+            themeMenu.Items.Add(new MenuFlyoutItem { Text = L.T("深色（即将推出）"), IsEnabled = false });
+            flyout.Items.Add(themeMenu);
+
+            flyout.Items.Add(new MenuFlyoutSeparator());
+            flyout.Items.Add(Item(L.T("使用的开源项目"), Symbol.Document, ShowOpenSourceDialog));
+            flyout.Items.Add(Item(L.T("关于"), Symbol.Message, ShowAboutDialog));
+            flyout.Items.Add(Item(L.T("快捷键设置…"), Symbol.Help, ShowShortcuts));
+
+            flyout.ShowAt(_btnSettings);
+        }
+        catch { }
+    }
+
+    /// <summary>Shorten a long path for menu display while keeping root and leaf visible.</summary>
+    private static string ShortPath(string path, int max = 36)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        path = path.TrimEnd('\\', '/');
+        if (path.Length <= max) return path;
+        string root = Path.GetPathRoot(path) ?? "";
+        string leaf = Path.GetFileName(path);
+        int keep = max - root.Length - leaf.Length - 2;
+        if (keep < 3) return root + "…\\" + leaf;
+        string rest = path.Substring(root.Length);
+        string head = rest.Length > keep ? rest.Substring(0, keep) : rest;
+        return root + head + "…\\" + leaf;
+    }
+
+    // ---------- dialogs ----------
+
     public async void ShowShortcuts()
     {
         if (_dialogOpen) return;
-        var panel = new StackPanel { Margin = new Thickness(4, 0, 4, 0), Width = 520, Spacing = 2 };
+        var panel = new StackPanel { Margin = new Thickness(4, 0, 4, 0), Width = 470, Spacing = 2 };
         void AddSection(string title, string[] lines)
         {
             var h = UiKit.H3(title);
@@ -332,10 +335,91 @@ public class MainWindow : Window
         finally { _dialogOpen = false; }
     }
 
-    private void OnToggleLanguage()
+    private const string AboutNoteText =
+        "• 界面使用 WinUI 3（Windows App SDK 1.8 + .NET 10）实现。\n" +
+        "• 官方车辆 UV 不随本软件分发；开发/测试用 UV 只保存在本机游戏的 content\\vehicles 中，工程项目文件夹里的 UV 仅作为本机实验数据使用，请勿公开分发官方 UV 贴图。\n" +
+        "• 主要功能：动态扫描车型及两级变体选择、自定义 mod 车辆（可导入 UV 或使用黑色画布）、首页已保存工程列表、图片/视频/GIF 图层、图层位置/大小/旋转/镜像、图层对称属性（映射/一次性克隆）、显隐与排序、起始时间/显式长度/裁剪/倍速与不透明度、动画播放方式（循环或停在末帧）、时间轴拖拽、时间轴上方提供上一帧/播放暂停/下一帧控制、画布缩放与随窗口自适应、界面内实时动画预览、撤销/重做、中文/English 切换、导出 VP9 WebM 并自动生成与打包 BeamNG 模组（导出文件名为工程名）。\n" +
+        "• 快捷键：Ctrl+S 保存，Ctrl+Z 撤销，Ctrl+Y 或 Ctrl+Shift+Z 重做，Ctrl+D 复制图层，Delete 删除选中图层，Ctrl+E 导出并打包，Ctrl+↑/Ctrl+↓ 调整图层顺序，空格 播放/暂停，Ctrl+←/Ctrl+→ 上一帧/下一帧，Ctrl+0 适应窗口，Ctrl+1 缩放 100%；点击画布后可用方向键微调图层位置、Home/End 跳到时间轴开头/结尾、按住 Shift 拖动右下角手柄按原比例缩放。完整列表按 F1 或“快捷键…”。";
+
+    private async void ShowAboutDialog()
     {
+        if (_dialogOpen) return;
+        var panel = new StackPanel { Width = 470, Spacing = 6 };
+        var title = UiKit.H3("BeamAnimationPaintStudio 0.1.0");
+        panel.Children.Add(title);
+        var head = UiKit.H3(L.T("关于此版本"));
+        head.Margin = new Thickness(0, 8, 0, 2);
+        panel.Children.Add(head);
+        var note = UiKit.Text(L.T(AboutNoteText), 12, false, UiKit.Muted, true);
+        note.LineHeight = 20;
+        panel.Children.Add(note);
+        var dlg = new ContentDialog
+        {
+            Title = L.T("关于"),
+            Content = new ScrollViewer
+            {
+                MaxHeight = 520,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = panel,
+            },
+            CloseButtonText = L.T("关闭"),
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = _root.XamlRoot,
+            Style = UiKit.AppStyle("DefaultContentDialogStyle"),
+        };
+        _dialogOpen = true;
+        try { await dlg.ShowAsync(); }
+        catch { }
+        finally { _dialogOpen = false; }
+    }
+
+    private async void ShowOpenSourceDialog()
+    {
+        if (_dialogOpen) return;
+        var panel = new StackPanel { Width = 470, Spacing = 10 };
+        void Entry(string name, string desc)
+        {
+            var sp = new StackPanel { Spacing = 2 };
+            sp.Children.Add(UiKit.Text(name, 13, true));
+            var d = UiKit.Hint(desc);
+            sp.Children.Add(d);
+            panel.Children.Add(sp);
+        }
+        Entry("Windows App SDK / WinUI 3", L.T("用于构建桌面界面的界面框架。"));
+        Entry(".NET 10", L.T("应用运行时与基础类库。"));
+        Entry("Microsoft.Windows.SDK.BuildTools", L.T("构建 Windows 应用所需的工具集。"));
+        Entry("FFmpeg", L.T("用于 VP9 WebM 视频编码与视频帧提取；由系统中已安装的 FFmpeg 提供，本软件不随附。"));
+        panel.Children.Add(UiKit.Hint(L.T("各项目的完整许可条款与源码请见其官方网站。")));
+        var dlg = new ContentDialog
+        {
+            Title = L.T("使用的开源项目"),
+            Content = new ScrollViewer
+            {
+                MaxHeight = 520,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = panel,
+            },
+            CloseButtonText = L.T("关闭"),
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = _root.XamlRoot,
+            Style = UiKit.AppStyle("DefaultContentDialogStyle"),
+        };
+        _dialogOpen = true;
+        try { await dlg.ShowAsync(); }
+        catch { }
+        finally { _dialogOpen = false; }
+    }
+
+    // ---------- language / status ----------
+
+    public void SetLanguage(string lang)
+    {
+        lang = lang == "en" ? "en" : "zh";
+        if (lang == L.Lang) return;
         if (!SaveQuietly()) return;
-        L.Lang = L.IsEn ? "zh" : "en";
+        L.Lang = lang;
         AppState.Config.Language = L.Lang;
         ConfigService.Save(AppState.Config);
         ApplyLanguageTexts();
@@ -374,25 +458,25 @@ public class MainWindow : Window
 
     public void RefreshHeader()
     {
-        if (_gamePath == null || _projectInfo == null) return;
-        string game = GameDir;
-        _gamePath.Text = L.T("游戏目录：") + (string.IsNullOrWhiteSpace(game) ? L.T("（未设置）") : game) +
-                         (ConfigService.SavedPathValid(AppState.Config) ? "" : "  " + L.T("⚠ 无效"));
         var p = AppState.Project;
-        _projectInfo.Text = p == null
-            ? L.T("当前没有打开的工程")
-            : L.T("当前工程：") + p.Name + "  ·  " + p.VehicleName + "（" + p.VehicleId + "） / " + (p.VariantLabel ?? "");
-        UiKit.Tip(_gamePath, _gamePath.Text);
-        UiKit.Tip(_projectInfo, _projectInfo.Text);
-        bool hasProject = p != null;
-        if (_navEditor != null) _navEditor.IsEnabled = hasProject;
-        if (_navExport != null) _navExport.IsEnabled = hasProject;
+        string title = p == null ? AppState.AppTitle : AppState.AppTitle + "  —  " + p.Name;
+        if (_titleText != null)
+        {
+            _titleText.Text = title;
+            string tip = L.T("游戏目录：") + (string.IsNullOrWhiteSpace(GameDir) ? L.T("（未设置）") : GameDir) +
+                          "\n" + (p == null
+                              ? L.T("当前没有打开的工程")
+                              : L.T("当前工程：") + p.Name + "  ·  " + p.VehicleName + "（" + p.VehicleId + "） / " + (p.VariantLabel ?? ""));
+            UiKit.Tip(_titleText, tip);
+        }
+        try { Title = title; } catch { }
     }
+
+    // ---------- navigation ----------
 
     public void ShowStart()
     {
         SaveQuietly();
-        SelectNav("home");
         RefreshHeader();
         _content.Content = new StartPanel(this);
         SetStatus(L.T("就绪。"));
@@ -401,21 +485,18 @@ public class MainWindow : Window
     public void ShowSetup()
     {
         if (!SaveQuietly()) return;
-        SelectNav("new");
         RefreshHeader();
         _content.Content = new SetupPanel(this);
     }
 
     public void ShowEditor()
     {
-        SelectNav("editor");
         RefreshHeader();
         _content.Content = new EditorPanel(this);
     }
 
     public void ShowExport()
     {
-        SelectNav("export");
         RefreshHeader();
         _content.Content = new ExportPanel(this);
     }

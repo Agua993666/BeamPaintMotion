@@ -44,9 +44,9 @@ public static class UiKit
     public static readonly Brush AccentDark = new SolidColorBrush(Darken(AccentColor, 0.85));
     public static readonly Brush Line = new SolidColorBrush(Color.FromArgb(0x1A, 0, 0, 0));
     public static readonly Brush ControlLine = new SolidColorBrush(Color.FromArgb(0x1F, 0, 0, 0));
-    public static readonly Brush PanelBg = new SolidColorBrush(Color.FromArgb(255, 0xF3, 0xF3, 0xF3));
-    public static readonly Brush CardBg = new SolidColorBrush(Color.FromArgb(0xB3, 255, 255, 255));
-    public static readonly Brush LayerBg = new SolidColorBrush(Color.FromArgb(0x80, 255, 255, 255));
+    public static readonly Brush PanelBg = new SolidColorBrush(Color.FromArgb(255, 255, 255, 255));
+    public static readonly Brush CardBg = new SolidColorBrush(Color.FromArgb(255, 255, 255, 255));
+    public static readonly Brush LayerBg = new SolidColorBrush(Color.FromArgb(255, 0xFA, 0xFA, 0xFA));
     public static readonly Brush Green = new SolidColorBrush(Color.FromArgb(255, 0x0F, 0x7B, 0x0F));
     public static readonly Brush Red = new SolidColorBrush(Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
     public static readonly Brush Amber = new SolidColorBrush(Color.FromArgb(255, 0x9D, 0x5D, 0x00));
@@ -86,16 +86,16 @@ public static class UiKit
         return 1.0;
     }
 
-    /// <summary>窗口外观：浅色 Fluent 主题 + Mica 背景（不支持的平台自动回退）。</summary>
+    /// <summary>窗口外观：浅色 Fluent 主题 + 纯白背景；标题栏留白并与白色界面一致。</summary>
     public static void StyleWindow(Window w, string title)
     {
         w.Title = title;
-        try { w.SystemBackdrop = new MicaBackdrop(); } catch { }
+        try { w.SystemBackdrop = null; } catch { }
         try
         {
             var tb = w.AppWindow.TitleBar;
             tb.PreferredTheme = TitleBarTheme.Light;
-            tb.BackgroundColor = Color.FromArgb(255, 0xF3, 0xF3, 0xF3);
+            tb.BackgroundColor = Color.FromArgb(255, 255, 255, 255);
             tb.ForegroundColor = Color.FromArgb(0xE4, 0, 0, 0);
             tb.ButtonBackgroundColor = Colors.Transparent;
             tb.ButtonInactiveBackgroundColor = Colors.Transparent;

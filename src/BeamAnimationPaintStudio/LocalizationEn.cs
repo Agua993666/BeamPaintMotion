@@ -470,6 +470,24 @@ public static partial class L
         d["内置车型目录"] = "Built-in catalog";
         d["上次打开的工程"] = "Last opened project";
         d["{0} 款车型；实际可用车型、变体与 UV 会在新建工程时从游戏目录动态扫描。"] = "{0} vehicles; actual available vehicles, variants and UVs are scanned dynamically from the game directory when creating a project.";
+        d["设置"] = "Settings";
+        d["路径调整"] = "Change paths";
+        d["当前游戏目录："] = "Current game directory: ";
+        d["选择游戏目录…"] = "Choose game directory…";
+        d["语言"] = "Language";
+        d["主题"] = "Theme";
+        d["浅色（当前）"] = "Light (current)";
+        d["深色（即将推出）"] = "Dark (coming soon)";
+        d["使用的开源项目"] = "Open-source projects";
+        d["关于"] = "About";
+        d["快捷键设置…"] = "Keyboard shortcuts…";
+        d["打开工程…"] = "Open project…";
+        d["从车辆与 UV 开始创建新的动画涂装工程"] = "Start a new animated paintwork project from a vehicle and its UV map";
+        d["用于构建桌面界面的界面框架。"] = "UI framework used to build the desktop interface.";
+        d["应用运行时与基础类库。"] = "Application runtime and base class libraries.";
+        d["构建 Windows 应用所需的工具集。"] = "Toolset required to build the Windows app.";
+        d["用于 VP9 WebM 视频编码与视频帧提取；由系统中已安装的 FFmpeg 提供，本软件不随附。"] = "Used for VP9 WebM video encoding and video frame extraction; provided by the FFmpeg installed on the system and not bundled with this software.";
+        d["各项目的完整许可条款与源码请见其官方网站。"] = "See each project's official website for complete license terms and source code.";
         return d;
     }
 }
