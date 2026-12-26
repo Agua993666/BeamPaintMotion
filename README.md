@@ -95,6 +95,21 @@ dotnet build .\src\BeamAnimationPaintStudio\BeamAnimationPaintStudio.csproj -c R
 程序为未打包的自包含 x64 应用，直接运行 exe 即可（不需要另装 .NET 运行时或 Windows App SDK）。
 exe 未签名，首次可能遇到 SmartScreen 提示，选择“更多信息 → 仍要运行”即可。
 
+## 打包安装包
+
+安装包使用 Inno Setup 编译（开发机使用 6.7.3，`ISCC.exe` 位于 `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe`），
+中文界面语言文件在 `installer\Languages\ChineseSimplified.isl`。先关闭正在运行的程序，然后：
+
+```powershell
+.\_probe\dotnet10\dotnet.exe publish .\src\BeamAnimationPaintStudio\BeamAnimationPaintStudio.csproj -c Release -p:Platform=x64 -m:1 -nodeReuse:false -o .\dist\publish
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\BeamPaintMotion.iss
+```
+
+- 发布产物在 `dist\publish\`（自包含 x64，无需另装 .NET / Windows App SDK）。WinUI 运行时需要在发布目录中带上应用资源文件 `BeamPaintMotion.pri`（缺失时程序启动报 `0xc000027b` / 800f1000）；csproj 中的 `CopyAppPriToPublish` 目标会在 publish 后自动把构建生成的该文件复制到发布目录。
+- 安装程序输出为 `dist\BeamPaintMotion-Setup-0.1.0.exe`：默认按当前用户安装到 `%LOCALAPPDATA%\Programs\BeamPaintMotion`（无需管理员权限），可选中文 / English 安装界面，创建开始菜单和桌面快捷方式，包含卸载程序（卸载时一并删除程序目录下的 `ffmpeg\` 下载缓存）；构建需 Windows 10 1809 (17763) 及以上、x64。
+- 安装包同样未签名，首次运行可能出现 SmartScreen 提示，选择“更多信息 → 仍要运行”即可。
+- `dist/` 已加入 `.gitignore`，不入库；需要重发版时按上述命令重新发布并编译即可。
+
 ## 使用流程
 
 1. **首次启动**：自动从 Steam 库定位 `BeamNG.drive` 并做本地离线校验（库路径、清单

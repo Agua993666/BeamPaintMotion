@@ -15,6 +15,7 @@ obj/
 _probe/
 sessions/
 exports/
+dist/
 
 # ---- Official game UV images extracted for development ----
 # Copyrighted BeamNG assets: never commit or redistribute them.
