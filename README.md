@@ -150,7 +150,7 @@ htmlTexture.create("@<皮肤名>_livery", "local://local/vehicles/<车辆ID>/<�
 
 ## 🎨 界面设计
 
-界面基于 **WinUI 3 + Fluent Design**，提供中文 / English 切换、浅色 / 深色 / 跟随系统主题、Mica 半透明窗口背景以及页面切换动画。
+界面基于 **WinUI 3 + Fluent Design**，提供中文 / English 切换、浅色 / 深色 / 跟随系统主题以及页面切换动画。窗口启用了 **Mica 材质**：在 Windows 11 上会透出桌面壁纸的模糊色彩，系统不支持时自动回退为纯色背景。
 
 ## 🚀 安装
 
