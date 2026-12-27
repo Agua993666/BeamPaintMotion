@@ -15,6 +15,10 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--only-blue"></a>
 </p>
 
+<p align="center">
+  简体中文 | <a href="README.en.md">English</a>
+</p>
+
 ## 简介
 
 **Beam PaintMotion** 是一个 Windows 桌面工具，用来给 [BeamNG.drive](https://www.beamng.com/) 制作**动画涂装**。你可以在车辆的 UV 画布上摆放图片、GIF 或视频图层，调整位置、大小、时间轴和动画效果，然后导出为可直接安装的 BeamNG 模组。
