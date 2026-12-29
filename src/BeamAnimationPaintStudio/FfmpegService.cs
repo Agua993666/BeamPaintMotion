@@ -35,8 +35,93 @@ public static class FfmpegService
 
     public static void Init()
     {
+        // 配置里指定了 FFmpeg 路径时优先使用它；路径失效时回退到自动检测。
+        string custom = AppState.Config?.FfmpegPath ?? "";
+        if (!string.IsNullOrWhiteSpace(custom))
+        {
+            try
+            {
+                if (File.Exists(custom))
+                {
+                    string full = Path.GetFullPath(custom);
+                    FfmpegPath = full;
+                    var probeCandidates = new List<string>();
+                    string dir = Path.GetDirectoryName(full);
+                    if (!string.IsNullOrEmpty(dir)) probeCandidates.Add(Path.Combine(dir, "ffprobe.exe"));
+                    probeCandidates.AddRange(ExplicitCandidates("ffprobe.exe", FfmpegPath));
+                    FfprobePath = FindTool("ffprobe.exe", probeCandidates);
+                    return;
+                }
+            }
+            catch { }
+        }
         FfmpegPath = FindTool("ffmpeg.exe", ExplicitCandidates("ffmpeg.exe", null));
         FfprobePath = FindTool("ffprobe.exe", ExplicitCandidates("ffprobe.exe", FfmpegPath));
+    }
+
+    /// <summary>判断路径是否位于软件管理 FFmpeg 的下载目录（程序目录或 LocalAppData）下。</summary>
+    public static bool IsManagedPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        try
+        {
+            string full = Path.GetFullPath(path);
+            var roots = new List<string> { Path.Combine(AppContext.BaseDirectory, DownloadFolderName) };
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrEmpty(local))
+            {
+                roots.Add(Path.Combine(local, "BeamPaintMotion", DownloadFolderName));
+                roots.Add(Path.Combine(local, "BeamAnimationPaintStudio", DownloadFolderName));
+            }
+            foreach (var root in roots)
+            {
+                string r = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (full.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    /// <summary>设置用户指定的 FFmpeg；会先验证文件可运行，保存到配置并立即生效。</summary>
+    public static bool SetCustomPath(string path, out string error)
+    {
+        error = "";
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            error = L.T("找不到所选的 FFmpeg 文件。");
+            return false;
+        }
+        string full;
+        try { full = Path.GetFullPath(path); }
+        catch (Exception ex) { error = ex.Message; return false; }
+        if (!string.Equals(Path.GetFileName(full), "ffmpeg.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            error = L.T("请选择 ffmpeg.exe。");
+            return false;
+        }
+        var check = Run(full, new[] { "-version" }, 15000);
+        if (check.code != 0)
+        {
+            error = L.T("所选文件不是可用的 FFmpeg（无法运行 -version）。");
+            return false;
+        }
+        var cfg = AppState.Config ?? (AppState.Config = new AppConfig());
+        cfg.FfmpegPath = full;
+        ConfigService.Save(cfg);
+        Init();
+        return true;
+    }
+
+    /// <summary>清除手动指定/下载设置的 FFmpeg 路径，恢复自动检测。</summary>
+    public static void ClearCustomPath()
+    {
+        if (AppState.Config != null && !string.IsNullOrWhiteSpace(AppState.Config.FfmpegPath))
+        {
+            AppState.Config.FfmpegPath = "";
+            ConfigService.Save(AppState.Config);
+        }
+        Init();
     }
 
     /// <summary>固定位置的候选列表（环境变量、程序目录、下载目录、常见安装位置与 PATH），不做任何递归扫盘。</summary>
@@ -133,6 +218,20 @@ public static class FfmpegService
         }
     }
 
+    /// <summary>
+    /// 强制下载一份由软件管理的 FFmpeg（即使当前已有系统或手动指定的 FFmpeg），下载完成后设为当前使用。
+    /// </summary>
+    public static Task<bool> ForceDownloadAsync(Action<string> status = null)
+    {
+        lock (EnsureGate)
+        {
+            if (_ensureTask != null && !_ensureTask.IsCompleted) return _ensureTask;
+            LastError = "";
+            _ensureTask = DownloadAsync(status);
+            return _ensureTask;
+        }
+    }
+
     private static async Task<bool> DownloadAsync(Action<string> status)
     {
         IsDownloading = true;
@@ -145,6 +244,14 @@ public static class FfmpegService
                 return false;
             // ffprobe 可选；下载失败不影响 ffmpeg 使用（Probe 有 ffmpeg 兜底）。
             try { await DownloadAssetAsync(FfprobeAsset, FfprobeSha256, ffprobeExe, "ffprobe", status); } catch { }
+            // 重新下载后把下载的这一份写进配置，保证立即切换使用（覆盖系统或其他手动路径）。
+            try
+            {
+                var cfg = AppState.Config ?? (AppState.Config = new AppConfig());
+                cfg.FfmpegPath = Path.GetFullPath(ffmpegExe);
+                ConfigService.Save(cfg);
+            }
+            catch { }
             Init();
             if (!HasFfmpeg)
             {

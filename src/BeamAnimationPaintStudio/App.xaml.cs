@@ -25,10 +25,11 @@ public partial class App : Application
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
         CatalogService.Load();
-        FfmpegService.Init();
         AppState.Config = ConfigService.Load();
         AppState.Config.LastProject ??= "";
         L.Lang = AppState.Config.Language == "en" ? "en" : "zh";
+        // 先读取配置再检测 FFmpeg，使配置里指定的 FFmpeg 路径在启动时生效。
+        FfmpegService.Init();
         UiKit.ApplyTheme(IsThemeDark(AppState.Config.Theme));
         UiKit.EnableSystemThemeWatcher();
         ConfigService.RefreshRecentFromDisk(AppState.Config);

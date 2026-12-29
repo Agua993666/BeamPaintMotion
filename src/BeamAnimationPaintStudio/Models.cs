@@ -147,6 +147,8 @@ public class RecentProject
 public class AppConfig
 {
     public string GameDir { get; set; } = "";
+    /// <summary>用户手动指定或软件下载的 FFmpeg 可执行文件路径；为空时自动检测（程序目录下载、系统安装位置与 PATH）。</summary>
+    public string FfmpegPath { get; set; } = "";
     public bool SteamValid { get; set; }
     public string BuildId { get; set; } = "";
     public string SavedAt { get; set; } = "";

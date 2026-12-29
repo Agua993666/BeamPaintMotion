@@ -429,10 +429,14 @@ public class MainWindow : Window
     {
         if (_dialogOpen) return;
 
-        string page = "path";
+        string page = "storage";
         ContentDialog dlg = null;
         Grid pageHost = null;
         StackPanel pagePanel = null;
+        bool ffBusy = false;
+        string ffMessage = "";
+        bool ffMessageIsError = false;
+        TextBlock ffStatusBlock = null;
 
         void AddHeader(string text)
         {
@@ -446,6 +450,71 @@ public class MainWindow : Window
             pagePanel.Children.Add(t);
         }
 
+        void OpenFfmpegFolder()
+        {
+            if (!FfmpegService.HasFfmpeg)
+            {
+                ffMessage = L.T("未找到 FFmpeg，无法打开所在位置。");
+                ffMessageIsError = true;
+                if (page == "storage") BuildPage();
+                return;
+            }
+            try
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + FfmpegService.FfmpegPath + "\"") { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                UiKit.ShowError(this, L.T("打开文件所在路径失败"), ex.Message);
+            }
+        }
+
+        async void DownloadFfmpeg()
+        {
+            if (ffBusy) return;
+            ffBusy = true;
+            ffMessage = L.T("正在下载 FFmpeg…");
+            ffMessageIsError = false;
+            BuildPage();
+            var report = new Action<string>(s =>
+            {
+                ffMessage = s ?? "";
+                ffMessageIsError = false;
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (ffStatusBlock != null)
+                    {
+                        ffStatusBlock.Text = ffMessage;
+                        ffStatusBlock.Foreground = UiKit.Muted;
+                        ffStatusBlock.Visibility = Visibility.Visible;
+                    }
+                    if (!string.IsNullOrWhiteSpace(ffMessage)) SetStatus(ffMessage);
+                });
+            });
+            try
+            {
+                bool ok = await FfmpegService.ForceDownloadAsync(report);
+                if (ok)
+                {
+                    ffMessage = L.T("FFmpeg 已下载并启用。");
+                    ffMessageIsError = false;
+                }
+                else
+                {
+                    ffMessage = L.F("FFmpeg 下载失败：{0}", FfmpegService.LastError ?? "");
+                    ffMessageIsError = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                ffMessage = L.F("FFmpeg 下载失败：{0}", ex.Message);
+                ffMessageIsError = true;
+            }
+            ffBusy = false;
+            if (page == "storage") BuildPage();
+            if (!string.IsNullOrWhiteSpace(ffMessage)) SetStatus(ffMessage);
+        }
+
         void BuildPage(bool animate = false, bool forward = true)
         {
             if (pageHost == null) return;
@@ -456,9 +525,14 @@ public class MainWindow : Window
             }
             var panel = new StackPanel { Spacing = 10 };
             pagePanel = panel;
-            if (page == "path")
+            ffStatusBlock = null;
+            if (page == "storage")
             {
-                AddHeader(L.T("路径调整"));
+                AddHeader(L.T("存储"));
+
+                var gameHead = UiKit.H3(L.T("BeamNG.drive 游戏目录"));
+                gameHead.Margin = new Thickness(0, 4, 0, 0);
+                pagePanel.Children.Add(gameHead);
                 AddParagraph(L.T("新建工程将从这里设置的游戏目录扫描车型与 UV。"));
                 var pathBox = new Border
                 {
@@ -489,6 +563,123 @@ public class MainWindow : Window
                 pick.HorizontalAlignment = HorizontalAlignment.Left;
                 pagePanel.Children.Add(pick);
                 pagePanel.Children.Add(pathError);
+
+                pagePanel.Children.Add(UiKit.Divider(12, 8));
+
+                var ffHead = UiKit.H3(L.T("FFmpeg 管理"));
+                ffHead.Margin = new Thickness(0, 4, 0, 0);
+                pagePanel.Children.Add(ffHead);
+                AddParagraph(L.T("用于视频编码与帧提取。可以查看当前 FFmpeg 的位置、改用其他 FFmpeg，或让软件重新下载一份。"));
+
+                string ffPath = FfmpegService.FfmpegPath ?? "";
+                bool hasFf = FfmpegService.HasFfmpeg;
+                string customFfPath = AppState.Config?.FfmpegPath ?? "";
+                bool sourceIsCustom = !string.IsNullOrWhiteSpace(customFfPath)
+                    && string.Equals(ffPath, customFfPath, StringComparison.OrdinalIgnoreCase);
+                pagePanel.Children.Add(UiKit.Text(L.T("当前使用的 FFmpeg："), 13, true));
+                var ffBox = new Border
+                {
+                    Background = UiKit.LayerBg,
+                    BorderBrush = UiKit.Line,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(12, 10, 12, 10),
+                    Child = UiKit.Text(hasFf ? ffPath : L.T("（未找到 FFmpeg）"), 13, wrap: true),
+                };
+                UiKit.Tip(ffBox, ffPath);
+                if (!hasFf) ffBox.BorderBrush = UiKit.Red;
+                pagePanel.Children.Add(ffBox);
+                if (hasFf)
+                {
+                    string ffSource = FfmpegService.IsManagedPath(ffPath)
+                        ? L.T("由软件下载")
+                        : (sourceIsCustom ? L.T("手动选择") : L.T("电脑中已有"));
+                    pagePanel.Children.Add(UiKit.Text(L.F("来源：{0}", ffSource), 12, false, UiKit.Muted, true));
+
+                    string ffDir = "";
+                    try { ffDir = Path.GetDirectoryName(ffPath) ?? ""; } catch { }
+                    if (!string.IsNullOrWhiteSpace(ffDir))
+                    {
+                        var locRow = new StackPanel { Orientation = Orientation.Vertical, Spacing = 2 };
+                        locRow.Children.Add(UiKit.Text(L.T("存放位置："), 13, true));
+                        var locLink = new HyperlinkButton
+                        {
+                            Content = UiKit.Text(ffDir, 13, false, UiKit.Accent, true),
+                            Padding = new Thickness(0),
+                            MinHeight = 0,
+                            HorizontalAlignment = HorizontalAlignment.Left,
+                            HorizontalContentAlignment = HorizontalAlignment.Left,
+                            IsEnabled = !ffBusy,
+                        };
+                        UiKit.Tip(locLink, L.T("点击打开所在文件夹"));
+                        locLink.Click += (_, __) => OpenFfmpegFolder();
+                        locRow.Children.Add(locLink);
+                        pagePanel.Children.Add(locRow);
+                    }
+                }
+                AddParagraph(L.T("选择其他 ffmpeg.exe 后会立即切换并记住该位置；重新下载会把 FFmpeg 保存到软件目录的 ffmpeg 文件夹并设为当前使用。"));
+
+                var ffPick = UiKit.Btn(L.T("更改 FFmpeg 位置…"), false, () =>
+                {
+                    if (ffBusy) return;
+                    string err = null;
+                    var file = DialogUtil.PickFile(this, L.T("选择 FFmpeg 可执行文件"),
+                        "FFmpeg (ffmpeg.exe)|ffmpeg.exe|" + L.T("所有文件 (*.*)") + "|*.*");
+                    if (string.IsNullOrWhiteSpace(file)) return;
+                    if (!FfmpegService.SetCustomPath(file, out err))
+                    {
+                        ffMessage = err ?? L.T("无法使用所选的 FFmpeg。");
+                        ffMessageIsError = true;
+                        BuildPage();
+                        return;
+                    }
+                    ffMessage = L.F("已切换 FFmpeg：{0}", FfmpegService.FfmpegPath);
+                    ffMessageIsError = false;
+                    BuildPage();
+                });
+                ffPick.IsEnabled = !ffBusy;
+
+                var ffActions = new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Margin = new Thickness(0, 2, 0, 0) };
+                ffActions.Children.Add(ffPick);
+                if (!hasFf)
+                {
+                    var ffDownloadPrimary = UiKit.Btn(ffBusy ? L.T("正在下载 FFmpeg…") : L.T("下载 FFmpeg"), true, () => DownloadFfmpeg());
+                    ffDownloadPrimary.IsEnabled = !ffBusy;
+                    ffActions.Children.Add(ffDownloadPrimary);
+                }
+                if (!string.IsNullOrWhiteSpace(customFfPath))
+                {
+                    var ffReset = UiKit.Btn(L.T("恢复自动检测"), false, () =>
+                    {
+                        if (ffBusy) return;
+                        FfmpegService.ClearCustomPath();
+                        ffMessage = L.T("FFmpeg 已恢复为自动检测。");
+                        ffMessageIsError = false;
+                        BuildPage();
+                    });
+                    ffReset.IsEnabled = !ffBusy;
+                    ffActions.Children.Add(ffReset);
+                }
+                pagePanel.Children.Add(ffActions);
+
+                var ffStatus = UiKit.Text(ffMessage ?? "", 13, false, ffMessageIsError ? UiKit.Red : UiKit.Muted, true);
+                ffStatus.Visibility = string.IsNullOrWhiteSpace(ffMessage) ? Visibility.Collapsed : Visibility.Visible;
+                ffStatusBlock = ffStatus;
+                pagePanel.Children.Add(ffStatus);
+
+                // FFmpeg 已可用时，重新下载只在底部保留一个不显眼的按钮；缺失时才用主按钮下载。
+                if (hasFf)
+                {
+                    var ffRedownload = UiKit.Btn(ffBusy ? L.T("正在下载 FFmpeg…") : L.T("重新下载 FFmpeg"), false, () => DownloadFfmpeg());
+                    ffRedownload.IsEnabled = !ffBusy;
+                    ffRedownload.FontSize = 12;
+                    ffRedownload.MinHeight = 28;
+                    ffRedownload.Padding = new Thickness(10, 4, 10, 4);
+                    ffRedownload.Foreground = UiKit.Muted;
+                    ffRedownload.HorizontalAlignment = HorizontalAlignment.Left;
+                    ffRedownload.Margin = new Thickness(0, 2, 0, 0);
+                    pagePanel.Children.Add(ffRedownload);
+                }
             }
             else if (page == "lang")
             {
@@ -644,7 +835,7 @@ public class MainWindow : Window
                 list.Items.Add(item);
                 if (key == page) selectRow = item;
             }
-            AddItem("path", L.T("路径调整"), Symbol.Folder);
+            AddItem("storage", L.T("存储"), Symbol.Folder);
             AddItem("lang", L.T("语言"), Symbol.Globe);
             AddItem("theme", L.T("个性化"), Symbol.Repair);
             AddItem("about", L.T("关于"), Symbol.Message);
@@ -658,7 +849,7 @@ public class MainWindow : Window
             BuildPage();
 
             if (selectRow != null) list.SelectedItem = selectRow;
-            string[] order = { "path", "lang", "theme", "about" };
+            string[] order = { "storage", "lang", "theme", "about" };
             list.SelectionChanged += (_, __) =>
             {
                 if (pageHost == null) return;
