@@ -580,6 +580,17 @@ d["旋转"] = "Rotation";
         d["导出模组的皮肤/部件名；留空自动生成 baps_<模组ID>，只保留字母、数字、下划线。"] = "Skin/part name of the exported mod; leave empty to auto-generate baps_<Mod ID>; only letters, digits and underscores are kept.";
         d["作者：{0}"] = "Author: {0}";
         d["版本：{0}"] = "Version: {0}";
+        d["动态发光"] = "Dynamic glow";
+        d["勾选后该图层同时写入基础纹理与发光纹理；发光图以黑色为底，未勾选的区域不发光。"] = "When checked, this layer is written into both the base texture and the glow texture. The glow texture has a black background, and unchecked areas do not glow.";
+        d["该图层将写入动态发光纹理。"] = "This layer will be written into the dynamic glow texture.";
+        d["已取消该图层的动态发光。"] = "Dynamic glow disabled for this layer.";
+        d["动态发光：{0} 个图层将额外导出黑底发光纹理。"] = "Dynamic glow: {0} layer(s) will be exported to the black-background glow texture.";
+        d["转码发光纹理中（FFmpeg VP9）…"] = "Encoding glow texture (FFmpeg VP9)…";
+        d["FFmpeg 转码发光视频失败（退出码 {0}）。\n{1}"] = "FFmpeg failed to encode the glow video (exit code {0}).\n{1}";
+        d["发光视频已生成：{0}（{1} KiB）"] = "Glow video generated: {0} ({1} KiB)";
+        d["动态发光：{0} 个图层，另导出发光视频 {1}（黑底，仅勾选“动态发光”的图层显示颜色）"] = "Dynamic glow: {0} layer(s); an additional glow video {1} is exported (black background, only layers with \"Dynamic glow\" checked show color)";
+        d["勾选了“动态发光”的图层还会额外导出黑底发光纹理。"] = "Layers with \"Dynamic glow\" checked also export an additional black-background glow texture.";
+        d["动态发光：{0} 个可见图层（将额外导出 _glow 发光视频）"] = "Dynamic glow: {0} visible layer(s) (an additional _glow video will be exported)";
         return d;
     }
 }

@@ -5,7 +5,7 @@ namespace Baps;
 public static class ProjectService
 {
     public const string ProjectFileName = "project.baps";
-    public const int CurrentFormatVersion = 2;
+    public const int CurrentFormatVersion = 3;
 
     public static void Save(Project project, string projectDir)
     {

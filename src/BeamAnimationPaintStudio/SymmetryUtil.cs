@@ -72,6 +72,7 @@ public static class SymmetryUtil
             Loop = src.Loop,
             Visible = src.Visible,
             Locked = src.Locked,
+            Emissive = src.Emissive,
             PreviewPath = src.PreviewPath,
             Missing = src.Missing,
             Symmetry = "",

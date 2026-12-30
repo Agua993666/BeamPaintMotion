@@ -86,6 +86,7 @@ public class EditorPanel : UserControl
     private readonly TextBox _opacity = UiKit.Input();
     private readonly CheckBox _chkVisible = new() { Content = L.T("可见"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
     private readonly CheckBox _chkLocked = new() { Content = L.T("锁定"), VerticalAlignment = VerticalAlignment.Center };
+    private readonly CheckBox _chkEmissive = new() { Content = L.T("动态发光"), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBox _rotation = UiKit.Input();
     private readonly CheckBox _chkFlipH = new() { Content = L.T("水平镜像"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
     private readonly CheckBox _chkFlipV = new() { Content = L.T("垂直镜像"), VerticalAlignment = VerticalAlignment.Center };
@@ -753,12 +754,18 @@ public class EditorPanel : UserControl
             UpdateSymmetryRows();
         };
 
-        var chkRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 8) };
+        var chkRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 6) };
         chkRow.Children.Add(_chkVisible);
         chkRow.Children.Add(_chkLocked);
         _propsPanel.Children.Add(chkRow);
         _chkVisible.Click += (_, __) => OnToggleFlag(true);
         _chkLocked.Click += (_, __) => OnToggleFlag(false);
+
+        var glowRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        glowRow.Children.Add(_chkEmissive);
+        ToolTipService.SetToolTip(_chkEmissive, L.T("勾选后该图层同时写入基础纹理与发光纹理；发光图以黑色为底，未勾选的区域不发光。"));
+        _propsPanel.Children.Add(glowRow);
+        _chkEmissive.Click += (_, __) => OnToggleEmissive();
 
         var apply = UiKit.Btn(L.T("应用属性"), true, OnApplyFields);
         UiKit.Tip(apply, "Enter");
@@ -2064,6 +2071,7 @@ public class EditorPanel : UserControl
             _chkLocked.IsChecked = false;
             _chkFlipH.IsChecked = false;
             _chkFlipV.IsChecked = false;
+            _chkEmissive.IsChecked = false;
             _loopCombo.SelectedIndex = 0;
             _loopCombo.IsEnabled = false;
             _symModeCombo.SelectedIndex = 0;
@@ -2089,6 +2097,7 @@ public class EditorPanel : UserControl
             _chkLocked.IsChecked = l.Locked;
             _chkFlipH.IsChecked = l.FlipH;
             _chkFlipV.IsChecked = l.FlipV;
+            _chkEmissive.IsChecked = l.Emissive;
             _loopCombo.SelectedIndex = l.Loop ? 0 : 1;
             string loopExt = Path.GetExtension(l.SourcePath ?? "").ToLowerInvariant();
             _loopCombo.IsEnabled = l.BaseDuration > 0 || loopExt == ".gif" || IsVideoExt(loopExt);
@@ -2344,6 +2353,18 @@ public class EditorPanel : UserControl
         RebuildLayersList();
         RebuildTimeline();
         RefreshFields();
+    }
+
+    private void OnToggleEmissive()
+    {
+        if (_syncing || _selected == null) return;
+        var l = _selected;
+        bool nv = _chkEmissive.IsChecked == true;
+        if (nv == l.Emissive) return;
+        PushHistory();
+        l.Emissive = nv;
+        RefreshFields();
+        SetStatus(nv ? L.T("该图层将写入动态发光纹理。") : L.T("已取消该图层的动态发光。"));
     }
 
     private void OnApplyTimeline() => OnApplyTimeline(true);

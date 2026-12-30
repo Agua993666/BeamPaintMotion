@@ -70,17 +70,21 @@ public class ExportPanel : UserControl
         _btnBrowse = UiKit.Btn(L.T("浏览…"), false, OnBrowse);
         _btnOpenOutput.IsEnabled = false;
 
-        var header = UiKit.PageHeader(L.T("导出并打包 BeamNG 模组"), L.T("程序会把 UV 底图与所有可见图层合成为一段 VP9 WebM 视频，并自动生成 HTML、Lua、jbeam、materials.json，打包成一个可直接放进 mods 文件夹的模组。视频永远静音（-an）。"));
+        var header = UiKit.PageHeader(L.T("导出并打包 BeamNG 模组"), L.T("程序会把 UV 底图与所有可见图层合成为一段 VP9 WebM 视频，并自动生成 HTML、Lua、jbeam、materials.json，打包成一个可直接放进 mods 文件夹的模组。视频永远静音（-an）。") + "\n" + L.T("勾选了“动态发光”的图层还会额外导出黑底发光纹理。"));
 
         // Project summary
         int lw, lh;
         ModBuilder.ResolveOutputSize(_p, out lw, out lh);
         double total = Timing.Total(_p);
+        int glowLayers = 0;
+        foreach (var gl in _p.Layers ?? new List<Layer>())
+            if (gl != null && gl.Visible && gl.Emissive) glowLayers++;
         string summaryText =
             L.T("工程：") + _p.Name + "\n" +
             L.T("车型：") + _p.VehicleName + "（" + _p.VehicleId + "）  ·  " + L.T("变体：") + (_p.VariantLabel ?? "") + "\n" +
             L.T("UV 画布：") + _p.CanvasWidth + " × " + _p.CanvasHeight + "  ·  " + L.T("图层数：") + (_p.Layers?.Count ?? 0) + "  ·  " + L.T("总时长：") + total.ToString("0.###", CultureInfo.InvariantCulture) + " s\n" +
             L.T("输出分辨率：") + lw + " × " + lh + "\n" +
+            (glowLayers > 0 ? L.F("动态发光：{0} 个可见图层（将额外导出 _glow 发光视频）", glowLayers) + "\n" : "") +
             L.T("导出文件名：") + ModBuilder.ResolveExportBaseName(_p) + ".zip\n" +
             "Skin：" + _p.SkinName + "  ·  Mod ID：" + _p.ModId;
         var summary = UiKit.Card(UiKit.VStack(UiKit.Text(summaryText, 13, false, UiKit.Ink, true)), 12);

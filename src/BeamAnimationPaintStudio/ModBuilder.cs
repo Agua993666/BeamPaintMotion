@@ -14,6 +14,7 @@ public class ExportResult
     public string ModDir { get; set; } = "";
     public string ZipPath { get; set; } = "";
     public string VideoPath { get; set; } = "";
+    public string GlowVideoPath { get; set; } = "";
     public string Log { get; set; } = "";
     public List<string> Warnings { get; set; } = new();
 }
@@ -70,6 +71,7 @@ public static class ModBuilder
             string modId = MakeModId(project.ModId);
             string skinName = MakeSkinName(project.SkinName, modId);
             string tag = "@" + skinName + "_livery";
+            string glowTag = "@" + skinName + "_glow";
             string partName = vid + "_skin_" + skinName;
             project.ModId = modId;
             project.SkinName = skinName;
@@ -82,6 +84,7 @@ public static class ModBuilder
 
             // Validate visible layers and compute total duration.
             bool anyVisible = false;
+            int glowLayerCount = 0;
             foreach (var layer in project.Layers ?? new List<Layer>())
             {
                 layer.Missing = string.IsNullOrWhiteSpace(layer.SourcePath) || !File.Exists(layer.SourcePath);
@@ -91,6 +94,7 @@ public static class ModBuilder
                     continue;
                 }
                 anyVisible = true;
+                if (layer.Emissive) glowLayerCount++;
                 if (layer.Missing)
                 {
                     string shown = string.IsNullOrWhiteSpace(layer.SourcePath) ? L.T("（无路径）") : layer.SourcePath;
@@ -115,6 +119,7 @@ public static class ModBuilder
                     throw new Exception(L.F("图层“{0}”的结束时间超过 30 分钟，请调整开始时间/速度/时长。", layer.Name ?? ""));
             }
             if (!anyVisible) throw new Exception(L.T("工程中没有可见图层，无法导出。"));
+            bool hasGlow = glowLayerCount > 0;
             if (project.TimelineDuration > 1800)
                 throw new Exception(L.T("导出时长超过 30 分钟，请检查素材时长和图层速度。"));
             double total = Timing.Total(project);
@@ -163,11 +168,17 @@ public static class ModBuilder
             string luaPath = Path.Combine(modDir, "lua", "vehicle", "extensions", "auto", skinName + ".lua");
             string videoName = modId + ".webm";
             string videoPath = Path.Combine(vehiclesDir, videoName);
+            string glowHtmlName = skinName + "_glow.html";
+            string glowHtmlPath = Path.Combine(vehiclesDir, glowHtmlName);
+            string glowVideoName = modId + "_glow.webm";
+            string glowVideoPath = Path.Combine(vehiclesDir, glowVideoName);
             Directory.CreateDirectory(vehiclesDir);
             Directory.CreateDirectory(Path.GetDirectoryName(luaPath)!);
 
             Log(L.F("开始导出：{0} / {1} / {2}", project.Name, project.VehicleName, project.VariantLabel ?? ""));
             Log(L.F("视频参数：{0}x{1} @ {2}fps，码率 {3} Mbps，时长 {4}s", w, h, fps, mbps.ToString("0.###", Inv), total.ToString("0.###", Inv)));
+            if (hasGlow)
+                Log(L.F("动态发光：{0} 个图层将额外导出黑底发光纹理。", glowLayerCount));
             foreach (var layer in project.Layers ?? new List<Layer>())
             {
                 if (!layer.Visible) continue;
@@ -176,33 +187,58 @@ public static class ModBuilder
             }
             Log(L.T("转码中（FFmpeg VP9）…"));
 
-            string graph = BuildFilterGraph(project, w, h, fps, out var inputs);
-            var args = new List<string> { "-y", "-hide_banner", "-loglevel", "error" };
-            args.Add("-loop"); args.Add("1"); args.Add("-framerate"); args.Add(fps.ToString(Inv));
-            args.Add("-i"); args.Add(uvPath);
-            args.AddRange(inputs);
-            args.Add("-filter_complex"); args.Add(graph);
-            args.Add("-map"); args.Add("[vout]");
-            args.Add("-t"); args.Add(total.ToString("0.###", Inv));
-            args.Add("-r"); args.Add(fps.ToString(Inv));
-            args.Add("-c:v"); args.Add("libvpx-vp9");
-            args.Add("-b:v"); args.Add((mbps * 1000).ToString("0.###", Inv) + "k");
-            args.Add("-pix_fmt"); args.Add("yuv420p");
-            args.Add("-an");
-            args.Add("-deadline"); args.Add("good");
-            args.Add("-cpu-used"); args.Add("2");
-            args.Add(videoPath);
-            var run = FfmpegService.Run(FfmpegService.FfmpegPath, args, 0);
-            if (run.code != 0 || !File.Exists(videoPath) || new FileInfo(videoPath).Length == 0)
+            string EncodeVideoPass(bool glowPass, string targetPath, out int exitCode)
             {
-                string err = (run.stderr ?? "").Trim();
-                if (err.Length > 1500) err = err.Substring(err.Length - 1500);
-                throw new Exception(L.F("FFmpeg 转码失败（退出码 {0}）。\n{1}", run.code, err));
+                string passGraph = BuildFilterGraph(project, w, h, fps, glowPass, out var passInputs);
+                var passArgs = new List<string> { "-y", "-hide_banner", "-loglevel", "error" };
+                if (glowPass)
+                {
+                    passArgs.Add("-f"); passArgs.Add("lavfi");
+                    passArgs.Add("-i"); passArgs.Add("color=c=black:s=" + w + "x" + h + ":r=" + fps.ToString(Inv));
+                }
+                else
+                {
+                    passArgs.Add("-loop"); passArgs.Add("1"); passArgs.Add("-framerate"); passArgs.Add(fps.ToString(Inv));
+                    passArgs.Add("-i"); passArgs.Add(uvPath);
+                }
+                passArgs.AddRange(passInputs);
+                passArgs.Add("-filter_complex"); passArgs.Add(passGraph);
+                passArgs.Add("-map"); passArgs.Add("[vout]");
+                passArgs.Add("-t"); passArgs.Add(total.ToString("0.###", Inv));
+                passArgs.Add("-r"); passArgs.Add(fps.ToString(Inv));
+                passArgs.Add("-c:v"); passArgs.Add("libvpx-vp9");
+                passArgs.Add("-b:v"); passArgs.Add((mbps * 1000).ToString("0.###", Inv) + "k");
+                passArgs.Add("-pix_fmt"); passArgs.Add("yuv420p");
+                passArgs.Add("-an");
+                passArgs.Add("-deadline"); passArgs.Add("good");
+                passArgs.Add("-cpu-used"); passArgs.Add("2");
+                passArgs.Add(targetPath);
+                var passRun = FfmpegService.Run(FfmpegService.FfmpegPath, passArgs, 0);
+                exitCode = passRun.code;
+                if (passRun.code != 0 || !File.Exists(targetPath) || new FileInfo(targetPath).Length == 0)
+                {
+                    string err = (passRun.stderr ?? "").Trim();
+                    if (err.Length > 1500) err = err.Substring(err.Length - 1500);
+                    return err;
+                }
+                return null;
             }
+
+            string baseErr = EncodeVideoPass(false, videoPath, out int baseCode);
+            if (baseErr != null)
+                throw new Exception(L.F("FFmpeg 转码失败（退出码 {0}）。\n{1}", baseCode, baseErr));
             Log(L.F("视频已生成：{0}（{1} KiB）", videoPath, new FileInfo(videoPath).Length / 1024));
+            if (hasGlow)
+            {
+                Log(L.T("转码发光纹理中（FFmpeg VP9）…"));
+                string glowErr = EncodeVideoPass(true, glowVideoPath, out int glowCode);
+                if (glowErr != null)
+                    throw new Exception(L.F("FFmpeg 转码发光视频失败（退出码 {0}）。\n{1}", glowCode, glowErr));
+                Log(L.F("发光视频已生成：{0}（{1} KiB）", glowVideoPath, new FileInfo(glowVideoPath).Length / 1024));
+            }
 
             // Materials, cloned from the official vehicle package.
-            string materialsJson = BuildMaterials(project, gameDir, skinName, tag, res.Warnings, Log);
+            string materialsJson = BuildMaterials(project, gameDir, skinName, tag, glowTag, hasGlow, res.Warnings, Log);
             WriteText(materialsPath, materialsJson);
             if (!knownOfficial)
                 res.Warnings.Add(L.F("自定义/未收录车辆：皮肤部件名与材质键按惯例生成（{0}）。若游戏内未出现该皮肤，请在对应的车辆 mod 中核对皮肤部件命名与材质前缀。", partName));
@@ -236,8 +272,29 @@ public static class ModBuilder
                 .Replace("__H__", h.ToString(Inv))
                 .Replace("__DEBUG__", (project.Export?.Debug ?? false) ? "true" : "false");
             WriteText(htmlPath, html);
+            if (hasGlow)
+            {
+                string glowHtml = LoadTemplate("paint.html")
+                    .Replace("__TITLE__", System.Net.WebUtility.HtmlEncode((project.Name ?? "BAPS") + " glow"))
+                    .Replace("__VIDEO__", glowVideoName)
+                    .Replace("__W__", w.ToString(Inv))
+                    .Replace("__H__", h.ToString(Inv))
+                    .Replace("__DEBUG__", (project.Export?.Debug ?? false) ? "true" : "false");
+                WriteText(glowHtmlPath, glowHtml);
+            }
 
             // Lua extension.
+            string glowLuaConsts = hasGlow
+                ? "local GLOW_TEX_TAG = \"" + glowTag + "\"\n" +
+                  "local GLOW_TEX_URL = \"local://local/vehicles/" + vid + "/" + glowHtmlName + "\"\n"
+                : "";
+            string glowLuaInit = hasGlow
+                ? "    if M.isRightSkin and not M.isGlowInit then\n" +
+                  "        htmlTexture.create(GLOW_TEX_TAG, GLOW_TEX_URL, TEX_SIZE_W, TEX_SIZE_H, TEX_FPS, \"automatic\")\n" +
+                  "        M.isGlowInit = true\n" +
+                  "        print(\"[BAPS] htmlTexture.create(\" .. GLOW_TEX_TAG .. \", \" .. GLOW_TEX_URL .. \")\")\n" +
+                  "    end\n"
+                : "";
             string lua = LoadTemplate("paint.lua");
             lua = lua.Replace("__TAG__", tag)
                 .Replace("__VEHID__", vid)
@@ -245,7 +302,9 @@ public static class ModBuilder
                 .Replace("__W__", w.ToString(Inv))
                 .Replace("__H__", h.ToString(Inv))
                 .Replace("__FPS__", fps.ToString(Inv))
-                .Replace("__PARTNAME__", partName);
+                .Replace("__PARTNAME__", partName)
+                .Replace("__GLOW_CONSTS__", glowLuaConsts)
+                .Replace("__GLOW_INIT__", glowLuaInit);
             WriteText(luaPath, lua);
 
             // mod_info.json and README.
@@ -276,6 +335,8 @@ public static class ModBuilder
             readme.AppendLine(L.F("调试叠加：{0}", (project.Export?.Debug ?? false) ? L.T("开启") : L.T("关闭")));
             readme.AppendLine(L.F("工程总时长：{0} 秒；不可见图层不会导出；不透明度按工程设置处理。", total.ToString("0.###", Inv)));
             readme.AppendLine(L.F("视频：{0}x{1} @{2}fps，{3} Mbps，VP9 WebM，静音", w, h, fps, mbps.ToString("0.###", Inv)));
+            if (hasGlow)
+                readme.AppendLine(L.F("动态发光：{0} 个图层，另导出发光视频 {1}（黑底，仅勾选“动态发光”的图层显示颜色）", glowLayerCount, glowVideoName));
             readme.AppendLine();
             readme.AppendLine(L.T("安装：把本文件夹（或 zip）复制到 BeamNG.drive 用户目录的 mods 文件夹，"));
             readme.AppendLine(L.T("      例如 <用户数据目录>\\mods\\unpacked\\，然后在车辆配置里选择该皮肤。"));
@@ -302,6 +363,7 @@ public static class ModBuilder
             res.ModDir = modDir;
             res.ZipPath = File.Exists(zipPath) ? zipPath : "";
             res.VideoPath = videoPath;
+            res.GlowVideoPath = hasGlow ? glowVideoPath : "";
             Log(L.T("导出完成。"));
             return res;
         }
@@ -450,7 +512,7 @@ public static class ModBuilder
             int pw = Even(Math.Clamp((int)Math.Round(ph * (double)cw / Math.Max(1, ch)), 64, 2560));
             int fps = 30;
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
-            string graph = BuildFilterGraph(project, pw, ph, fps, out var inputs);
+            string graph = BuildFilterGraph(project, pw, ph, fps, false, out var inputs);
             var args = new List<string> { "-y", "-hide_banner", "-loglevel", "error" };
             args.Add("-loop"); args.Add("1"); args.Add("-framerate"); args.Add(fps.ToString(Inv));
             args.Add("-i"); args.Add(uvPath);
@@ -555,12 +617,13 @@ public static class ModBuilder
         return v;
     }
 
-    private static string BuildFilterGraph(Project project, int w, int h, int fps, out List<string> inputArgs)
+    private static string BuildFilterGraph(Project project, int w, int h, int fps, bool glowPass, out List<string> inputArgs)
     {
         var layers = new List<Layer>();
         foreach (var l in project.Layers ?? new List<Layer>())
         {
             if (l == null || !l.Visible) continue;
+            if (glowPass && !l.Emissive) continue;
             layers.Add(l);
             // 映射模式（图层属性）：在该图层紧上方插入镜像副本，保持原图层的叠放顺序。
             if (SymmetryUtil.IsMapActive(l))
@@ -575,7 +638,10 @@ public static class ModBuilder
         }
         inputArgs = new List<string>();
         var sb = new StringBuilder();
-        sb.Append("[0:v]scale=").Append(w).Append(':').Append(h).Append(":flags=lanczos,setsar=1,format=rgba[bg];");
+        if (glowPass)
+            sb.Append("[0:v]format=rgba[bg];");
+        else
+            sb.Append("[0:v]scale=").Append(w).Append(':').Append(h).Append(":flags=lanczos,setsar=1,format=rgba[bg];");
         for (int i = 0; i < layers.Count; i++)
         {
             var layer = layers[i];
@@ -675,7 +741,7 @@ public static class ModBuilder
     // ---------- Materials ----------
 
     private static string BuildMaterials(Project project, string gameDir, string skinName, string tag,
-        List<string> warnings, Action<string> log)
+        string glowTag, bool hasGlow, List<string> warnings, Action<string> log)
     {
         string vehicleZip = ResolveVehicleZip(project, gameDir, out string tempZip, warnings, log);
         try
@@ -728,6 +794,26 @@ public static class ModBuilder
                         RemoveKey(stage1, prop.Key + "UseUV");
                     }
                 }
+            }
+            if (rule.Dynamic && hasGlow)
+            {
+                // 按已验证的 BeamNG 0.41 动态发光材质结构写入；只有确实存在发光图层时才添加这些字段。
+                if (stages[0] is not JsonObject stage0)
+                {
+                    stage0 = new JsonObject();
+                    stages[0] = stage0;
+                }
+                SetNode(stage0, "emissive", true);
+                SetNode(stage0, "glow", true);
+                SetNode(stage1, "emissive", null);
+                SetNode(stage1, "glow", null);
+                SetNode(stage1, "emissiveFactor",
+                    new JsonArray(JsonValue.Create(1), JsonValue.Create(1), JsonValue.Create(1)));
+                double nits = project.Export?.EmissiveIntensityNits ?? 10000;
+                if (double.IsNaN(nits) || double.IsInfinity(nits) || nits < 0) nits = 10000;
+                SetNode(stage1, "emissiveIntensityNits", nits);
+                JsonUtil.SetString(stage1, "emissiveMap", glowTag);
+                SetNode(stage1, "emissiveMapUseUV", 1);
             }
             double active = GetNumber(clone, "activeLayers");
             if (active < 2) SetNode(clone, "activeLayers", 2);

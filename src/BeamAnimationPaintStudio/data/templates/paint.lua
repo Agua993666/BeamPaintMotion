@@ -10,6 +10,7 @@ local TEX_URL = "local://local/vehicles/__VEHID__/__SKIN__.html"
 local TEX_SIZE_W = __W__
 local TEX_SIZE_H = __H__
 local TEX_FPS = __FPS__
+__GLOW_CONSTS__
 
 local function isRightSkin(node)
     if not node then return false end
@@ -33,6 +34,7 @@ local function onExtensionLoaded()
         M.isInit = true
         print("[BAPS] htmlTexture.create(" .. TEX_TAG .. ", " .. TEX_URL .. ", " .. TEX_SIZE_W .. ", " .. TEX_SIZE_H .. ", " .. TEX_FPS .. ", automatic)")
     end
+__GLOW_INIT__
 end
 
 M.onExtensionLoaded = onExtensionLoaded

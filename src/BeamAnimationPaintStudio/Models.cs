@@ -80,6 +80,8 @@ public class Layer
     public bool Loop { get; set; } = true;
     public bool Visible { get; set; } = true;
     public bool Locked { get; set; } = false;
+    /// <summary>动态发光：勾选后该图层同时写入基础纹理与黑底发光纹理；未勾选图层在发光纹理中不发光。</summary>
+    public bool Emissive { get; set; } = false;
     public string PreviewPath { get; set; } = "";
     /// <summary>对称模式：""=无；"map"=映射（按本层对称线把本层镜像到另一侧并随本体联动）。克隆是一次性动作，不保存为模式。</summary>
     public string Symmetry { get; set; } = "";
@@ -97,11 +99,13 @@ public class ExportSettings
     public int ResolutionWidth { get; set; } = 2048;
     public int ResolutionHeight { get; set; } = 0;
     public bool Debug { get; set; } = false;
+    /// <summary>发光材质的 emissiveIntensityNits（在 BeamNG 中验证过的初始值为 10000）。</summary>
+    public double EmissiveIntensityNits { get; set; } = 10000;
 }
 
 public class Project
 {
-    public int FormatVersion { get; set; } = 2;
+    public int FormatVersion { get; set; } = 3;
     public string Name { get; set; } = "";
     public string VehicleId { get; set; } = "";
     public string VariantId { get; set; } = "";
