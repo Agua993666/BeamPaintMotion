@@ -73,6 +73,7 @@ public static class SymmetryUtil
             Visible = src.Visible,
             Locked = src.Locked,
             Emissive = src.Emissive,
+            EmissiveBrightness = src.EmissiveBrightness,
             PreviewPath = src.PreviewPath,
             Missing = src.Missing,
             Symmetry = "",

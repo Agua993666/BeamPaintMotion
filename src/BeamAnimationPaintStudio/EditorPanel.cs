@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -87,6 +88,9 @@ public class EditorPanel : UserControl
     private readonly CheckBox _chkVisible = new() { Content = L.T("可见"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
     private readonly CheckBox _chkLocked = new() { Content = L.T("锁定"), VerticalAlignment = VerticalAlignment.Center };
     private readonly CheckBox _chkEmissive = new() { Content = L.T("动态发光"), VerticalAlignment = VerticalAlignment.Center };
+    private readonly Slider _emissiveBrightness = new() { Minimum = 1, Maximum = 100, StepFrequency = 1, Value = 100, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _emissiveBrightnessText = UiKit.Text("100%", 12, false, UiKit.Muted);
+    private Grid _emissiveBrightnessRow = null!;
     private readonly TextBox _rotation = UiKit.Input();
     private readonly CheckBox _chkFlipH = new() { Content = L.T("水平镜像"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
     private readonly CheckBox _chkFlipV = new() { Content = L.T("垂直镜像"), VerticalAlignment = VerticalAlignment.Center };
@@ -761,11 +765,32 @@ public class EditorPanel : UserControl
         _chkVisible.Click += (_, __) => OnToggleFlag(true);
         _chkLocked.Click += (_, __) => OnToggleFlag(false);
 
-        var glowRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        var glowRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
         glowRow.Children.Add(_chkEmissive);
-        ToolTipService.SetToolTip(_chkEmissive, L.T("勾选后该图层同时写入基础纹理与发光纹理；发光图以黑色为底，未勾选的区域不发光。"));
+        ToolTipService.SetToolTip(_chkEmissive, L.T("勾选后该图层同时写入基础纹理与发光纹理；发光纹理由勾选图层生成白色剪影，灰度由“发光亮度”控制；未勾选的区域为黑色不发光。"));
         _propsPanel.Children.Add(glowRow);
         _chkEmissive.Click += (_, __) => OnToggleEmissive();
+
+        var brightGrid = new Grid { ColumnSpacing = 8 };
+        brightGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        brightGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _emissiveBrightnessText.VerticalAlignment = VerticalAlignment.Center;
+        _emissiveBrightnessText.MinWidth = 44;
+        _emissiveBrightnessText.TextAlignment = TextAlignment.Right;
+        Grid.SetColumn(_emissiveBrightness, 0);
+        Grid.SetColumn(_emissiveBrightnessText, 1);
+        brightGrid.Children.Add(_emissiveBrightness);
+        brightGrid.Children.Add(_emissiveBrightnessText);
+        string brightnessTip = L.T("1–100%：100% 为白色，数值越低越灰；0 不可用。亮度只由本值决定，不乘图层不透明度。");
+        AutomationProperties.SetName(_emissiveBrightness, L.T("发光亮度"));
+        ToolTipService.SetToolTip(_emissiveBrightness, brightnessTip);
+        _emissiveBrightnessRow = UiKit.FormRow(L.T("发光亮度"), brightGrid, LabelW, true, LabelSize, UiKit.HelpIcon(brightnessTip));
+        _emissiveBrightnessRow.Visibility = Visibility.Collapsed;
+        _propsPanel.Children.Add(_emissiveBrightnessRow);
+        _emissiveBrightness.ValueChanged += (_, __) =>
+        {
+            if (!_syncing) _emissiveBrightnessText.Text = Fm(_emissiveBrightness.Value) + "%";
+        };
 
         var apply = UiKit.Btn(L.T("应用属性"), true, OnApplyFields);
         UiKit.Tip(apply, "Enter");
@@ -2072,6 +2097,8 @@ public class EditorPanel : UserControl
             _chkFlipH.IsChecked = false;
             _chkFlipV.IsChecked = false;
             _chkEmissive.IsChecked = false;
+            _emissiveBrightness.Value = 100;
+            _emissiveBrightnessText.Text = "100%";
             _loopCombo.SelectedIndex = 0;
             _loopCombo.IsEnabled = false;
             _symModeCombo.SelectedIndex = 0;
@@ -2098,6 +2125,9 @@ public class EditorPanel : UserControl
             _chkFlipH.IsChecked = l.FlipH;
             _chkFlipV.IsChecked = l.FlipV;
             _chkEmissive.IsChecked = l.Emissive;
+            double eb = Layer.NormalizeEmissiveBrightness(l.EmissiveBrightness);
+            _emissiveBrightness.Value = eb * 100.0;
+            _emissiveBrightnessText.Text = Fm(eb * 100.0) + "%";
             _loopCombo.SelectedIndex = l.Loop ? 0 : 1;
             string loopExt = Path.GetExtension(l.SourcePath ?? "").ToLowerInvariant();
             _loopCombo.IsEnabled = l.BaseDuration > 0 || loopExt == ".gif" || IsVideoExt(loopExt);
@@ -2108,7 +2138,15 @@ public class EditorPanel : UserControl
         if (_tlDurationBox != null)
             _tlDurationBox.Text = Fm(_p.TimelineDuration);
         UpdateSymmetryRows();
+        UpdateEmissiveBrightnessRow();
         _syncing = false;
+    }
+
+    private void UpdateEmissiveBrightnessRow()
+    {
+        if (_emissiveBrightnessRow == null) return;
+        bool show = _selected != null && _chkEmissive.IsChecked == true;
+        _emissiveBrightnessRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdateSymmetryRows()
@@ -2281,6 +2319,8 @@ public class EditorPanel : UserControl
         bool nFlipH = _chkFlipH.IsChecked == true;
         bool nFlipV = _chkFlipV.IsChecked == true;
         bool nLoop = _loopCombo.SelectedIndex != 1;
+        bool nEmissive = _chkEmissive.IsChecked == true;
+        double nBright = Layer.NormalizeEmissiveBrightness(_emissiveBrightness.Value / 100.0);
 
         if (!TryParseNum(_symPosBox, L.T("对称位置"), out var spos, showErrors)) return false;
         double npos = Clamp(spos / 100.0, 0, 1);
@@ -2294,6 +2334,8 @@ public class EditorPanel : UserControl
                        Math.Abs(l.TrimStart - nt) > 1e-9 || Math.Abs(l.Speed - nsp) > 1e-9 ||
                        Math.Abs(l.Opacity - nop) > 1e-9 || Math.Abs(l.Rotation - nrot) > 1e-9 ||
                        l.FlipH != nFlipH || l.FlipV != nFlipV || l.Loop != nLoop ||
+                       l.Emissive != nEmissive ||
+                       (nEmissive && Math.Abs(Layer.NormalizeEmissiveBrightness(l.EmissiveBrightness) - nBright) > 1e-9) ||
                        l.Symmetry != nmode || l.SymmetryAxis != naxis || Math.Abs(l.SymmetryPosition - npos) > 1e-9;
 
         if (symIdx == 2)
@@ -2305,6 +2347,8 @@ public class EditorPanel : UserControl
             l.X = nx; l.Y = ny; l.Width = nw; l.Height = nh;
             l.Start = ns; l.Length = nl; l.TrimStart = nt; l.Speed = nsp; l.Opacity = nop;
             l.Rotation = nrot; l.FlipH = nFlipH; l.FlipV = nFlipV; l.Loop = nLoop;
+            l.Emissive = nEmissive;
+            if (nEmissive) l.EmissiveBrightness = nBright;
             l.Symmetry = "";
             l.SymmetryAxis = naxis;
             l.SymmetryPosition = npos;
@@ -2331,6 +2375,8 @@ public class EditorPanel : UserControl
             l.X = nx; l.Y = ny; l.Width = nw; l.Height = nh;
             l.Start = ns; l.Length = nl; l.TrimStart = nt; l.Speed = nsp; l.Opacity = nop;
             l.Rotation = nrot; l.FlipH = nFlipH; l.FlipV = nFlipV; l.Loop = nLoop;
+            l.Emissive = nEmissive;
+            if (nEmissive) l.EmissiveBrightness = nBright;
             l.Symmetry = nmode;
             l.SymmetryAxis = naxis;
             l.SymmetryPosition = npos;

@@ -88,6 +88,7 @@ public static class ProjectService
         foreach (var l in project.Layers)
         {
             if (l == null) continue;
+            l.EmissiveBrightness = Layer.NormalizeEmissiveBrightness(l.EmissiveBrightness);
             SymmetryUtil.NormalizeLayer(l);
         }
 
