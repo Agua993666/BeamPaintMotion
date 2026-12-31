@@ -1496,15 +1496,15 @@ public class EditorPanel : UserControl
     {
         if (m.IsVideo != true || m.Loading || m.Failed || m.VideoFrames != null) return;
         string dir = Path.Combine(AppState.ProjectDir, "preview_frames", l.Id);
-        if (Directory.Exists(dir))
+        // 新版透明视频预览使用 PNG 帧，已缓存时可直接复用（不再要求 FFmpeg 可用）。
+        // 旧版 JPEG 帧不区分是否丢过透明通道，交给后台重新识别：不透明素材会直接复用 JPEG，
+        // 透明 MOV 则会删掉旧 JPEG 并重抽带 alpha 的 PNG。
+        var cached = FfmpegService.ListPreviewFrames(dir);
+        if (cached.Length > 0 && (cached.Any(f => Path.GetExtension(f).Equals(".png", StringComparison.OrdinalIgnoreCase)) || !FfmpegService.HasFfmpeg))
         {
-            var existing = Directory.GetFiles(dir, "*.jpg").OrderBy(x => x, StringComparer.Ordinal).ToArray();
-            if (existing.Length > 0)
-            {
-                m.VideoFrames = existing;
-                PrefetchFrames(m, l.Id, 0, existing.Length);
-                return;
-            }
+            m.VideoFrames = cached;
+            PrefetchFrames(m, l.Id, 0, cached.Length);
+            return;
         }
         m.Loading = true;
         string source = l.SourcePath;
@@ -1524,8 +1524,9 @@ public class EditorPanel : UserControl
                     m.Failed = true;
                     return;
                 }
-                try { m.VideoFrames = Directory.GetFiles(dir, "*.jpg").OrderBy(x => x, StringComparer.Ordinal).ToArray(); }
-                catch { m.Failed = true; return; }
+                var frames = FfmpegService.ListPreviewFrames(dir);
+                if (frames.Length == 0) { m.Failed = true; return; }
+                m.VideoFrames = frames;
                 PrefetchFrames(m, id, 0, m.VideoFrames.Length);
                 if (_p != null && _p.Layers.Contains(l) && _medias.TryGetValue(id, out var cur) && ReferenceEquals(cur, m))
                 {

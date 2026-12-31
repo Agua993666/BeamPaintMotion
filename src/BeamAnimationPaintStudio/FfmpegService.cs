@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Baps;
 
@@ -491,19 +492,104 @@ public static class FfmpegService
             {
                 "-y", "-hide_banner", "-loglevel", "error",
                 "-ss", t, "-i", videoPath, "-frames:v", "1",
-                "-vf", "scale=640:-2", "-an", outputPng,
+                "-vf", "scale=640:-2,format=rgba", "-an", outputPng,
             }, 60000);
             return r.code == 0 && File.Exists(outputPng);
         }
         catch { return false; }
     }
 
+    /// <summary>判断视频流是否带 alpha（透明）通道，支持 MOV/ProRes 4444、RGBA 等格式。</summary>
+    public static bool HasAlphaChannel(string videoPath)
+    {
+        if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return false;
+        try
+        {
+            if (!string.IsNullOrEmpty(FfprobePath))
+            {
+                var r = Run(FfprobePath, new[]
+                {
+                    "-v", "error", "-select_streams", "v:0",
+                    "-show_entries", "stream=pix_fmt:stream_tags=alpha_mode",
+                    "-of", "default=nw=1", videoPath,
+                }, 30000);
+                if (r.code == 0)
+                {
+                    bool sawPixelFormat = false;
+                    bool alphaMode = false;
+                    foreach (var raw in (r.stdout ?? "").Split('\n'))
+                    {
+                        string line = raw.Trim();
+                        if (line.StartsWith("pix_fmt=", StringComparison.Ordinal))
+                        {
+                            sawPixelFormat = true;
+                            if (IsAlphaPixelFormat(line.Substring("pix_fmt=".Length))) return true;
+                        }
+                        else
+                        {
+                            int eq = line.IndexOf('=');
+                            if (eq > 0)
+                            {
+                                string key = line.Substring(0, eq).Trim();
+                                string val = line.Substring(eq + 1).Trim();
+                                if (key.EndsWith("alpha_mode", StringComparison.OrdinalIgnoreCase) &&
+                                    (val == "1" || val.Equals("true", StringComparison.OrdinalIgnoreCase)))
+                                    alphaMode = true;
+                            }
+                        }
+                    }
+                    if (alphaMode) return true;
+                    if (sawPixelFormat) return false;
+                }
+            }
+            if (string.IsNullOrEmpty(FfmpegPath)) return false;
+            var rr = Run(FfmpegPath, new[] { "-hide_banner", "-i", videoPath }, 30000);
+            string text = rr.stderr ?? "";
+            var m = Regex.Match(text, @"Video:[^\r\n]*?,\s*([A-Za-z0-9_]+)");
+            if (m.Success && IsAlphaPixelFormat(m.Groups[1].Value)) return true;
+            return Regex.IsMatch(text, @"alpha_mode\s*[=:]\s*1\b", RegexOptions.IgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    private static bool IsAlphaPixelFormat(string fmt)
+    {
+        fmt = (fmt ?? "").Trim().ToLowerInvariant();
+        if (fmt.Length == 0) return false;
+        return fmt.StartsWith("yuva") || fmt.StartsWith("ya") || fmt.StartsWith("gbrap") ||
+               fmt.StartsWith("rgba") || fmt.StartsWith("bgra") || fmt.StartsWith("argb") ||
+               fmt.StartsWith("abgr") || fmt.StartsWith("ayuv") || fmt.StartsWith("vuya") ||
+               fmt.StartsWith("uyva");
+    }
+
+    /// <summary>列出预览帧文件（JPG/PNG，按文件名排序）。</summary>
+    public static string[] ListPreviewFrames(string dir)
+    {
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return Array.Empty<string>();
+        try
+        {
+            var list = new List<string>();
+            foreach (var f in Directory.EnumerateFiles(dir))
+            {
+                string ext = Path.GetExtension(f);
+                if (ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                    ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) ||
+                    ext.Equals(".png", StringComparison.OrdinalIgnoreCase))
+                    list.Add(f);
+            }
+            list.Sort(StringComparer.Ordinal);
+            return list.ToArray();
+        }
+        catch { return Array.Empty<string>(); }
+    }
+
     /// <summary>编辑器实时预览用的视频帧率。</summary>
     public const double PreviewFps = 12;
 
     /// <summary>
-    /// 把视频抽成低分辨率 JPEG 帧序列，供编辑器实时预览使用（最多取前 180 秒）。
-    /// 目标目录里已有帧时直接复用；成功返回帧数，失败返回 false 并给出错误。
+    /// 把视频抽成低分辨率帧序列，供编辑器实时预览使用（最多取前 180 秒）。
+    /// 普通视频用 JPEG；带 alpha 通道的视频（如透明 MOV）用 PNG 保留透明背景。
+    /// 目标目录里已有对应格式的帧时直接复用；成功返回帧数，失败返回 false 并给出错误。
     /// </summary>
     public static bool ExtractPreviewFrames(string videoPath, string outDir, out int frameCount, out string error)
     {
@@ -521,9 +607,24 @@ public static class FfmpegService
         }
         try
         {
+            bool isGif = Path.GetExtension(videoPath).Equals(".gif", StringComparison.OrdinalIgnoreCase);
+            bool useAlpha = !isGif && HasAlphaChannel(videoPath);
+            string desiredExt = useAlpha ? ".png" : ".jpg";
             if (Directory.Exists(outDir))
             {
-                int existing = Directory.GetFiles(outDir, "*.jpg").Length;
+                int existing = 0;
+                foreach (var f in ListPreviewFrames(outDir))
+                {
+                    if (Path.GetExtension(f).Equals(desiredExt, StringComparison.OrdinalIgnoreCase))
+                    {
+                        existing++;
+                    }
+                    else
+                    {
+                        // 旧版本/旧素材留下的其它格式预览帧不能混用，删除后按当前素材重新生成。
+                        try { File.Delete(f); } catch { }
+                    }
+                }
                 if (existing > 0)
                 {
                     frameCount = existing;
@@ -534,20 +635,32 @@ public static class FfmpegService
             {
                 Directory.CreateDirectory(outDir);
             }
-            string pattern = Path.Combine(outDir, "%05d.jpg");
-            var r = Run(FfmpegPath, new[]
+            string pattern = Path.Combine(outDir, "%05d" + desiredExt);
+            var args = new List<string>
             {
                 "-y", "-hide_banner", "-loglevel", "error",
                 "-i", videoPath, "-t", "180",
-                "-vf", "fps=12,scale=480:-2:flags=bicubic",
-                "-q:v", "5", "-an", pattern,
-            }, 600000);
-            int count = Directory.GetFiles(outDir, "*.jpg").Length;
+                "-vf", "fps=12,scale=480:-2:flags=bicubic" + (useAlpha ? ",format=rgba" : ""),
+            };
+            if (useAlpha)
+            {
+                args.Add("-pix_fmt"); args.Add("rgba");
+            }
+            else
+            {
+                args.Add("-q:v"); args.Add("5");
+            }
+            args.Add("-an");
+            args.Add(pattern);
+            var r = Run(FfmpegPath, args, 600000);
+            int count = 0;
+            foreach (var f in ListPreviewFrames(outDir))
+                if (Path.GetExtension(f).Equals(desiredExt, StringComparison.OrdinalIgnoreCase)) count++;
             if (r.code != 0 || count == 0)
             {
                 try
                 {
-                    foreach (var f in Directory.GetFiles(outDir, "*.jpg")) File.Delete(f);
+                    foreach (var f in ListPreviewFrames(outDir)) File.Delete(f);
                 }
                 catch { }
                 string tail = (r.stderr ?? "").Trim();
