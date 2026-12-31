@@ -64,6 +64,8 @@ public class Layer
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "";
     public string SourcePath { get; set; } = "";
+    /// <summary>素材首次导入（或重新指定）时的原始像素宽高比（宽/高）；0 表示旧工程尚未记录，需要时从源文件补全。</summary>
+    public double SourceAspect { get; set; } = 0.0;
     public double X { get; set; } = 0.25;
     public double Y { get; set; } = 0.25;
     public double Width { get; set; } = 0.5;
@@ -102,6 +104,52 @@ public class Layer
         if (double.IsNaN(value) || double.IsInfinity(value) || value < EmissiveBrightnessMin) return EmissiveBrightnessMin;
         if (value > EmissiveBrightnessMax) return EmissiveBrightnessMax;
         return value;
+    }
+
+    /// <summary>规范化原始宽高比；无效值（NaN、无穷、非正数）返回 0，表示未知。</summary>
+    public static double NormalizeSourceAspect(double value)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value) || value <= 0) return 0;
+        return value;
+    }
+
+    /// <summary>
+    /// 按住 Shift 拖动右下角手柄时的宽高计算：保持素材原始像素宽高比，按鼠标位移更大的轴决定尺寸，
+    /// 并把归一化宽高限制在 0.02–1.0。sourceAspect 无效时回落到拖动开始时的宽高比。
+    /// </summary>
+    public static (double Width, double Height) ComputeAspectResize(
+        double initWidth, double initHeight, double localDx, double localDy,
+        double stageWidth, double stageHeight, double sourceAspect)
+    {
+        stageWidth = Math.Max(1e-9, stageWidth);
+        stageHeight = Math.Max(1e-9, stageHeight);
+        initWidth = Math.Max(1e-9, initWidth);
+        initHeight = Math.Max(1e-9, initHeight);
+
+        // 归一化宽高比例：图层像素宽高比 = 宽/高 × (画布宽/画布高)，因此 w/h = 原始比例 × (画布高/画布宽)。
+        double ratio = (sourceAspect > 0 && double.IsFinite(sourceAspect))
+            ? sourceAspect * stageHeight / stageWidth
+            : initWidth / initHeight;
+        if (!(ratio > 0) || double.IsInfinity(ratio)) ratio = 1.0;
+        // 归一化宽高各自最小 0.02、最大 1.0，可实现的宽高比范围是 0.02–50。
+        ratio = Math.Clamp(ratio, 0.02, 50.0);
+
+        double w, h;
+        if (Math.Abs(localDx) >= Math.Abs(localDy))
+        {
+            double minW = Math.Max(0.02, 0.02 * ratio);
+            double maxW = Math.Min(1.0, ratio);
+            w = Math.Clamp(initWidth + localDx / stageWidth, minW, maxW);
+            h = w / ratio;
+        }
+        else
+        {
+            double minH = Math.Max(0.02, 0.02 / ratio);
+            double maxH = Math.Min(1.0, 1.0 / ratio);
+            h = Math.Clamp(initHeight + localDy / stageHeight, minH, maxH);
+            w = h * ratio;
+        }
+        return (Math.Clamp(w, 0.02, 1.0), Math.Clamp(h, 0.02, 1.0));
     }
 }
 

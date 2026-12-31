@@ -10,6 +10,7 @@ using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -34,6 +35,7 @@ public class EditorPanel : UserControl
     private sealed class StageCanvas : Canvas
     {
         public void SetPointerCursor(InputCursor cursor) => ProtectedCursor = cursor;
+        protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
     }
 
     private readonly InputCursor _arrowCursor = InputSystemCursor.Create(InputSystemCursorShape.Arrow);
@@ -202,6 +204,7 @@ public class EditorPanel : UserControl
     public EditorPanel(MainWindow main)
     {
         _main = main;
+        AutomationProperties.SetAutomationId(_stage, "EditorStage");
         _p = AppState.Project;
         if (_p == null)
         {
@@ -709,7 +712,7 @@ public class EditorPanel : UserControl
             "每层长度必须大于 0 秒；工程时间轴上方设置工程总时长。\n" +
             "动画素材可选择循环播放，或播完后停在最后一帧。不透明度为 0–100%。\n" +
             "锁定的图层不能在画布上拖动或缩放。\n" +
-            "拖动右下角手柄缩放时按住 Shift 可按原比例缩放。")));
+            "拖动右下角手柄缩放时按住 Shift 会按素材首次导入时的原始宽高比缩放。")));
         propsHeader.Margin = new Thickness(0, 0, 0, 16);
         _propsPanel.Children.Add(propsHeader);
         FrameworkElement Pair(FrameworkElement a, FrameworkElement b)
@@ -1199,6 +1202,23 @@ public class EditorPanel : UserControl
 
     private static bool IsVideoExt(string ext) => VideoExts.Contains(ext ?? "", StringComparer.OrdinalIgnoreCase);
     private static bool IsImageExt(string ext) => ImageExts.Contains(ext ?? "", StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>读取源素材的原始像素宽高比，用于给旧工程补齐当时没有保存的 SourceAspect。</summary>
+    private static double ReadSourceAspectFromFile(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return 0;
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        int w = 0, h = 0;
+        if (ext == ".gif" || IsVideoExt(ext))
+        {
+            if (!FfmpegService.Probe(path, out _, out w, out h)) return 0;
+        }
+        else if (IsImageExt(ext))
+        {
+            if (!MediaUtil.TryGetImageSize(path, out w, out h)) return 0;
+        }
+        return w > 0 && h > 0 ? w / (double)h : 0;
+    }
 
     private static string Fm(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
@@ -2650,6 +2670,7 @@ public class EditorPanel : UserControl
 
         double dx = pos.X - _dragStart.X, dy = pos.Y - _dragStart.Y;
         var l = _dragLayer;
+        if (Math.Abs(dx) < 1e-9 && Math.Abs(dy) < 1e-9) return;
         if (_dragMode == DragMode.Move)
         {
             double nx = _dragInitX + dx / _stageW;
@@ -2675,19 +2696,19 @@ public class EditorPanel : UserControl
             double nw, nh;
             if (UiKit.ShiftDown)
             {
-                // Hold Shift to keep the layer's proportions: the pixel aspect ratio
-                // at the start of the drag is preserved. Use the axis the mouse moved
-                // more along so the box follows the handle in either direction.
-                double initWpx = Math.Max(1e-9, _dragInitW * _stageW);
-                double initHpx = Math.Max(1e-9, _dragInitH * _stageH);
-                double sw = (initWpx + localDx) / initWpx;
-                double sh = (initHpx + localDy) / initHpx;
-                double s = Math.Abs(localDx) >= Math.Abs(localDy) ? sw : sh;
-                double minS = Math.Max(0.02 / _dragInitW, 0.02 / _dragInitH);
-                double maxS = Math.Min(1.0 / _dragInitW, 1.0 / _dragInitH);
-                s = Clamp(s, minS, maxS);
-                nw = Clamp(_dragInitW * s, 0.02, 1.0);
-                nh = Clamp(_dragInitH * s, 0.02, 1.0);
+                // 按住 Shift 时按素材首次导入的原始宽高比缩放（旧工程缺少记录时从源素材补全并写回该图层）。
+                double sourceAspect = Layer.NormalizeSourceAspect(l.SourceAspect);
+                if (!(sourceAspect > 0))
+                {
+                    double measured = ReadSourceAspectFromFile(l.SourcePath);
+                    if (measured > 0)
+                    {
+                        l.SourceAspect = sourceAspect = measured;
+                    }
+                }
+                var sized = Layer.ComputeAspectResize(_dragInitW, _dragInitH, localDx, localDy, _stageW, _stageH, sourceAspect);
+                nw = sized.Width;
+                nh = sized.Height;
             }
             else
             {
@@ -3143,6 +3164,7 @@ public class EditorPanel : UserControl
                     Id = id,
                     Name = Path.GetFileNameWithoutExtension(file),
                     SourcePath = file,
+                    SourceAspect = aspect,
                     X = (1 - lw) / 2,
                     Y = (1 - lh) / 2,
                     Width = lw,
@@ -3213,6 +3235,7 @@ public class EditorPanel : UserControl
         PushHistory();
         var l = _selected;
         l.SourcePath = file;
+        l.SourceAspect = w > 0 && h > 0 ? w / (double)h : 0;
         l.BaseDuration = timed ? duration : 0;
         l.PreviewPath = "";
         l.Missing = !File.Exists(file);

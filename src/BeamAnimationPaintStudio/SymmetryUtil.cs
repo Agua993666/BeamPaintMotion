@@ -56,6 +56,7 @@ public static class SymmetryUtil
             Id = keepId ? src.Id : Guid.NewGuid().ToString("N"),
             Name = src.Name,
             SourcePath = src.SourcePath,
+            SourceAspect = src.SourceAspect,
             X = src.X,
             Y = src.Y,
             Width = src.Width,

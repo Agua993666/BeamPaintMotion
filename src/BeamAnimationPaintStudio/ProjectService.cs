@@ -89,6 +89,7 @@ public static class ProjectService
         {
             if (l == null) continue;
             l.EmissiveBrightness = Layer.NormalizeEmissiveBrightness(l.EmissiveBrightness);
+            l.SourceAspect = Layer.NormalizeSourceAspect(l.SourceAspect);
             SymmetryUtil.NormalizeLayer(l);
         }
 
