@@ -95,6 +95,7 @@ public class EditorPanel : UserControl
     private readonly CheckBox _chkFlipH = new() { Content = L.T("水平镜像"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
     private readonly CheckBox _chkFlipV = new() { Content = L.T("垂直镜像"), VerticalAlignment = VerticalAlignment.Center };
     private readonly ComboBox _loopCombo = UiKit.Combo();
+    private readonly DispatcherTimer _brightnessApplyTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
 
     // Playback / preview
     private DispatcherTimer _playTimer = null!;
@@ -213,6 +214,11 @@ public class EditorPanel : UserControl
 
         _playTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         _playTimer.Tick += OnPlayTick;
+        _brightnessApplyTimer.Tick += (_, __) =>
+        {
+            _brightnessApplyTimer.Stop();
+            ApplyPropertyFieldsQuiet();
+        };
         BuildUi();
         RebuildAll();
         if (_selected == null && _p.Layers.Count > 0)
@@ -237,6 +243,7 @@ public class EditorPanel : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         if (_main != null && _main.ShellRoot != null) _main.ShellRoot.PreviewKeyDown -= OnWindowKey;
+        _brightnessApplyTimer.Stop();
         PausePlayback();
     }
 
@@ -244,7 +251,7 @@ public class EditorPanel : UserControl
         ReferenceEquals(tb, _name) || ReferenceEquals(tb, _x) || ReferenceEquals(tb, _y) ||
         ReferenceEquals(tb, _w) || ReferenceEquals(tb, _h) || ReferenceEquals(tb, _start) ||
         ReferenceEquals(tb, _length) || ReferenceEquals(tb, _trim) || ReferenceEquals(tb, _speed) ||
-        ReferenceEquals(tb, _opacity) || ReferenceEquals(tb, _rotation);
+        ReferenceEquals(tb, _opacity) || ReferenceEquals(tb, _rotation) || ReferenceEquals(tb, _symPosBox);
 
     private void OnWindowKey(object sender, KeyRoutedEventArgs e)
     {
@@ -727,11 +734,14 @@ public class EditorPanel : UserControl
         flipRow.Children.Add(_chkFlipH);
         flipRow.Children.Add(_chkFlipV);
         _propsPanel.Children.Add(flipRow);
+        _chkFlipH.Click += (_, __) => AutoApplyPropertyFields();
+        _chkFlipV.Click += (_, __) => AutoApplyPropertyFields();
 
         _loopCombo.Items.Clear();
         _loopCombo.Items.Add(L.T("循环播放"));
         _loopCombo.Items.Add(L.T("播完停在最后一帧"));
         _loopCombo.SelectedIndex = 0;
+        _loopCombo.SelectionChanged += (_, __) => AutoApplyPropertyFields();
         _propsPanel.Children.Add(UiKit.FormRow(L.T("动画播放"), _loopCombo, LabelW, true, LabelSize));
 
         _symModeCombo.Items.Clear();
@@ -756,7 +766,9 @@ public class EditorPanel : UserControl
         {
             if (_syncing) return;
             UpdateSymmetryRows();
+            AutoApplyPropertyFields();
         };
+        _symAxisCombo.SelectionChanged += (_, __) => AutoApplyPropertyFields();
 
         var chkRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 6) };
         chkRow.Children.Add(_chkVisible);
@@ -789,12 +801,15 @@ public class EditorPanel : UserControl
         _propsPanel.Children.Add(_emissiveBrightnessRow);
         _emissiveBrightness.ValueChanged += (_, __) =>
         {
-            if (!_syncing) _emissiveBrightnessText.Text = Fm(_emissiveBrightness.Value) + "%";
+            if (_syncing) return;
+            _emissiveBrightnessText.Text = Fm(_emissiveBrightness.Value) + "%";
+            // 拖动过程中先只更新百分比，停下后再统一写回，避免为每一格拖动都生成撤销记录。
+            _brightnessApplyTimer.Stop();
+            _brightnessApplyTimer.Start();
         };
 
-        var apply = UiKit.Btn(L.T("应用属性"), true, OnApplyFields);
-        UiKit.Tip(apply, "Enter");
-        _propsPanel.Children.Add(apply);
+        foreach (var box in new[] { _name, _x, _y, _w, _h, _start, _length, _trim, _speed, _opacity, _rotation, _symPosBox })
+            box.LostFocus += (_, __) => ApplyPropertyFieldsOnBlur();
 
         var rightPanel = new StackPanel();
         rightPanel.Children.Add(layersTitle);
@@ -2025,6 +2040,8 @@ public class EditorPanel : UserControl
     private void OnLayerSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncing) return;
+        // 列表选择会刷新属性面板；先把当前输入写回旧图层，避免刚输入的内容被覆盖。
+        if (_selected != null) TryApplyFields(false);
         _selected = (_layerList.SelectedItem as ListBoxItem)?.Tag as Layer;
         RefreshLayerRowColors();
         RefreshFields();
@@ -2287,6 +2304,24 @@ public class EditorPanel : UserControl
         TryApplyFields(false);
     }
 
+    private void AutoApplyPropertyFields()
+    {
+        if (_syncing || _selected == null) return;
+        TryApplyFields(false);
+    }
+
+    private void ApplyPropertyFieldsQuiet()
+    {
+        if (_syncing || _selected == null) return;
+        if (!TryApplyFields(false)) RefreshFields();
+    }
+
+    private void ApplyPropertyFieldsOnBlur()
+    {
+        if (_syncing || _selected == null) return;
+        if (!TryApplyFields(false)) RefreshFields();
+    }
+
     private bool TryApplyFields(bool showErrors)
     {
         if (_selected == null) return true;
@@ -2370,6 +2405,7 @@ public class EditorPanel : UserControl
 
         if (changed)
         {
+            bool nameChanged = l.Name != name;
             PushHistory();
             l.Name = name;
             l.X = nx; l.Y = ny; l.Width = nw; l.Height = nh;
@@ -2380,10 +2416,36 @@ public class EditorPanel : UserControl
             l.Symmetry = nmode;
             l.SymmetryAxis = naxis;
             l.SymmetryPosition = npos;
-            RebuildAll();
+            // 不重建图层列表，避免在“改完属性后直接点击另一个图层”时把点击目标重建掉。
+            if (nameChanged) RefreshLayerRowText(l);
+            RebuildCanvas();
+            RefreshFields();
+            RebuildTimeline();
+            RefreshHistoryButtons();
+            SyncTimeUi();
+            UpdatePlayheadUI();
         }
         if (showErrors) SetStatus(L.T("已应用图层属性。"));
         return true;
+    }
+
+    private void RefreshLayerRowText(Layer l)
+    {
+        foreach (var obj in _layerList.Items)
+        {
+            if (obj is ListBoxItem item && ReferenceEquals(item.Tag, l) &&
+                item.Content is Grid row && row.Children.Count > 0 &&
+                row.Children[0] is Grid content && content.Children.Count > 2 &&
+                content.Children[2] is TextBlock tb)
+            {
+                string name = l.Name ?? "";
+                if (l.Locked) name += " 🔒";
+                if (l.Missing) name += " ⚠";
+                tb.Text = name;
+                tb.Foreground = l.Visible ? UiKit.Ink : UiKit.Muted;
+                break;
+            }
+        }
     }
 
     private void OnToggleFlag(bool visibleFlag)
