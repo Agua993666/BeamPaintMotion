@@ -9,6 +9,8 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 using Windows.System;
@@ -910,6 +912,83 @@ public static class UiKit
             if (r != null) return r;
         }
         return null;
+    }
+
+    // ---------- 点击空白处让输入框失焦 ----------
+
+    /// <summary>点击根面板内的非交互空白区域时，如果当前焦点在输入框上，就让输入框失焦。
+    /// 主窗口在其根面板上调用一次；弹出对话框使用自己的视觉树，传入包含输入框的内容面板
+    /// 与对话框的顶层事件接收元素即可覆盖标题和内边距。输入框、按钮、滑块、滚动条、
+    /// 画布等交互元素上的点击保持原有行为。</summary>
+    public static void EnableBlankClickBlur(Panel root, UIElement handlerRoot = null)
+    {
+        if (root == null) return;
+
+        // 不可见、不可命中的焦点接收元素：点击空白后把键盘焦点移到这里，使输入框失焦，
+        // 同时不打断页面中的其他控件。Tab 键经过它时继续按正常顺序移动焦点。
+        var sink = new ContentControl
+        {
+            Width = 1,
+            Height = 1,
+            Opacity = 0,
+            IsHitTestVisible = false,
+            IsTabStop = true,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        sink.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Tab) return;
+            var dir = ShiftDown ? FocusNavigationDirection.Previous : FocusNavigationDirection.Next;
+            if (FocusManager.TryMoveFocus(dir)) e.Handled = true;
+        };
+        root.Children.Add(sink);
+
+        var target = handlerRoot ?? root;
+
+        // 点击空白后，WinUI 在页面内还会把焦点回退到该区域第一个可聚焦控件或原输入框，
+        // 因此在指针抬起后以及消息队列空闲时再确认一次。
+        void FocusSinkIfTextFocused()
+        {
+            var xr0 = root.XamlRoot;
+            if (xr0 == null) return;
+            if (FocusManager.GetFocusedElement(xr0) is TextBox) sink.Focus(FocusState.Programmatic);
+        }
+        bool pendingBlur = false;
+
+        target.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (e.OriginalSource is not DependencyObject source) return;
+            if (!IsBlankClick(source, root)) return;
+            var xr = root.XamlRoot;
+            if (xr == null) return;
+            if (FocusManager.GetFocusedElement(xr) is not TextBox) return;
+            pendingBlur = true;
+            bool ok = sink.Focus(FocusState.Programmatic);
+            if (ok) e.Handled = true;
+            root.DispatcherQueue.TryEnqueue(() => { if (pendingBlur) FocusSinkIfTextFocused(); });
+        }), true);
+
+        target.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (!pendingBlur) return;
+            pendingBlur = false;
+            FocusSinkIfTextFocused();
+            e.Handled = true;
+            root.DispatcherQueue.TryEnqueue(FocusSinkIfTextFocused);
+        }), true);
+    }
+
+    private static bool IsBlankClick(DependencyObject source, DependencyObject root)
+    {
+        for (var d = source; d != null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is TextBox) return false;
+            if (d is UIElement ue && ue.IsTabStop) return false;
+            if (d is ButtonBase || d is ScrollBar || d is Thumb) return false;
+            if (ReferenceEquals(d, root)) break;
+        }
+        return true;
     }
 
     // ---------- message dialogs (WinUI ContentDialog) ----------

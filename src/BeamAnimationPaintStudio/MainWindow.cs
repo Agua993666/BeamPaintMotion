@@ -107,6 +107,9 @@ public class MainWindow : Window
         Grid.SetRow(statusBar, 2);
         _root.Children.Add(statusBar);
 
+        // 点击页面空白处时让输入框失焦（覆盖主页、新建工程、设计、导出等所有页面）。
+        UiKit.EnableBlankClickBlur(_root);
+
         Content = _root;
 
         try
@@ -1095,6 +1098,9 @@ public class MainWindow : Window
             dlg.Resources["ContentDialogMinWidth"] = 560.0;
         }
         catch { }
+        // 对话框内容位于独立的 XamlRoot 弹出层，主窗口根元素的空白点击处理覆盖不到这里；
+        // 挂在整个对话框上，标题、内边距等空白区域也能让输入框失焦。
+        UiKit.EnableBlankClickBlur(panel, dlg);
 
         _dialogOpen = true;
         ContentDialogResult result = ContentDialogResult.None;
