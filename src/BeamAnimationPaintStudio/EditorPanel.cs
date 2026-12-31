@@ -98,6 +98,7 @@ public class EditorPanel : UserControl
     private readonly CheckBox _chkFlipV = new() { Content = L.T("垂直镜像"), VerticalAlignment = VerticalAlignment.Center };
     private readonly ComboBox _loopCombo = UiKit.Combo();
     private readonly DispatcherTimer _brightnessApplyTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
+    private bool _brightnessPending;
 
     // Playback / preview
     private DispatcherTimer _playTimer = null!;
@@ -220,6 +221,7 @@ public class EditorPanel : UserControl
         _brightnessApplyTimer.Tick += (_, __) =>
         {
             _brightnessApplyTimer.Stop();
+            _brightnessPending = false;
             ApplyPropertyFieldsQuiet();
         };
         BuildUi();
@@ -246,8 +248,19 @@ public class EditorPanel : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         if (_main != null && _main.ShellRoot != null) _main.ShellRoot.PreviewKeyDown -= OnWindowKey;
+        FlushPendingBrightnessOnLeave();
         _brightnessApplyTimer.Stop();
         PausePlayback();
+    }
+
+    private void FlushPendingBrightnessOnLeave()
+    {
+        if (!_brightnessPending) return;
+        _brightnessPending = false;
+        _brightnessApplyTimer.Stop();
+        if (_syncing || _selected == null) return;
+        if (_selected.Emissive)
+            _selected.EmissiveBrightness = Layer.NormalizeEmissiveBrightness(_emissiveBrightness.Value / 100.0);
     }
 
     private bool IsPropertyBox(TextBox tb) =>
@@ -807,6 +820,7 @@ public class EditorPanel : UserControl
             if (_syncing) return;
             _emissiveBrightnessText.Text = Fm(_emissiveBrightness.Value) + "%";
             // 拖动过程中先只更新百分比，停下后再统一写回，避免为每一格拖动都生成撤销记录。
+            _brightnessPending = true;
             _brightnessApplyTimer.Stop();
             _brightnessApplyTimer.Start();
         };

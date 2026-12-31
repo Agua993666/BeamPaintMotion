@@ -859,16 +859,38 @@ public static class ModBuilder
                     stage0 = new JsonObject();
                     stages[0] = stage0;
                 }
+                while (stages.Count <= liveryStageIndex) stages.Add(new JsonObject());
+                if (stages[liveryStageIndex] is not JsonObject glowStage)
+                {
+                    glowStage = new JsonObject();
+                    stages[liveryStageIndex] = glowStage;
+                }
                 SetNode(stage0, "emissive", true);
                 SetNode(stage0, "glow", true);
-                SetNode(stage1, "emissive", null);
-                SetNode(stage1, "glow", null);
-                SetNode(stage1, "emissiveFactor",
+                if (!ReferenceEquals(stage1, stage0))
+                {
+                    SetNode(stage1, "emissive", null);
+                    SetNode(stage1, "glow", null);
+                }
+                // 发光采样必须跟随涂装层：Vivace Ardente 的涂装在 stage0，
+                // 若把 emissiveMap 固定写在 stage1 会落到基础车身层，夜间不会发光。
+                // 基础 ETK800 等涂装在 stage1 的车辆保持已验证的 stage0 开关 + stage1 发光图布局。
+                SetNode(glowStage, "emissiveFactor",
                     new JsonArray(JsonValue.Create(1), JsonValue.Create(1), JsonValue.Create(1)));
                 // 亮度完全由发光视频的灰度决定；材质强度保持已验证的 10000 nits。
-                SetNode(stage1, "emissiveIntensityNits", 10000);
-                JsonUtil.SetString(stage1, "emissiveMap", glowTag);
-                SetNode(stage1, "emissiveMapUseUV", 1);
+                SetNode(glowStage, "emissiveIntensityNits", 10000);
+                JsonUtil.SetString(glowStage, "emissiveMap", glowTag);
+                SetNode(glowStage, "emissiveMapUseUV", 1);
+                // 清掉其他阶段从模板继承的发光采样字段，避免重复或错层发光。
+                for (int si = 0; si < stages.Count; si++)
+                {
+                    if (si == liveryStageIndex) continue;
+                    if (stages[si] is not JsonObject other) continue;
+                    RemoveKey(other, "emissiveFactor");
+                    RemoveKey(other, "emissiveIntensityNits");
+                    RemoveKey(other, "emissiveMap");
+                    RemoveKey(other, "emissiveMapUseUV");
+                }
             }
             double active = GetNumber(clone, "activeLayers");
             if (active < 2) SetNode(clone, "activeLayers", 2);
