@@ -15,7 +15,7 @@ __GLOW_CONSTS__
 local function isRightSkin(node)
     if not node then return false end
     for key, part in pairs(node) do
-        if key == "paint_design" and part.chosenPartName == "__PARTNAME__" then
+        if part.chosenPartName == "__PARTNAME__" then
             return true
         end
         if part.children and isRightSkin(part.children) then

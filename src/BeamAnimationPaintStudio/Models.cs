@@ -31,6 +31,7 @@ public class MaterialRule
     public string Source { get; set; } = "vehicle";
     public string Prefix { get; set; } = "";
     public bool Dynamic { get; set; } = true;
+    public string SkinSlot { get; set; } = "";
 }
 
 public class MaterialMappingData

@@ -255,12 +255,30 @@ public static class ModBuilder
                 ["name"] = string.IsNullOrWhiteSpace(project.Name) ? "BAPS Video Paint" : project.Name,
                 ["value"] = 10000,
             };
+            string skinSlot = "paint_design";
+            if (catalogRules != null)
+            {
+                foreach (var rule in catalogRules)
+                {
+                    if (!string.IsNullOrWhiteSpace(rule?.SkinSlot))
+                    {
+                        skinSlot = rule.SkinSlot.Trim();
+                        break;
+                    }
+                }
+            }
             var part = new JsonObject
             {
                 ["information"] = info,
-                ["slotType"] = "paint_design",
+                ["slotType"] = skinSlot,
                 ["globalSkin"] = skinName,
             };
+            // Vehicles whose body defines a dedicated paint-skin slot (for example
+            // Vivace Ardente, Miramar Ute and MD-Series School Bus) expect the official
+            // paint_design skinType in addition to the variant-specific slotType.
+            // Without these fields the part is chosen but its globalSkin is not applied.
+            if (!string.Equals(skinSlot, "paint_design", StringComparison.OrdinalIgnoreCase))
+                part["skinType"] = "paint_design";
             var jbeam = new JsonObject { [partName] = part };
             WriteText(jbeamPath, jbeam.ToJsonString(JsonUtil.WriteOpts));
 

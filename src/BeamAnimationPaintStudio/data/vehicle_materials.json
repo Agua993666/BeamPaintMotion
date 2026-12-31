@@ -39,9 +39,9 @@
         { "source": "vehicle", "prefix": "md_series_main_alt.skin", "dynamic": true }
       ],
       "schoolbus": [
-        { "source": "vehicle", "prefix": "md_series_main.skin_schoolbus", "dynamic": true },
-        { "source": "vehicle", "prefix": "md_series_main_alt.skin_schoolbus", "dynamic": true },
-        { "source": "vehicle", "prefix": "md_series_schoolbus_main.skin_schoolbus", "dynamic": true }
+        { "source": "vehicle", "prefix": "md_series_main.skin_schoolbus", "dynamic": true, "skinSlot": "skin_schoolbus" },
+        { "source": "vehicle", "prefix": "md_series_main_alt.skin_schoolbus", "dynamic": true, "skinSlot": "skin_schoolbus" },
+        { "source": "vehicle", "prefix": "md_series_schoolbus_main.skin_schoolbus", "dynamic": true, "skinSlot": "skin_schoolbus" }
       ],
       "armored": [
         { "source": "vehicle", "prefix": "md_series_armored_main.skin_armored", "dynamic": true },
@@ -58,10 +58,10 @@
       ]
     },
     "miramar": {
-      "base": [ { "source": "vehicle", "prefix": "miramar.skin", "dynamic": true } ],
+      "base": [ { "source": "vehicle", "prefix": "miramar.skin", "dynamic": true, "skinSlot": "skin_miramar_sedan" } ],
       "ute": [
-        { "source": "vehicle", "prefix": "miramar.skin", "dynamic": true },
-        { "source": "vehicle", "prefix": "miramar_ute.skin", "dynamic": true }
+        { "source": "vehicle", "prefix": "miramar.skin", "dynamic": true, "skinSlot": "skin_miramar_ute" },
+        { "source": "vehicle", "prefix": "miramar_ute.skin", "dynamic": true, "skinSlot": "skin_miramar_ute" }
       ]
     },
     "moonhawk": { "base": [ { "source": "vehicle", "prefix": "moonhawk.skin", "dynamic": true } ] },
@@ -96,8 +96,8 @@
       ]
     },
     "vivace": {
-      "base": [ { "source": "vehicle", "prefix": "vivace.skin", "dynamic": true } ],
-      "ardente": [ { "source": "vehicle", "prefix": "ardente_main.skin", "dynamic": true } ]
+      "base": [ { "source": "vehicle", "prefix": "vivace.skin", "dynamic": true, "skinSlot": "skin_vivace" } ],
+      "ardente": [ { "source": "vehicle", "prefix": "ardente_main.skin", "dynamic": true, "skinSlot": "skin_ardente" } ]
     },
     "wendover": { "base": [ { "source": "vehicle", "prefix": "wendover.skin", "dynamic": true } ] },
     "wigeon": { "base": [ { "source": "vehicle", "prefix": "wigeon.skin", "dynamic": true } ] },
