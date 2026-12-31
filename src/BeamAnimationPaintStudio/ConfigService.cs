@@ -93,7 +93,13 @@ public static class ConfigService
         try { full = Path.GetFullPath(projectFile); } catch { full = projectFile; }
         int removed = cfg.RecentProjects.RemoveAll(x =>
             string.Equals(x.Path, full, StringComparison.OrdinalIgnoreCase));
-        if (removed > 0) Save(cfg);
+        if (removed > 0)
+        {
+            // 删除工程后不要让“上次打开的工程”继续指向它，避免退出/下次启动时被重新关联。
+            if (string.Equals(cfg.LastProject, full, StringComparison.OrdinalIgnoreCase))
+                cfg.LastProject = "";
+            Save(cfg);
+        }
     }
 
     /// <summary>

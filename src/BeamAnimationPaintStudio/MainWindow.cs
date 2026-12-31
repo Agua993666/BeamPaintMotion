@@ -1006,6 +1006,190 @@ public class MainWindow : Window
         }
     }
 
+    /// <summary>删除主页上的工程：先让用户确认，再删除工程文件夹并从最近工程列表中移除。</summary>
+    public async Task DeleteProjectAsync(string projectFile, string projectName = "")
+    {
+        if (_dialogOpen || string.IsNullOrWhiteSpace(projectFile)) return;
+
+        string full;
+        string dir;
+        try
+        {
+            full = Path.GetFullPath(projectFile);
+            dir = Path.GetDirectoryName(full) ?? "";
+        }
+        catch (Exception ex)
+        {
+            UiKit.ShowError(this, L.T("删除工程失败"), ex.Message);
+            return;
+        }
+
+        string name = string.IsNullOrWhiteSpace(projectName)
+            ? Path.GetFileNameWithoutExtension(full)
+            : projectName.Trim();
+        bool fileExists = File.Exists(full);
+        bool dirExists = dir.Length > 0 && Directory.Exists(dir);
+
+        if (fileExists && !IsSafeProjectDirectory(dir))
+        {
+            UiKit.ShowError(this, L.T("删除工程失败"), L.T("无法删除工程：该位置不是可安全删除的工程文件夹。"));
+            return;
+        }
+
+        string message = fileExists
+            ? L.F("确定要删除工程“{0}”吗？\n\n此操作会永久删除下面的工程文件夹及其中的所有文件，且无法恢复：\n{1}", name, dir)
+            : L.F("工程文件不存在，将只从最近工程列表中移除：\n{0}", full);
+        var body = new TextBlock
+        {
+            Text = message,
+            FontSize = 14,
+            TextWrapping = TextWrapping.Wrap,
+            MaxWidth = 460,
+            IsTextSelectionEnabled = true,
+        };
+        var content = new ScrollViewer
+        {
+            MaxHeight = 320,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = body,
+        };
+        var dlg = new ContentDialog
+        {
+            Title = L.T("删除工程"),
+            Content = content,
+            PrimaryButtonText = L.T("删除"),
+            CloseButtonText = L.T("取消"),
+            DefaultButton = ContentDialogButton.Close,
+            RequestedTheme = UiKit.CurrentTheme,
+            XamlRoot = _root.XamlRoot,
+            Style = UiKit.AppStyle("DefaultContentDialogStyle"),
+        };
+
+        _dialogOpen = true;
+        ContentDialogResult result = ContentDialogResult.None;
+        try { result = await dlg.ShowAsync(); }
+        catch { }
+        finally { _dialogOpen = false; }
+        if (result != ContentDialogResult.Primary) return;
+
+        // 如果删除的是当前打开的工程（或它位于将删除的文件夹内），先清空当前工程状态，
+        // 避免删除期间切换页面或关闭窗口时又把工程保存回原位置。
+        Project oldProject = AppState.Project;
+        string oldDir = AppState.ProjectDir;
+        string oldFile = AppState.ProjectFile;
+        bool wasCurrent = (!string.IsNullOrWhiteSpace(oldDir) && dir.Length > 0 && IsSameOrInside(oldDir, dir))
+            || (!string.IsNullOrWhiteSpace(oldFile) && dir.Length > 0 && IsSameOrInside(oldFile, dir));
+        if (wasCurrent && fileExists && dirExists)
+        {
+            AppState.Project = null;
+            AppState.ProjectDir = "";
+            AppState.ProjectFile = "";
+        }
+
+        if (fileExists && dirExists)
+        {
+            try
+            {
+                await Task.Run(() => Directory.Delete(dir, true));
+            }
+            catch (Exception ex)
+            {
+                if (wasCurrent)
+                {
+                    AppState.Project = oldProject;
+                    AppState.ProjectDir = oldDir;
+                    AppState.ProjectFile = oldFile;
+                    RefreshHeader();
+                }
+                UiKit.ShowError(this, L.T("删除工程失败"), ex.Message);
+                return;
+            }
+        }
+
+        if (wasCurrent)
+        {
+            AppState.Project = null;
+            AppState.ProjectDir = "";
+            AppState.ProjectFile = "";
+        }
+        ConfigService.RemoveRecent(full);
+        if (_page == ShellPage.Start) ShowStart();
+        SetStatus(fileExists ? L.T("已删除工程。") : L.T("已从列表移除。"));
+    }
+
+    /// <summary>判断工程文件夹是否允许删除，避免把工程文件直接放在用户目录/系统目录时误删整个目录。</summary>
+    private static bool IsSafeProjectDirectory(string dir)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return false;
+            string full = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string root = Path.GetPathRoot(Path.GetFullPath(dir))?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) ?? "";
+            if (full.Length == 0 || string.Equals(full, root, StringComparison.OrdinalIgnoreCase)) return false;
+
+            string sep = Path.DirectorySeparatorChar.ToString();
+            foreach (var sf in new[]
+            {
+                Environment.SpecialFolder.UserProfile,
+                Environment.SpecialFolder.DesktopDirectory,
+                Environment.SpecialFolder.MyDocuments,
+                Environment.SpecialFolder.MyPictures,
+                Environment.SpecialFolder.MyMusic,
+                Environment.SpecialFolder.MyVideos,
+                Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolder.ApplicationData,
+            })
+            {
+                string special = Environment.GetFolderPath(sf);
+                if (string.IsNullOrWhiteSpace(special)) continue;
+                special = Path.GetFullPath(special).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (string.Equals(full, special, StringComparison.OrdinalIgnoreCase) ||
+                    special.StartsWith(full + sep, StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+
+            foreach (var sf in new[]
+            {
+                Environment.SpecialFolder.Windows,
+                Environment.SpecialFolder.ProgramFiles,
+                Environment.SpecialFolder.ProgramFilesX86,
+            })
+            {
+                string special = Environment.GetFolderPath(sf);
+                if (string.IsNullOrWhiteSpace(special)) continue;
+                special = Path.GetFullPath(special).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (string.Equals(full, special, StringComparison.OrdinalIgnoreCase) ||
+                    full.StartsWith(special + sep, StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+
+            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            foreach (var name in new[] { "BeamPaintMotion", "BeamAnimationPaintStudio" })
+            {
+                string projectRoot = Path.Combine(docs, name)
+                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (string.Equals(full, projectRoot, StringComparison.OrdinalIgnoreCase) ||
+                    projectRoot.StartsWith(full + sep, StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private static bool IsSameOrInside(string path, string dir)
+    {
+        try
+        {
+            string p = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string d = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return string.Equals(p, d, StringComparison.OrdinalIgnoreCase) ||
+                   p.StartsWith(d + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
     /// <summary>从主页工程卡片的右键菜单打开：编辑该工程的工程信息（mod_info.json 字段、涂装名称等）并写回工程文件。</summary>
     public async void ShowProjectInfoDialog(string projectFile)
     {

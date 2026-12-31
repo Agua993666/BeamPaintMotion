@@ -374,6 +374,13 @@ public static partial class L
         d["车辆：{0} / {1}"] = "Vehicle: {0} / {1}";
         d["垂直镜像"] = "Flip vertical";
         d["从列表移除"] = "Remove from list";
+        d["删除工程"] = "Delete project";
+        d["删除工程失败"] = "Failed to delete project";
+        d["无法删除工程：该位置不是可安全删除的工程文件夹。"] = "Cannot delete the project: this location is not a project folder that can be safely deleted.";
+        d["确定要删除工程“{0}”吗？\n\n此操作会永久删除下面的工程文件夹及其中的所有文件，且无法恢复：\n{1}"] = "Delete project \"{0}\"?\n\nThis permanently deletes the project folder below and all files in it. This cannot be undone:\n{1}";
+        d["工程文件不存在，将只从最近工程列表中移除：\n{0}"] = "The project file does not exist; it will only be removed from the recent projects list:\n{0}";
+        d["删除"] = "Delete";
+        d["已删除工程。"] = "Project deleted.";
         d["打开"] = "Open";
         d["导出文件名："] = "Export file name: ";
         d["动画播放"] = "Playback";

@@ -4,6 +4,7 @@ using System.IO;
 using System.Numerics;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
@@ -252,12 +253,12 @@ public class StartPanel : UserControl
             remove.Resources["ButtonBorderBrushPressed"] = UiKit.Transparent;
         }
         catch { }
-        UiKit.Tip(remove, L.T("从列表移除"));
-        remove.Click += (_, __) =>
+        UiKit.Tip(remove, L.T("删除工程"));
+        AutomationProperties.SetName(remove, L.T("删除工程"));
+        remove.Click += async (_, __) =>
         {
-            ConfigService.RemoveRecent(itemLocal.Path);
-            Content = Build();
-            _main.SetStatus(L.T("已从列表移除。"));
+            try { await _main.DeleteProjectAsync(itemLocal.Path, itemLocal.Name); }
+            catch (Exception ex) { UiKit.ShowError(_main, L.T("删除工程失败"), ex.Message); }
         };
 
         var grid = new Grid();
