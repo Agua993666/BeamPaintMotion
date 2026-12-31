@@ -189,6 +189,9 @@ public static class ModBuilder
 
             string EncodeVideoPass(bool glowPass, string targetPath, out int exitCode)
             {
+                int decodeThreads = GetThreadLimit("BAPS_DECODE_THREADS", 2);
+                int filterThreads = GetThreadLimit("BAPS_FILTER_THREADS", 2);
+                int encodeThreads = GetThreadLimit("BAPS_ENCODE_THREADS", 4);
                 string passGraph = BuildFilterGraph(project, w, h, fps, glowPass, out var passInputs);
                 var passArgs = new List<string> { "-y", "-hide_banner", "-loglevel", "error" };
                 if (glowPass)
@@ -199,9 +202,13 @@ public static class ModBuilder
                 else
                 {
                     passArgs.Add("-loop"); passArgs.Add("1"); passArgs.Add("-framerate"); passArgs.Add(fps.ToString(Inv));
+                    passArgs.Add("-threads"); passArgs.Add(decodeThreads.ToString(Inv));
+                    passArgs.Add("-t"); passArgs.Add((total + 0.5).ToString("0.###", Inv));
                     passArgs.Add("-i"); passArgs.Add(uvPath);
                 }
                 passArgs.AddRange(passInputs);
+                passArgs.Add("-filter_threads"); passArgs.Add(filterThreads.ToString(Inv));
+                passArgs.Add("-filter_complex_threads"); passArgs.Add(filterThreads.ToString(Inv));
                 passArgs.Add("-filter_complex"); passArgs.Add(passGraph);
                 passArgs.Add("-map"); passArgs.Add("[vout]");
                 passArgs.Add("-t"); passArgs.Add(total.ToString("0.###", Inv));
@@ -212,6 +219,7 @@ public static class ModBuilder
                 passArgs.Add("-an");
                 passArgs.Add("-deadline"); passArgs.Add("good");
                 passArgs.Add("-cpu-used"); passArgs.Add("2");
+                passArgs.Add("-threads"); passArgs.Add(encodeThreads.ToString(Inv));
                 passArgs.Add(targetPath);
                 var passRun = FfmpegService.Run(FfmpegService.FfmpegPath, passArgs, 0);
                 exitCode = passRun.code;
@@ -653,9 +661,19 @@ public static class ModBuilder
         return max > 0 ? max : 1.0;
     }
 
+    // 多图层/多视频时 FFmpeg 默认会按 CPU 数量开大量解码和滤镜线程；限制峰值内存，
+    // 同时保留环境变量便于在低内存机器或性能旋钮上继续调优。
+    private static int GetThreadLimit(string name, int fallback)
+    {
+        string raw = Environment.GetEnvironmentVariable(name);
+        return int.TryParse(raw, out int value) && value >= 1 && value <= 128 ? value : fallback;
+    }
+
     private static string BuildFilterGraph(Project project, int w, int h, int fps, bool glowPass, out List<string> inputArgs)
     {
         double glowScale = ComputeGlowBrightnessScale(project);
+        int decodeThreads = GetThreadLimit("BAPS_DECODE_THREADS", 2);
+        double projectTotal = Timing.Total(project);
         var layers = new List<Layer>();
         foreach (var l in project.Layers ?? new List<Layer>())
         {
@@ -684,20 +702,29 @@ public static class ModBuilder
             var layer = layers[i];
             string ext = Path.GetExtension(layer.SourcePath ?? "").ToLowerInvariant();
             bool animated = !(ImageExts.Contains(ext) && !ext.Equals(".gif", StringComparison.OrdinalIgnoreCase));
+            double layerSpeed = layer.Speed > 0 ? layer.Speed : 1.0;
+            // 输入无限循环时给出有限上限，避免滤镜图在长导出中无限预读而持续增加内存。
+            double inputCap = Math.Clamp(Math.Max(0, layer.TrimStart) + projectTotal * Math.Max(1.0, layerSpeed) + 0.5, 0.1, 1802.0);
             if (!animated)
             {
                 inputArgs.Add("-loop"); inputArgs.Add("1");
                 inputArgs.Add("-framerate"); inputArgs.Add(fps.ToString(Inv));
+                inputArgs.Add("-threads"); inputArgs.Add(decodeThreads.ToString(Inv));
+                inputArgs.Add("-t"); inputArgs.Add(inputCap.ToString("0.###", Inv));
                 inputArgs.Add("-i"); inputArgs.Add(layer.SourcePath);
             }
             else if (layer.Loop)
             {
                 inputArgs.Add("-stream_loop"); inputArgs.Add("-1");
+                inputArgs.Add("-threads"); inputArgs.Add(decodeThreads.ToString(Inv));
+                inputArgs.Add("-t"); inputArgs.Add(inputCap.ToString("0.###", Inv));
                 inputArgs.Add("-i"); inputArgs.Add(layer.SourcePath);
             }
             else
             {
                 // 播完停在最后一帧：只读入一次，源素材播完后由 tpad 克隆最后一帧。
+                inputArgs.Add("-threads"); inputArgs.Add(decodeThreads.ToString(Inv));
+                inputArgs.Add("-t"); inputArgs.Add(inputCap.ToString("0.###", Inv));
                 inputArgs.Add("-i"); inputArgs.Add(layer.SourcePath);
             }
             int lw = Math.Max(2, (int)Math.Round(w * Math.Max(0.0001, layer.Width)));
