@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -359,7 +360,12 @@ public static class FfmpegService
         return "";
     }
 
-    public static (int code, string stdout, string stderr) Run(string exe, IEnumerable<string> args, int timeoutMs = 0)
+    public static (int code, string stdout, string stderr) Run(
+        string exe,
+        IEnumerable<string> args,
+        int timeoutMs = 0,
+        Action<int> processStarted = null,
+        Action<double> progressSeconds = null)
     {
         if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
             return (-1, "", L.F("找不到可执行文件：{0}", exe));
@@ -380,7 +386,35 @@ public static class FfmpegService
         {
             return (-1, "", L.F("启动失败：{0}", ex.Message));
         }
-        var outTask = p.StandardOutput.ReadToEndAsync();
+        try { processStarted?.Invoke(p.Id); } catch { }
+        Task<string> outTask;
+        if (progressSeconds != null)
+        {
+            // 使用 FFmpeg 的机器可读进度输出（-progress pipe:1），逐行解析 out_time_us。
+            outTask = Task.Run(async () =>
+            {
+                var sb = new StringBuilder();
+                try
+                {
+                    string line;
+                    while ((line = await p.StandardOutput.ReadLineAsync()) != null)
+                    {
+                        sb.AppendLine(line);
+                        if (line.StartsWith("out_time_us=", StringComparison.Ordinal) &&
+                            long.TryParse(line.Substring("out_time_us=".Length).Trim(), out long microseconds))
+                        {
+                            try { progressSeconds(microseconds / 1_000_000.0); } catch { }
+                        }
+                    }
+                }
+                catch { }
+                return sb.ToString();
+            });
+        }
+        else
+        {
+            outTask = p.StandardOutput.ReadToEndAsync();
+        }
         var errTask = p.StandardError.ReadToEndAsync();
         bool exited;
         if (timeoutMs > 0)

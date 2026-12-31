@@ -19,6 +19,13 @@ public class ExportResult
     public List<string> Warnings { get; set; } = new();
 }
 
+public class ExportProgress
+{
+    public string Stage { get; set; } = "";
+    public double Percent { get; set; }
+    public int FfmpegPid { get; set; }
+}
+
 public static class ModBuilder
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -39,13 +46,33 @@ public static class ModBuilder
         @"^(?<prefix>[^.]+\.skin(?:_[^.]+)?)\.(?<skin>.+)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    public static ExportResult Export(Project project, string projectDir, string gameDir, string outputDir, Action<string> log = null)
+    public static ExportResult Export(
+        Project project,
+        string projectDir,
+        string gameDir,
+        string outputDir,
+        Action<string> log = null,
+        Action<ExportProgress> progress = null)
     {
         var res = new ExportResult();
         void Log(string s)
         {
             res.Log += s + "\n";
             try { log?.Invoke(s); } catch { }
+        }
+        void Report(string stage, double percent, int ffmpegPid = 0)
+        {
+            if (progress == null) return;
+            try
+            {
+                progress(new ExportProgress
+                {
+                    Stage = stage ?? "",
+                    Percent = Math.Clamp(percent, 0.0, 100.0),
+                    FfmpegPid = ffmpegPid,
+                });
+            }
+            catch { }
         }
 
         try
@@ -123,6 +150,7 @@ public static class ModBuilder
             if (project.TimelineDuration > 1800)
                 throw new Exception(L.T("导出时长超过 30 分钟，请检查素材时长和图层速度。"));
             double total = Timing.Total(project);
+            Report(L.T("准备导出…"), 2);
 
             // Output geometry and encoding parameters.
             int fps = project.Export?.Fps ?? 30;
@@ -185,10 +213,16 @@ public static class ModBuilder
                 if (Timing.End(layer) > total + 0.0001)
                     Log(L.F("提示：图层“{0}”结束于 {1} 秒，超过项目时长 {2} 秒，超出部分不会导出。", layer.Name ?? "", Timing.End(layer).ToString("0.###", Inv), total.ToString("0.###", Inv)));
             }
+            double baseEndPct = hasGlow ? 58.0 : 88.0;
+            double glowEndPct = 88.0;
             Log(L.T("转码中（FFmpeg VP9）…"));
 
             string EncodeVideoPass(bool glowPass, string targetPath, out int exitCode)
             {
+                string passStage = glowPass ? L.T("转码发光纹理中（FFmpeg VP9）…") : L.T("转码中（FFmpeg VP9）…");
+                double passStartPct = glowPass ? baseEndPct : 2.0;
+                double passEndPct = glowPass ? glowEndPct : baseEndPct;
+                int ffmpegPid = 0;
                 int decodeThreads = GetThreadLimit("BAPS_DECODE_THREADS", 2);
                 int filterThreads = GetThreadLimit("BAPS_FILTER_THREADS", 2);
                 int encodeThreads = GetThreadLimit("BAPS_ENCODE_THREADS", 4);
@@ -220,8 +254,24 @@ public static class ModBuilder
                 passArgs.Add("-deadline"); passArgs.Add("good");
                 passArgs.Add("-cpu-used"); passArgs.Add("2");
                 passArgs.Add("-threads"); passArgs.Add(encodeThreads.ToString(Inv));
+                if (progress != null)
+                {
+                    passArgs.Add("-progress"); passArgs.Add("pipe:1");
+                }
                 passArgs.Add(targetPath);
-                var passRun = FfmpegService.Run(FfmpegService.FfmpegPath, passArgs, 0);
+                Action<int> onStarted = progress == null ? null : id =>
+                {
+                    Volatile.Write(ref ffmpegPid, id);
+                    Report(passStage, passStartPct, id);
+                };
+                Action<double> onProgress = progress == null ? null : seconds =>
+                {
+                    double local = total > 0 ? Math.Clamp(seconds / total, 0, 1) : 0;
+                    Report(passStage, passStartPct + (passEndPct - passStartPct) * local, Volatile.Read(ref ffmpegPid));
+                };
+                Report(passStage, passStartPct);
+                var passRun = FfmpegService.Run(FfmpegService.FfmpegPath, passArgs, 0, onStarted, onProgress);
+                Volatile.Write(ref ffmpegPid, 0);
                 exitCode = passRun.code;
                 if (passRun.code != 0 || !File.Exists(targetPath) || new FileInfo(targetPath).Length == 0)
                 {
@@ -229,6 +279,7 @@ public static class ModBuilder
                     if (err.Length > 1500) err = err.Substring(err.Length - 1500);
                     return err;
                 }
+                Report(passStage, passEndPct);
                 return null;
             }
 
@@ -244,6 +295,8 @@ public static class ModBuilder
                     throw new Exception(L.F("FFmpeg 转码发光视频失败（退出码 {0}）。\n{1}", glowCode, glowErr));
                 Log(L.F("发光视频已生成：{0}（{1} KiB）", glowVideoPath, new FileInfo(glowVideoPath).Length / 1024));
             }
+
+            Report(L.T("正在生成模组文件…"), 88);
 
             // Materials, cloned from the official vehicle package.
             string materialsJson = BuildMaterials(project, gameDir, skinName, tag, glowTag, hasGlow, res.Warnings, Log);
@@ -381,6 +434,7 @@ public static class ModBuilder
             string zipPath = Path.Combine(outRoot, exportName + ".zip");
             try
             {
+                Report(L.T("正在打包…"), 96);
                 if (File.Exists(zipPath)) File.Delete(zipPath);
                 ZipFile.CreateFromDirectory(modDir, zipPath, CompressionLevel.Optimal, false);
                 Log(L.F("已打包：{0}", zipPath));
@@ -395,6 +449,7 @@ public static class ModBuilder
             res.ZipPath = File.Exists(zipPath) ? zipPath : "";
             res.VideoPath = videoPath;
             res.GlowVideoPath = hasGlow ? glowVideoPath : "";
+            Report(L.T("导出完成。"), 100);
             Log(L.T("导出完成。"));
             return res;
         }

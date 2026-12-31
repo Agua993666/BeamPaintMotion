@@ -600,6 +600,13 @@ d["旋转"] = "Rotation";
         d["动态发光：{0} 个图层，另导出发光视频 {1}（黑底原色，保留素材颜色，明暗由各层的发光亮度决定）"] = "Dynamic glow: {0} layer(s); an additional glow video {1} is exported (black background, source colors preserved, brightness set by each layer's glow brightness)";
         d["勾选了“动态发光”的图层还会额外导出黑底原色发光纹理（保留素材颜色，明暗由各层发光亮度决定）。"] = "Layers with \"Dynamic glow\" checked also export an additional black-background color glow texture (source colors preserved, brightness set by each layer's glow brightness).";
         d["动态发光：{0} 个可见图层（将额外导出 _glow 发光视频）"] = "Dynamic glow: {0} visible layer(s) (an additional _glow video will be exported)";
+        d["正在导出"] = "Exporting";
+        d["准备导出…"] = "Preparing export…";
+        d["正在生成模组文件…"] = "Generating mod files…";
+        d["正在打包…"] = "Packaging…";
+        d["导出完成前不能操作软件，请稍候…"] = "You can't use the app until the export finishes. Please wait…";
+        d["FFmpeg CPU：{0}  ·  内存：{1}"] = "FFmpeg CPU: {0}  ·  Memory: {1}";
+        d["无法显示导出进度窗口。"] = "The export progress window could not be shown.";
         return d;
     }
 }

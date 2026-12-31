@@ -33,6 +33,7 @@ public partial class App : Application
         UiKit.ApplyTheme(IsThemeDark(AppState.Config.Theme));
         UiKit.EnableSystemThemeWatcher();
         ConfigService.RefreshRecentFromDisk(AppState.Config);
+        NotificationService.Initialize();
 
         if (!ConfigService.SavedPathValid(AppState.Config))
         {

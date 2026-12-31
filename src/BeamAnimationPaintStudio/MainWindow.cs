@@ -40,8 +40,12 @@ public class MainWindow : Window
     private readonly List<ShellPage> _backHistory = new();
     private bool _navigatingBack;
     private bool _dialogOpen;
+    private bool _exportInProgress;
 
     public string GameDir => AppState.Config?.GameDir ?? "";
+
+    /// <summary>导出期间锁定窗口级操作（关闭、快捷键、返回导航）。</summary>
+    public void SetExportInProgress(bool inProgress) => _exportInProgress = inProgress;
 
     /// <summary>Root element used to hook the editor's global PreviewKeyDown.</summary>
     public UIElement ShellRoot => _root;
@@ -379,6 +383,7 @@ public class MainWindow : Window
     /// <summary>标题栏返回按钮：回到上一个访问过的页面。</summary>
     public void NavigateBack()
     {
+        if (_exportInProgress) return;
         if (_backHistory.Count == 0) return;
         ShellPage target = _backHistory[_backHistory.Count - 1];
         _backHistory.RemoveAt(_backHistory.Count - 1);
@@ -405,6 +410,7 @@ public class MainWindow : Window
     {
         if (e.Handled) return;
         if (_dialogOpen) return;
+        if (_exportInProgress) return;
         if (e.Key == VirtualKey.F1)
         {
             e.Handled = true;
@@ -1637,6 +1643,11 @@ public class MainWindow : Window
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs e)
     {
+        if (_exportInProgress)
+        {
+            e.Cancel = true;
+            return;
+        }
         try
         {
             if (AppState.Config.WindowRemember) SaveWindowPlacement();

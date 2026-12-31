@@ -35,6 +35,18 @@ public class ExportPanel : UserControl
     private bool _busy;
     private string _lastFolder = "";
     private string _lastZip = "";
+    private ContentDialog _progressDialog;
+    private Task _progressDialogTask;
+    private ProgressBar _progressBar;
+    private TextBlock _progressStage;
+    private TextBlock _progressPercent;
+    private TextBlock _ffmpegStats;
+    private DispatcherTimer _ffmpegTimer;
+    private bool _allowProgressClose;
+    private int _ffmpegPid;
+    private int _cpuPid;
+    private TimeSpan _cpuTime;
+    private DateTime _cpuSampleAt;
 
     public ExportPanel(MainWindow main)
     {
@@ -305,6 +317,173 @@ public class ExportPanel : UserControl
         if (!string.IsNullOrWhiteSpace(dir)) _outDirBox.Text = dir;
     }
 
+    private async Task<bool> ShowExportProgressDialogAsync()
+    {
+        var xroot = this.XamlRoot ?? _main.ShellRoot.XamlRoot;
+        if (xroot == null) return false;
+
+        _progressStage = UiKit.Text(L.T("准备导出…"), 14, true, UiKit.Ink, true);
+        _progressPercent = UiKit.Text("0%", 12, false, UiKit.Muted);
+        _progressBar = new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Value = 0,
+            Height = 6,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        _ffmpegStats = UiKit.Text(L.F("FFmpeg CPU：{0}  ·  内存：{1}", "—", "—"), 12, false, UiKit.Muted, true);
+        _ffmpegPid = 0;
+        _cpuPid = 0;
+        _cpuSampleAt = default;
+        _cpuTime = default;
+
+        var progressRow = new Grid { ColumnSpacing = 10 };
+        progressRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        progressRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        progressRow.Children.Add(_progressBar);
+        Grid.SetColumn(_progressPercent, 1);
+        progressRow.Children.Add(_progressPercent);
+
+        var panel = new StackPanel { Spacing = 10, Width = 460 };
+        panel.Children.Add(_progressStage);
+        panel.Children.Add(progressRow);
+        panel.Children.Add(_ffmpegStats);
+        panel.Children.Add(UiKit.Text(L.T("导出完成前不能操作软件，请稍候…"), 12, false, UiKit.Muted, true));
+
+        var dialog = new ContentDialog
+        {
+            Title = L.T("正在导出"),
+            Content = panel,
+            RequestedTheme = UiKit.CurrentTheme,
+            XamlRoot = xroot,
+            Style = UiKit.AppStyle("DefaultContentDialogStyle"),
+        };
+        _allowProgressClose = false;
+        dialog.Closing += (s, e) => { if (!_allowProgressClose) e.Cancel = true; };
+        var opened = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Opened += (_, __) => opened.TrySetResult(true);
+        _progressDialog = dialog;
+        var showTask = ShowDialogAsync(dialog);
+        var completed = await Task.WhenAny(opened.Task, showTask, Task.Delay(2000));
+        if (!ReferenceEquals(completed, opened.Task))
+        {
+            _allowProgressClose = true;
+            try { dialog.Hide(); } catch { }
+            try { await showTask; } catch { }
+            _progressDialog = null;
+            _progressBar = null;
+            _progressStage = null;
+            _progressPercent = null;
+            _ffmpegStats = null;
+            return false;
+        }
+        _progressDialogTask = showTask;
+        StartFfmpegMonitor();
+        return true;
+    }
+
+    private static async Task ShowDialogAsync(ContentDialog dialog)
+    {
+        try { await dialog.ShowAsync(); } catch { }
+    }
+
+    private async Task CloseExportProgressDialogAsync()
+    {
+        StopFfmpegMonitor();
+        var dialog = _progressDialog;
+        var showTask = _progressDialogTask;
+        _progressDialog = null;
+        _progressDialogTask = null;
+        _allowProgressClose = true;
+        _progressBar = null;
+        _progressStage = null;
+        _progressPercent = null;
+        _ffmpegStats = null;
+        _ffmpegPid = 0;
+        _cpuPid = 0;
+        if (dialog != null)
+        {
+            try { dialog.Hide(); } catch { }
+            if (showTask != null)
+            {
+                try { await showTask; } catch { }
+            }
+        }
+    }
+
+    private void ApplyExportProgress(ExportProgress p)
+    {
+        if (p == null || _progressBar == null) return;
+        _progressBar.Value = Math.Clamp(p.Percent, 0.0, 100.0);
+        _progressPercent.Text = ((int)Math.Round(_progressBar.Value)).ToString(CultureInfo.InvariantCulture) + "%";
+        if (!string.IsNullOrWhiteSpace(p.Stage)) _progressStage.Text = p.Stage;
+        if (p.FfmpegPid != _ffmpegPid)
+        {
+            _ffmpegPid = p.FfmpegPid;
+            _cpuPid = 0;
+            _cpuSampleAt = default;
+        }
+        UpdateFfmpegStats();
+    }
+
+    private void StartFfmpegMonitor()
+    {
+        StopFfmpegMonitor();
+        _ffmpegTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _ffmpegTimer.Tick += OnFfmpegTimerTick;
+        _ffmpegTimer.Start();
+        UpdateFfmpegStats();
+    }
+
+    private void StopFfmpegMonitor()
+    {
+        if (_ffmpegTimer == null) return;
+        _ffmpegTimer.Stop();
+        _ffmpegTimer.Tick -= OnFfmpegTimerTick;
+        _ffmpegTimer = null;
+    }
+
+    private void OnFfmpegTimerTick(object sender, object e) => UpdateFfmpegStats();
+
+    private void UpdateFfmpegStats()
+    {
+        if (_ffmpegStats == null) return;
+        string cpu = "—";
+        string memory = "—";
+        int pid = _ffmpegPid;
+        if (pid > 0)
+        {
+            try
+            {
+                using var proc = Process.GetProcessById(pid);
+                proc.Refresh();
+                TimeSpan cpuTime = proc.TotalProcessorTime;
+                DateTime now = DateTime.UtcNow;
+                if (pid == _cpuPid && _cpuSampleAt != default)
+                {
+                    double elapsed = (now - _cpuSampleAt).TotalSeconds;
+                    if (elapsed > 0.05)
+                    {
+                        double used = (cpuTime - _cpuTime).TotalSeconds;
+                        double pct = Math.Max(0.0, used) / elapsed / Math.Max(1, Environment.ProcessorCount) * 100.0;
+                        cpu = pct.ToString("0.0", CultureInfo.InvariantCulture) + "%";
+                    }
+                }
+                _cpuPid = pid;
+                _cpuTime = cpuTime;
+                _cpuSampleAt = now;
+                memory = (proc.WorkingSet64 / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
+            }
+            catch
+            {
+                _cpuPid = 0;
+                _cpuSampleAt = default;
+            }
+        }
+        _ffmpegStats.Text = L.F("FFmpeg CPU：{0}  ·  内存：{1}", cpu, memory);
+    }
+
     private async void OnExport()
     {
         if (_busy) return;
@@ -333,19 +512,34 @@ public class ExportPanel : UserControl
         string projectDir = AppState.ProjectDir;
         string gameDir = _main.GameDir;
 
+        _main.SetExportInProgress(true);
+        if (!await ShowExportProgressDialogAsync())
+        {
+            _main.SetExportInProgress(false);
+            SetBusy(false);
+            _main.SetStatus(L.T("导出失败。"));
+            UiKit.ShowError(_main, L.T("导出失败"), L.T("无法显示导出进度窗口。"));
+            return;
+        }
+
         ExportResult res = null;
+        string exceptionMessage = null;
         try
         {
             res = await Task.Run(() => ModBuilder.Export(project, projectDir, gameDir, outDir,
-                s => DispatcherQueue.TryEnqueue(() => AppendLog(s))));
+                s => DispatcherQueue.TryEnqueue(() => AppendLog(s)),
+                p => DispatcherQueue.TryEnqueue(() => ApplyExportProgress(p))));
         }
         catch (Exception ex)
         {
+            exceptionMessage = ex.Message;
             AppendLog(L.T("异常：") + ex.Message);
-            _main.SetStatus(L.T("导出失败。"));
-            UiKit.ShowError(_main, L.T("导出失败"), ex.Message);
+        }
+        finally
+        {
+            await CloseExportProgressDialogAsync();
+            _main.SetExportInProgress(false);
             SetBusy(false);
-            return;
         }
 
         if (res != null && res.Warnings != null)
@@ -366,15 +560,17 @@ public class ExportPanel : UserControl
             try { _main.SaveQuietly(); } catch { }
             _btnOpenOutput.IsEnabled = true;
             UiKit.ShowInfo(_main, L.T("导出完成"), L.T("模组已生成：") + "\n\n" + res.ZipPath + "\n\n" + L.T("把压缩包（或模组文件夹）放进 BeamNG 的 mods 文件夹即可加载。"));
+            NotificationService.Notify(L.T("导出完成"), L.T("模组已生成：") + "\n" + res.ZipPath);
         }
         else
         {
-            string error = res?.Error ?? L.T("未知错误");
+            string error = exceptionMessage ?? res?.Error ?? L.T("未知错误");
+            if (string.IsNullOrWhiteSpace(error)) error = L.T("未知错误");
             AppendLog(L.T("导出失败：") + error);
             _main.SetStatus(L.T("导出失败。"));
             UiKit.ShowError(_main, L.T("导出失败"), error);
+            NotificationService.Notify(L.T("导出失败"), error);
         }
-        SetBusy(false);
     }
 
     private void OnOpenOutput()

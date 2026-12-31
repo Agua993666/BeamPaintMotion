@@ -41,6 +41,9 @@
     <Content Include="data\**\*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\app.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\app.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- AppNotifications 在自包含/未打包模式下需要此运行时资源 DLL；单独引用组件包时不会自动复制它，
+         且运行时按应用根目录加载，因此用 Link 放到输出根目录。 -->
+    <Content Include="Assets\Microsoft.WindowsAppRuntime.Insights.Resource.dll" Link="Microsoft.WindowsAppRuntime.Insights.Resource.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="CopyAppPriToPublish" AfterTargets="Publish">
     <Copy SourceFiles="$(TargetDir)$(AssemblyName).pri" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" Condition="Exists('$(TargetDir)$(AssemblyName).pri')" />
