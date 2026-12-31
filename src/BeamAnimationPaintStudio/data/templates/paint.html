@@ -39,6 +39,7 @@
   var fallbackDraws = 0;
   var videoDraws = 0;
   var holdDraws = 0;
+  var syncSmoothedError = 0;
 
   function log() {
     if (!DEBUG) return;
@@ -70,6 +71,12 @@
     }
   }
 
+  function setPlaybackRate(rate) {
+    if (Math.abs(video.playbackRate - rate) > 0.001) {
+      try { video.playbackRate = rate; } catch (e) {}
+    }
+  }
+
   function syncVideo(force) {
     if (!video || video.readyState < 2 || video.error) return;
     var period = Number(SYNC_PERIOD);
@@ -83,6 +90,18 @@
       if (!video.seeking) {
         try { video.currentTime = target; } catch (e) {}
       }
+      // 大偏差用一次 seek 归位；小于 60 ms 的残差改用小幅播放速率修正来跟踪
+      // 同一个墙钟相位，避免旧逻辑在死区内留下约两帧偏差，也避免频繁 seek 卡顿。
+      syncSmoothedError = 0;
+      setPlaybackRate(1);
+    } else if (!video.seeking && !video.paused) {
+      syncSmoothedError = syncSmoothedError * 0.8 + diff * 0.2;
+      var corr = -syncSmoothedError * 2.0;
+      if (Math.abs(syncSmoothedError) < 0.005) corr = 0;
+      corr = Math.max(-0.05, Math.min(0.05, corr));
+      setPlaybackRate(1 + corr);
+    } else {
+      setPlaybackRate(1);
     }
     if (video.paused) tryPlay();
   }
