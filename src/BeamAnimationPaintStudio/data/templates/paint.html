@@ -10,13 +10,17 @@
 </style>
 </head>
 <body>
-<video id="video" muted loop autoplay playsinline preload="auto">
+<video id="video" muted loop playsinline preload="auto">
   <source src="__VIDEO__" type="video/webm">
 </video>
 <canvas id="canvas" width="__W__" height="__H__"></canvas>
 <script>
 (function () {
   var DEBUG = __DEBUG__;
+  // Base and glow pages are separate documents (and CEF pages). Drive both
+  // from the same wall-clock phase so their frames stay aligned across starts
+  // and loops instead of relying on independent <video> startup timing.
+  var SYNC_PERIOD = __PERIOD__;
 
   var video = document.getElementById("video");
   var canvas = document.getElementById("canvas");
@@ -61,8 +65,26 @@
     }
   }
 
+  function syncVideo(force) {
+    if (!video || video.readyState < 2 || video.error) return;
+    var period = Number(SYNC_PERIOD);
+    if (!(period > 0) || !isFinite(period)) period = video.duration;
+    if (!(period > 0) || !isFinite(period)) return;
+    var target = (Date.now() % (period * 1000)) / 1000;
+    var diff = video.currentTime - target;
+    if (diff > period / 2) diff -= period;
+    else if (diff < -period / 2) diff += period;
+    if (force || Math.abs(diff) > 0.06) {
+      if (!video.seeking) {
+        try { video.currentTime = target; } catch (e) {}
+      }
+    }
+    if (video.paused) tryPlay();
+  }
+
   video.addEventListener("loadeddata", function () {
     report("loadeddata " + video.videoWidth + "x" + video.videoHeight);
+    syncVideo(true);
     tryPlay();
   });
   video.addEventListener("playing", function () { report("playing"); });
@@ -172,6 +194,7 @@
   function loop(now) {
     rafCount++;
     requestAnimationFrame(loop);
+    syncVideo(false);
     lastDraw = now;
     var mode = window.__vtMode;
     if (mode === 0) {

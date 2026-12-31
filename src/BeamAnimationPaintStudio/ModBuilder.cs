@@ -288,6 +288,7 @@ public static class ModBuilder
                 .Replace("__VIDEO__", videoName)
                 .Replace("__W__", w.ToString(Inv))
                 .Replace("__H__", h.ToString(Inv))
+                .Replace("__PERIOD__", total.ToString("0.###", Inv))
                 .Replace("__DEBUG__", (project.Export?.Debug ?? false) ? "true" : "false");
             WriteText(htmlPath, html);
             if (hasGlow)
@@ -297,6 +298,7 @@ public static class ModBuilder
                     .Replace("__VIDEO__", glowVideoName)
                     .Replace("__W__", w.ToString(Inv))
                     .Replace("__H__", h.ToString(Inv))
+                    .Replace("__PERIOD__", total.ToString("0.###", Inv))
                     .Replace("__DEBUG__", (project.Export?.Debug ?? false) ? "true" : "false");
                 WriteText(glowHtmlPath, glowHtml);
             }
