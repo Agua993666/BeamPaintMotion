@@ -83,9 +83,9 @@ public class Layer
     public bool Loop { get; set; } = true;
     public bool Visible { get; set; } = true;
     public bool Locked { get; set; } = false;
-    /// <summary>动态发光：勾选后该图层以白色到灰色剪影写入黑底发光纹理；未勾选图层在发光纹理中不发光。</summary>
+    /// <summary>动态发光：勾选后该图层以原素材颜色写入黑底发光纹理（亮度由发光亮度压暗）；未勾选图层在发光纹理中不发光。</summary>
     public bool Emissive { get; set; } = false;
-    /// <summary>动态发光的每层亮度（0.01–1.0，禁止为 0）：1.0=白色，越小越灰。不乘图层不透明度。</summary>
+    /// <summary>动态发光的每层亮度（0.01–1.0，禁止为 0）：1.0=保持原色亮度，越小越暗。</summary>
     public double EmissiveBrightness { get; set; } = 1.0;
     public string PreviewPath { get; set; } = "";
     /// <summary>对称模式：""=无；"map"=映射（按本层对称线把本层镜像到另一侧并随本体联动）。克隆是一次性动作，不保存为模式。</summary>

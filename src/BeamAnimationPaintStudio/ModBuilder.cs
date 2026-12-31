@@ -178,7 +178,7 @@ public static class ModBuilder
             Log(L.F("开始导出：{0} / {1} / {2}", project.Name, project.VehicleName, project.VariantLabel ?? ""));
             Log(L.F("视频参数：{0}x{1} @ {2}fps，码率 {3} Mbps，时长 {4}s", w, h, fps, mbps.ToString("0.###", Inv), total.ToString("0.###", Inv)));
             if (hasGlow)
-                Log(L.F("动态发光：{0} 个图层将额外导出黑底剪影发光纹理。", glowLayerCount));
+                Log(L.F("动态发光：{0} 个图层将额外导出黑底原色发光纹理。", glowLayerCount));
             foreach (var layer in project.Layers ?? new List<Layer>())
             {
                 if (!layer.Visible) continue;
@@ -356,7 +356,7 @@ public static class ModBuilder
             readme.AppendLine(L.F("工程总时长：{0} 秒；不可见图层不会导出；不透明度按工程设置处理。", total.ToString("0.###", Inv)));
             readme.AppendLine(L.F("视频：{0}x{1} @{2}fps，{3} Mbps，VP9 WebM，静音", w, h, fps, mbps.ToString("0.###", Inv)));
             if (hasGlow)
-                readme.AppendLine(L.F("动态发光：{0} 个图层，另导出发光视频 {1}（黑底剪影，灰度由各层的发光亮度决定）", glowLayerCount, glowVideoName));
+                readme.AppendLine(L.F("动态发光：{0} 个图层，另导出发光视频 {1}（黑底原色，保留素材颜色，明暗由各层的发光亮度决定）", glowLayerCount, glowVideoName));
             readme.AppendLine();
             readme.AppendLine(L.T("安装：把本文件夹（或 zip）复制到 BeamNG.drive 用户目录的 mods 文件夹，"));
             readme.AppendLine(L.T("      例如 <用户数据目录>\\mods\\unpacked\\，然后在车辆配置里选择该皮肤。"));
@@ -722,15 +722,22 @@ public static class ModBuilder
             }
             if (glowPass)
             {
-                // 发光 pass：把勾选图层压成白色→灰色剪影（亮度来自该层设置，忽略图层不透明度与原色）；
-                // alpha 只决定轮廓，任何非全透明像素都取本层完整亮度，因此透明度不参与亮度计算。
+                // 发光 pass：直接显示勾选图层（保留原素材颜色），亮度由本层“发光亮度”压暗；
+                // 图层自身透明度与不透明度照常参与合成，不再生成灰度剪影。
                 double brightness = Layer.NormalizeEmissiveBrightness(layer.EmissiveBrightness);
-                int gray = Math.Clamp((int)Math.Round(brightness * 255.0), 1, 255);
-                sb.Append(",split=2[m").Append(i).Append("][c").Append(i).Append("];")
-                    .Append("[m").Append(i).Append("]alphaextract,lut=c0='if(gt(val,0),255,0)'[a").Append(i).Append("];")
-                    .Append("[c").Append(i).Append("]format=rgb24,lutrgb=r='").Append(gray).Append("':g='").Append(gray)
-                    .Append("':b='").Append(gray).Append("'[col").Append(i).Append("];")
-                    .Append("[col").Append(i).Append("][a").Append(i).Append("]alphamerge[l").Append(i).Append("];");
+                var mixer = new List<string>();
+                if (brightness < 0.999)
+                {
+                    string b = brightness.ToString("0.######", Inv);
+                    mixer.Add("rr=" + b);
+                    mixer.Add("gg=" + b);
+                    mixer.Add("bb=" + b);
+                }
+                if (opacity < 0.999)
+                    mixer.Add("aa=" + opacity.ToString("0.###", Inv));
+                if (mixer.Count > 0)
+                    sb.Append(",colorchannelmixer=").Append(string.Join(":", mixer));
+                sb.Append("[l").Append(i).Append("];");
             }
             else
             {
@@ -879,7 +886,7 @@ public static class ModBuilder
                 // 基础 ETK800 等涂装在 stage1 的车辆保持已验证的 stage0 开关 + stage1 发光图布局。
                 SetNode(glowStage, "emissiveFactor",
                     new JsonArray(JsonValue.Create(1), JsonValue.Create(1), JsonValue.Create(1)));
-                // 亮度完全由发光视频的灰度决定；材质强度保持已验证的 10000 nits。
+                // 亮度由发光视频的像素亮度（各层发光亮度）决定；材质强度保持已验证的 10000 nits。
                 SetNode(glowStage, "emissiveIntensityNits", 10000);
                 JsonUtil.SetString(glowStage, "emissiveMap", glowTag);
                 SetNode(glowStage, "emissiveMapUseUV", 1);

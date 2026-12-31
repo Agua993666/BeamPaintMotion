@@ -70,7 +70,7 @@ public class ExportPanel : UserControl
         _btnBrowse = UiKit.Btn(L.T("浏览…"), false, OnBrowse);
         _btnOpenOutput.IsEnabled = false;
 
-        var header = UiKit.PageHeader(L.T("导出并打包 BeamNG 模组"), L.T("程序会把 UV 底图与所有可见图层合成为一段 VP9 WebM 视频，并自动生成 HTML、Lua、jbeam、materials.json，打包成一个可直接放进 mods 文件夹的模组。视频永远静音（-an）。") + "\n" + L.T("勾选了“动态发光”的图层还会额外导出黑底剪影发光纹理（白色到灰色代表亮度）。"));
+        var header = UiKit.PageHeader(L.T("导出并打包 BeamNG 模组"), L.T("程序会把 UV 底图与所有可见图层合成为一段 VP9 WebM 视频，并自动生成 HTML、Lua、jbeam、materials.json，打包成一个可直接放进 mods 文件夹的模组。视频永远静音（-an）。") + "\n" + L.T("勾选了“动态发光”的图层还会额外导出黑底原色发光纹理（保留素材颜色，明暗由各层发光亮度决定）。"));
 
         // Project summary
         int lw, lh;

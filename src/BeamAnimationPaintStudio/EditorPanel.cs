@@ -795,7 +795,7 @@ public class EditorPanel : UserControl
 
         var glowRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
         glowRow.Children.Add(_chkEmissive);
-        ToolTipService.SetToolTip(_chkEmissive, L.T("勾选后该图层同时写入基础纹理与发光纹理；发光纹理由勾选图层生成白色剪影，灰度由“发光亮度”控制；未勾选的区域为黑色不发光。"));
+        ToolTipService.SetToolTip(_chkEmissive, L.T("勾选后该图层同时写入基础纹理与发光纹理；发光纹理保留原素材颜色并直接显示，明暗由“发光亮度”调节；未勾选的区域为黑色不发光。"));
         _propsPanel.Children.Add(glowRow);
         _chkEmissive.Click += (_, __) => OnToggleEmissive();
 
@@ -809,7 +809,7 @@ public class EditorPanel : UserControl
         Grid.SetColumn(_emissiveBrightnessText, 1);
         brightGrid.Children.Add(_emissiveBrightness);
         brightGrid.Children.Add(_emissiveBrightnessText);
-        string brightnessTip = L.T("1–100%：100% 为白色，数值越低越灰；0 不可用。亮度只由本值决定，不乘图层不透明度。");
+        string brightnessTip = L.T("1–100%：100% 保持原素材颜色亮度，数值越低越暗；0 不可用。图层不透明度也会影响发光显示强度。");
         AutomationProperties.SetName(_emissiveBrightness, L.T("发光亮度"));
         ToolTipService.SetToolTip(_emissiveBrightness, brightnessTip);
         _emissiveBrightnessRow = UiKit.FormRow(L.T("发光亮度"), brightGrid, LabelW, true, LabelSize, UiKit.HelpIcon(brightnessTip));
