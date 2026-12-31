@@ -21,6 +21,11 @@
   // from the same wall-clock phase so their frames stay aligned across starts
   // and loops instead of relying on independent <video> startup timing.
   var SYNC_PERIOD = __PERIOD__;
+  // 发光视频以最亮图层为基准归一化，这里在绘制到 canvas 时按该比例压暗；
+  // 普通底漆页为 1。这样暗部细节在视频编码时更完整，最终发光亮度仍由材质 10000 nits 与各层亮度决定。
+  var GLOW_MUL = __GLOW_MUL__;
+  if (!(GLOW_MUL > 0) || !isFinite(GLOW_MUL)) GLOW_MUL = 1;
+  if (GLOW_MUL > 1) GLOW_MUL = 1;
 
   var video = document.getElementById("video");
   var canvas = document.getElementById("canvas");
@@ -181,7 +186,14 @@
     frames++;
     if (video.readyState >= 2 && !video.error) {
       videoDraws++;
+      if (GLOW_MUL < 0.999) {
+        // 先铺不透明黑底，再用 globalAlpha 合成 → 等价于按比例压暗的发光贴图。
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.globalAlpha = GLOW_MUL;
+      }
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      if (GLOW_MUL < 0.999) ctx.globalAlpha = 1;
     } else if (video.error) {
       fallbackDraws++;
       drawFallback(now);

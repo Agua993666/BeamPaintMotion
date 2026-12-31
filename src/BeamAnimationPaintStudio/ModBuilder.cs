@@ -283,12 +283,14 @@ public static class ModBuilder
             WriteText(jbeamPath, jbeam.ToJsonString(JsonUtil.WriteOpts));
 
             // HTML page (video -> canvas -> htmlTexture).
+            double glowMul = hasGlow ? ComputeGlowBrightnessScale(project) : 1.0;
             string html = LoadTemplate("paint.html");
             html = html.Replace("__TITLE__", System.Net.WebUtility.HtmlEncode(project.Name ?? "BAPS"))
                 .Replace("__VIDEO__", videoName)
                 .Replace("__W__", w.ToString(Inv))
                 .Replace("__H__", h.ToString(Inv))
                 .Replace("__PERIOD__", total.ToString("0.###", Inv))
+                .Replace("__GLOW_MUL__", "1")
                 .Replace("__DEBUG__", (project.Export?.Debug ?? false) ? "true" : "false");
             WriteText(htmlPath, html);
             if (hasGlow)
@@ -299,6 +301,7 @@ public static class ModBuilder
                     .Replace("__W__", w.ToString(Inv))
                     .Replace("__H__", h.ToString(Inv))
                     .Replace("__PERIOD__", total.ToString("0.###", Inv))
+                    .Replace("__GLOW_MUL__", glowMul.ToString("0.######", Inv))
                     .Replace("__DEBUG__", (project.Export?.Debug ?? false) ? "true" : "false");
                 WriteText(glowHtmlPath, glowHtml);
             }
@@ -637,8 +640,22 @@ public static class ModBuilder
         return v;
     }
 
+    /// <summary>取可见发光图层中最大的发光亮度。发光视频按该值归一化以保留暗部精度，网页播放时再按该值在 canvas 中压暗。</summary>
+    private static double ComputeGlowBrightnessScale(Project project)
+    {
+        double max = 0;
+        foreach (var layer in project?.Layers ?? new List<Layer>())
+        {
+            if (layer == null || !layer.Visible || !layer.Emissive) continue;
+            double b = Layer.NormalizeEmissiveBrightness(layer.EmissiveBrightness);
+            if (b > max) max = b;
+        }
+        return max > 0 ? max : 1.0;
+    }
+
     private static string BuildFilterGraph(Project project, int w, int h, int fps, bool glowPass, out List<string> inputArgs)
     {
+        double glowScale = ComputeGlowBrightnessScale(project);
         var layers = new List<Layer>();
         foreach (var l in project.Layers ?? new List<Layer>())
         {
@@ -724,7 +741,10 @@ public static class ModBuilder
             {
                 // 发光 pass：直接显示勾选图层（保留原素材颜色），亮度由本层“发光亮度”压暗；
                 // 图层自身透明度与不透明度照常参与合成，不再生成灰度剪影。
-                double brightness = Layer.NormalizeEmissiveBrightness(layer.EmissiveBrightness);
+                // 以最亮的发光图层为 1.0 归一化，避免低亮度图层在 8-bit 视频里被压成极暗像素；
+                // 最终亮度在网页 canvas 绘制时按各层发光亮度压暗（材质保持 10000 nits）。
+                double brightness = Math.Clamp(
+                    Layer.NormalizeEmissiveBrightness(layer.EmissiveBrightness) / glowScale, 0.0, 1.0);
                 var mixer = new List<string>();
                 if (brightness < 0.999)
                 {
@@ -886,7 +906,8 @@ public static class ModBuilder
                 // 基础 ETK800 等涂装在 stage1 的车辆保持已验证的 stage0 开关 + stage1 发光图布局。
                 SetNode(glowStage, "emissiveFactor",
                     new JsonArray(JsonValue.Create(1), JsonValue.Create(1), JsonValue.Create(1)));
-                // 亮度由发光视频的像素亮度（各层发光亮度）决定；材质强度保持已验证的 10000 nits。
+                // 发光视频按最大发光亮度归一化以保留暗部细节；各层亮度在网页 canvas 绘制时
+                // 按同一比例压暗，材质沿用已验证的 10000 nits。
                 SetNode(glowStage, "emissiveIntensityNits", 10000);
                 JsonUtil.SetString(glowStage, "emissiveMap", glowTag);
                 SetNode(glowStage, "emissiveMapUseUV", 1);
