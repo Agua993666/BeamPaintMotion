@@ -780,8 +780,25 @@ public static class ModBuilder
                 warnings.Add(L.F("找不到材质前缀 {0}（{1}），已跳过。", prefix, Path.GetFileName(sourceZip)));
                 continue;
             }
+            int liveryStageIndex = 1;
+            var template = best;
+            if (rule.Dynamic)
+            {
+                // Some vehicles (for example the Vivace Ardente) keep the factory livery in
+                // stage 0 and the plain body paint in stage 1. Cloning such a skin and replacing
+                // stage 1 would leave the factory livery visible. In that case build from the
+                // plain body material and paint the livery into the material's paint stage.
+                var plain = FindBaseMaterial(sourceZip, prefix);
+                int paintStage = plain != null ? FindPaletteStageIndex(plain.Mat) : -1;
+                if (plain != null && paintStage >= 0 &&
+                    SameTexture(StageBaseColor(best.Mat, 1), StageBaseColor(plain.Mat, 1)))
+                {
+                    template = plain;
+                    liveryStageIndex = paintStage;
+                }
+            }
             string newKey = prefix + "." + skinName;
-            var clone = (JsonObject)JsonNode.Parse(best.Mat.ToJsonString());
+            var clone = (JsonObject)JsonNode.Parse(template.Mat.ToJsonString());
             JsonUtil.SetString(clone, "name", newKey);
             JsonUtil.SetString(clone, "mapTo", newKey);
             var stages = EnsureArray(clone, "Stages");
@@ -793,20 +810,26 @@ public static class ModBuilder
             }
             if (rule.Dynamic)
             {
-                JsonUtil.SetString(stage1, "baseColorMap", tag);
-                SetNode(stage1, "diffuseMapUseUV", 1);
-                RemoveKey(stage1, "colorPaletteMap");
-                RemoveKey(stage1, "colorPaletteMapUseUV");
+                while (stages.Count <= liveryStageIndex) stages.Add(new JsonObject());
+                if (stages[liveryStageIndex] is not JsonObject liveryStage)
+                {
+                    liveryStage = new JsonObject();
+                    stages[liveryStageIndex] = liveryStage;
+                }
+                JsonUtil.SetString(liveryStage, "baseColorMap", tag);
+                SetNode(liveryStage, "diffuseMapUseUV", 1);
+                RemoveKey(liveryStage, "colorPaletteMap");
+                RemoveKey(liveryStage, "colorPaletteMapUseUV");
                 // Drop any remaining dynamic-texture placeholders (e.g. @DynamicTextureMetallic);
                 // they belong to the game's paint system, not to our video skin.
-                foreach (var prop in stage1.ToList())
+                foreach (var prop in liveryStage.ToList())
                 {
                     if (string.Equals(prop.Key, "baseColorMap", StringComparison.OrdinalIgnoreCase)) continue;
                     if (prop.Value is JsonValue v && v.TryGetValue<string>(out var sv) &&
                         sv.StartsWith("@", StringComparison.Ordinal))
                     {
-                        RemoveKey(stage1, prop.Key);
-                        RemoveKey(stage1, prop.Key + "UseUV");
+                        RemoveKey(liveryStage, prop.Key);
+                        RemoveKey(liveryStage, prop.Key + "UseUV");
                     }
                 }
             }
@@ -832,7 +855,7 @@ public static class ModBuilder
             double active = GetNumber(clone, "activeLayers");
             if (active < 2) SetNode(clone, "activeLayers", 2);
             if (!root.ContainsKey(newKey)) root[newKey] = clone;
-            log?.Invoke(L.F("材质：{0} ← {1}{2}", newKey, best.Key, rule.Dynamic ? L.T("（动态）") : L.T("（静态克隆）")));
+            log?.Invoke(L.F("材质：{0} ← {1}{2}", newKey, template.Key, rule.Dynamic ? L.T("（动态）") : L.T("（静态克隆）")));
         }
         if (root.Count == 0) throw new Exception(L.F("未能生成任何材质（车辆 {0}）。", project.VehicleId));
         return root.ToJsonString(JsonUtil.WriteOpts);
@@ -986,10 +1009,74 @@ public static class ModBuilder
 
     private static string Stage1BaseColor(JsonNode m)
     {
+        return StageBaseColor(m, 1);
+    }
+
+    private static string StageBaseColor(JsonNode m, int index)
+    {
         var stages = JsonUtil.GetArray(m, "Stages");
-        if (stages != null && stages.Count > 1 && stages[1] is JsonObject s1)
-            return JsonUtil.GetString(s1, "baseColorMap", "") ?? "";
+        if (stages != null && index >= 0 && index < stages.Count && stages[index] is JsonObject s)
+            return JsonUtil.GetString(s, "baseColorMap", "") ?? "";
         return "";
+    }
+
+    private static bool SameTexture(string a, string b)
+    {
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
+        return string.Equals(a.Trim().TrimStart('/'), b.Trim().TrimStart('/'), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int FindPaletteStageIndex(JsonNode m)
+    {
+        var stages = JsonUtil.GetArray(m, "Stages");
+        if (stages == null) return -1;
+        for (int i = 0; i < stages.Count; i++)
+        {
+            if (stages[i] is JsonObject s && !string.IsNullOrWhiteSpace(JsonUtil.GetString(s, "colorPaletteMap", "")))
+                return i;
+        }
+        return -1;
+    }
+
+    private static FoundMaterial FindBaseMaterial(string zipPath, string prefix)
+    {
+        if (!File.Exists(zipPath)) return null;
+        string pre = prefix;
+        int skinIdx = prefix.IndexOf(".skin", StringComparison.OrdinalIgnoreCase);
+        if (skinIdx > 0) pre = prefix.Substring(0, skinIdx);
+        if (string.IsNullOrWhiteSpace(pre)) return null;
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { pre };
+        if (!pre.EndsWith("_main", StringComparison.OrdinalIgnoreCase)) names.Add(pre + "_main");
+        FoundMaterial fallback = null;
+        try
+        {
+            using var zip = ZipFile.OpenRead(zipPath);
+            foreach (var e in zip.Entries)
+            {
+                if (!e.FullName.EndsWith(".materials.json", StringComparison.OrdinalIgnoreCase)) continue;
+                JsonNode parsed;
+                try
+                {
+                    var text = JsonUtil.ReadZipEntry(zip, e.FullName);
+                    if (string.IsNullOrWhiteSpace(text)) continue;
+                    parsed = JsonUtil.ParseLenient(text);
+                }
+                catch { continue; }
+                if (parsed is not JsonObject obj) continue;
+                foreach (var kv in obj)
+                {
+                    if (kv.Value is not JsonObject m) continue;
+                    if (!names.Contains(kv.Key)) continue;
+                    if (FindPaletteStageIndex(m) < 0) continue;
+                    if (string.IsNullOrWhiteSpace(StageBaseColor(m, 1))) continue;
+                    var found = new FoundMaterial { Mat = m, Key = kv.Key };
+                    if (string.Equals(kv.Key, pre, StringComparison.OrdinalIgnoreCase)) return found;
+                    fallback ??= found;
+                }
+            }
+        }
+        catch { }
+        return fallback;
     }
 
     private static JsonArray EnsureArray(JsonObject obj, string key)
