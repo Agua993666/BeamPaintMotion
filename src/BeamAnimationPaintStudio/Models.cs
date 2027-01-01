@@ -227,6 +227,8 @@ public class AppConfig
     public int WindowY { get; set; }
     public int WindowWidth { get; set; }
     public int WindowHeight { get; set; }
+    /// <summary>启动时自动检查 GitHub 上的新版本并在后台静默下载；默认开启。</summary>
+    public bool AutoCheckUpdates { get; set; } = true;
     public List<RecentProject> RecentProjects { get; set; } = new();
 }
 

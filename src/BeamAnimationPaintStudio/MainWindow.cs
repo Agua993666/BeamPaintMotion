@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Numerics;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -41,6 +42,10 @@ public class MainWindow : Window
     private bool _navigatingBack;
     private bool _dialogOpen;
     private bool _exportInProgress;
+    private readonly CancellationTokenSource _updateCts = new();
+    private bool _updateFlowRunning;
+    private bool _updateInstallScheduled;
+    private bool _windowClosed;
 
     public string GameDir => AppState.Config?.GameDir ?? "";
 
@@ -92,7 +97,7 @@ public class MainWindow : Window
         // ---- status bar ----
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
         _status.VerticalAlignment = VerticalAlignment.Center;
-        var brand = UiKit.Text(AppState.AppTitle + " 0.1.0  ·  WinUI 3 / Fluent", 11, false, UiKit.Muted);
+        var brand = UiKit.Text(AppState.AppTitle + " " + AppVersion.Display + "  ·  WinUI 3 / Fluent", 11, false, UiKit.Muted);
         brand.VerticalAlignment = VerticalAlignment.Center;
         var statusGrid = new Grid { ColumnSpacing = 16 };
         statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -144,8 +149,14 @@ public class MainWindow : Window
             DispatcherQueue.TryEnqueue(() => ApplyTitleBarPadding());
             _titleBar.SizeChanged += (_, __) => ApplyTitleBarPadding();
             EnsureFfmpegInBackground();
+            StartAutoUpdateCheck();
         };
         AppWindow.Closing += OnClosing;
+        Closed += (_, __) =>
+        {
+            _windowClosed = true;
+            try { _updateCts.Cancel(); } catch { }
+        };
         bool restored = false;
         if (AppState.Config.WindowRemember)
         {
@@ -446,6 +457,7 @@ public class MainWindow : Window
         string ffMessage = "";
         bool ffMessageIsError = false;
         TextBlock ffStatusBlock = null;
+        bool updateBusy = false;
 
         void AddHeader(string text)
         {
@@ -765,6 +777,40 @@ public class MainWindow : Window
                 pagePanel.Children.Add(remember);
                 AddParagraph(L.T("“恢复上次”会在正常关闭窗口时记住位置和大小；窗口处于最大化或最小化时不更新记录。"));
             }
+            else if (page == "update")
+            {
+                AddHeader(L.T("软件更新"));
+                AddParagraph(L.F("当前版本：{0}", AppVersion.Display));
+
+                var autoCheck = new CheckBox
+                {
+                    Content = L.T("启动时自动检查更新"),
+                    IsChecked = AppState.Config.AutoCheckUpdates,
+                    Margin = new Thickness(0, 4, 0, 0),
+                };
+                autoCheck.Click += (_, __) =>
+                {
+                    bool value = autoCheck.IsChecked == true;
+                    if (AppState.Config.AutoCheckUpdates == value) return;
+                    AppState.Config.AutoCheckUpdates = value;
+                    ConfigService.Save(AppState.Config);
+                };
+                pagePanel.Children.Add(autoCheck);
+                AddParagraph(L.T("开启后，应用启动时会在后台通过 GitHub 检查新版本。发现新版本会自动在后台下载安装包，下载完成后再由你选择何时安装。"));
+
+                var manualCheck = UiKit.Btn(L.T("立即检查更新"), false, () =>
+                {
+                    if (updateBusy) return;
+                    updateBusy = true;
+                    SetStatus(L.T("正在检查更新…"));
+                    try { dlg?.Hide(); }
+                    catch { updateBusy = false; return; }
+                    _ = CheckForUpdatesManuallyAsync();
+                });
+                manualCheck.HorizontalAlignment = HorizontalAlignment.Left;
+                pagePanel.Children.Add(manualCheck);
+                AddParagraph(L.T("更新通过 GitHub Releases 发布。关闭程序后更新时，安装程序会在程序退出后自动运行。"));
+            }
             else
             {
                 pagePanel.Children.Add(BuildAboutContent());
@@ -847,6 +893,7 @@ public class MainWindow : Window
             AddItem("storage", L.T("存储"), Symbol.Folder);
             AddItem("lang", L.T("语言"), Symbol.Globe);
             AddItem("theme", L.T("个性化"), Symbol.Repair);
+            AddItem("update", L.T("更新"), Symbol.Download);
             AddItem("about", L.T("关于"), Symbol.Message);
 
             pageHost = new Grid();
@@ -858,7 +905,7 @@ public class MainWindow : Window
             BuildPage();
 
             if (selectRow != null) list.SelectedItem = selectRow;
-            string[] order = { "storage", "lang", "theme", "about" };
+            string[] order = { "storage", "lang", "theme", "update", "about" };
             list.SelectionChanged += (_, __) =>
             {
                 if (pageHost == null) return;
@@ -1422,7 +1469,7 @@ public class MainWindow : Window
         appName.HorizontalAlignment = HorizontalAlignment.Center;
         hero.Children.Add(appName);
 
-        var powered = UiKit.Hint(L.F("版本 {0} · 由 WinUI 3 驱动", "0.1.0"));
+        var powered = UiKit.Hint(L.F("版本 {0} · 由 WinUI 3 驱动", AppVersion.Display));
         powered.TextWrapping = TextWrapping.NoWrap;
         powered.HorizontalAlignment = HorizontalAlignment.Center;
         hero.Children.Add(powered);
@@ -1639,6 +1686,151 @@ public class MainWindow : Window
         ConfigService.RememberProject(p, AppState.ProjectFile);
         ShowEditor();
         SetStatus(L.T("已打开工程：") + p.Name);
+    }
+
+    // ---------- auto update ----------
+
+    private void StartAutoUpdateCheck()
+    {
+        if (!AppState.Config.AutoCheckUpdates) return;
+        _ = AutoCheckForUpdatesAsync();
+    }
+
+    private async Task AutoCheckForUpdatesAsync()
+    {
+        try { await Task.Delay(2500, _updateCts.Token); }
+        catch (OperationCanceledException) { return; }
+        if (_windowClosed || !AppState.Config.AutoCheckUpdates) return;
+        await RunUpdateFlowAsync(false);
+    }
+
+    private async Task CheckForUpdatesManuallyAsync()
+    {
+        for (int i = 0; i < 50 && _dialogOpen; i++)
+        {
+            try { await Task.Delay(50, _updateCts.Token); }
+            catch { return; }
+        }
+        if (_windowClosed) return;
+        await RunUpdateFlowAsync(true);
+    }
+
+    private async Task RunUpdateFlowAsync(bool manual)
+    {
+        if (_updateInstallScheduled) return;
+        if (_updateFlowRunning)
+        {
+            if (manual) SetStatus(L.T("正在检查更新…"));
+            return;
+        }
+        _updateFlowRunning = true;
+        try
+        {
+            if (manual) SetStatus(L.T("正在检查更新…"));
+            var info = await UpdateService.CheckForUpdateAsync(_updateCts.Token);
+            if (!info.UpdateAvailable)
+            {
+                if (manual)
+                {
+                    SetStatus(L.T("已是最新版本。"));
+                    UiKit.ShowInfo(this, L.T("检查更新"), L.T("已是最新版本。"));
+                }
+                return;
+            }
+            if (manual) SetStatus(L.F("发现新版本 {0}，正在后台下载更新…", info.Version));
+            string installerPath = await UpdateService.DownloadUpdateAsync(info, null, _updateCts.Token);
+            if (_windowClosed || _updateInstallScheduled) return;
+            await ShowUpdateReadyDialogAsync(info, installerPath);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (manual) UiKit.ShowError(this, L.T("检查更新失败"), ex.Message);
+        }
+        finally
+        {
+            _updateFlowRunning = false;
+        }
+    }
+
+    private async Task ShowUpdateReadyDialogAsync(UpdateCheckResult info, string installerPath)
+    {
+        if (_windowClosed || _updateInstallScheduled || _root.XamlRoot == null) return;
+
+        var content = new StackPanel { Spacing = 10 };
+        content.Children.Add(UiKit.Text(L.F("新版本 {0} 已下载完成。", info.Version), 15, true, wrap: true));
+        content.Children.Add(UiKit.Text(L.T("现在重启更新，或关闭程序后更新。"), 13, false, UiKit.Muted, true));
+        if (!string.IsNullOrWhiteSpace(info.Notes))
+        {
+            var notesTitle = UiKit.Text(L.T("更新内容"), 13, true);
+            notesTitle.Margin = new Thickness(0, 6, 0, 0);
+            content.Children.Add(notesTitle);
+            var notes = UiKit.Text(info.Notes.Trim(), 12, false, UiKit.Muted, true);
+            notes.IsTextSelectionEnabled = true;
+            content.Children.Add(new Border
+            {
+                Background = UiKit.LayerBg,
+                BorderBrush = UiKit.Line,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(12, 10, 12, 10),
+                Child = notes,
+            });
+        }
+        var body = new ScrollViewer
+        {
+            MaxHeight = 430,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = content,
+        };
+        var dlg = new ContentDialog
+        {
+            Title = L.T("软件更新"),
+            Content = body,
+            PrimaryButtonText = L.T("现在重启更新"),
+            SecondaryButtonText = L.T("关闭程序后更新"),
+            DefaultButton = ContentDialogButton.Primary,
+            RequestedTheme = UiKit.CurrentTheme,
+            XamlRoot = _root.XamlRoot,
+            Style = UiKit.AppStyle("DefaultContentDialogStyle"),
+        };
+        try { dlg.Resources["ContentDialogMaxWidth"] = 560.0; } catch { }
+
+        ContentDialogResult result = ContentDialogResult.None;
+        bool shown = false;
+        for (int attempt = 0; attempt < 600 && !_windowClosed && !_updateInstallScheduled; attempt++)
+        {
+            try
+            {
+                result = await dlg.ShowAsync();
+                shown = true;
+                break;
+            }
+            catch
+            {
+                try { await Task.Delay(500, _updateCts.Token); }
+                catch { return; }
+            }
+        }
+        if (!shown || _windowClosed || _updateInstallScheduled) return;
+        if (result != ContentDialogResult.Primary && result != ContentDialogResult.Secondary) return;
+
+        bool restart = result == ContentDialogResult.Primary;
+        if (!UpdateService.ScheduleInstall(installerPath, restart, out string error))
+        {
+            UiKit.ShowError(this, L.T("无法启动更新安装程序"), error);
+            return;
+        }
+        _updateInstallScheduled = true;
+        if (restart)
+        {
+            Close();
+        }
+        else
+        {
+            SetStatus(L.T("更新将在关闭程序后安装。"));
+        }
     }
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs e)

@@ -35,6 +35,7 @@
 - **车辆支持**：读取 BeamNG.drive 官方车辆与变体，也支持自定义 mod 车辆或空白黑色画布
 - **导出打包**：生成 VP9 WebM 视频、HTML 动态贴图、Lua 扩展、材质与 JBeam，并打包为模组 zip
 - **自动处理 FFmpeg**：优先使用本机已安装的 FFmpeg，缺失时自动从 GitHub 下载
+- **自动更新**：启动时可自动检查 GitHub Releases（可在设置中关闭），新版本在后台静默下载，下载完成后可选择现在重启更新或关闭程序后更新
 - **安装包**：提供 Windows 安装程序，按用户安装，无需管理员权限
 
 ## 📷 界面预览
@@ -67,6 +68,13 @@
 
 > [!NOTE]
 > 导出的皮肤名称、模组 ID 等会写入生成的 `mod_info.json`，工程信息也可以在新建工程时一次填好。
+
+## 🔄 自动更新
+
+- 默认在启动后于后台检查 GitHub Releases 的最新正式版本。
+- 在 **设置 → 更新** 中可以关闭“启动时自动检查更新”，也可以手动点击“立即检查更新”。
+- 发现新版本后会静默下载安装包并校验 SHA-256；下载完成后由你选择 **现在重启更新** 或 **关闭程序后更新**。
+- “关闭程序后更新”会先运行当前程序直到正常退出，再由隐藏的安装助手静默安装并退出；下次启动即可使用新版本。
 
 ## 🧩 BeamNG.drive 中的实现方法
 
@@ -160,7 +168,7 @@ htmlTexture.create("@<皮肤名>_livery", "local://local/vehicles/<车辆ID>/<�
 
 ### 安装包
 
-从 [Releases](https://github.com/Agua993666/BeamPaintMotion/releases) 下载最新版 `BeamPaintMotion-Setup-0.1.0.exe` 并运行。
+从 [Releases](https://github.com/Agua993666/BeamPaintMotion/releases) 下载最新版 `BeamPaintMotion-Setup-0.2.0.exe` 并运行。
 
 | 项目 | 说明 |
 | --- | --- |
@@ -232,7 +240,17 @@ dotnet publish src\BeamAnimationPaintStudio\BeamAnimationPaintStudio.csproj -c R
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\BeamPaintMotion.iss
 ```
 
-输出 `dist\BeamPaintMotion-Setup-0.1.0.exe`（约 43 MB）。重新构建前请先关闭正在运行的 Beam PaintMotion。
+输出 `dist\BeamPaintMotion-Setup-0.2.0.exe`（约 43 MB）。重新构建前请先关闭正在运行的 Beam Paint Motion。
+
+发版时也可以传入版本号：
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" /DMyAppVersion=0.2.0 /DMyAppVersionQuad=0.2.0.0 installer\BeamPaintMotion.iss
+```
+
+### 自动发布
+
+把版本号写入 tag（格式必须为 `vX.Y.Z`，例如 `v0.2.0`）并推送后，`.github/workflows/release.yml` 会使用 .NET 10 和 Inno Setup 自动构建安装包、生成 `SHA256SUMS.txt`，并创建一个 GitHub Release。用户端自动更新器读取的就是该 Release 中名为 `BeamPaintMotion-Setup-X.Y.Z.exe` 的资产。
 
 ## 📁 仓库结构
 
