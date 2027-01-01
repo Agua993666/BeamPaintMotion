@@ -38,6 +38,12 @@ public class EditorPanel : UserControl
         protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
     }
 
+    // 画布工作区：接收围栏外（舞台外）的指针事件，同时承载光标样式。
+    private sealed class CanvasSurface : Grid
+    {
+        public void SetPointerCursor(InputCursor cursor) => ProtectedCursor = cursor;
+    }
+
     private readonly InputCursor _arrowCursor = InputSystemCursor.Create(InputSystemCursorShape.Arrow);
     private readonly InputCursor _resizeCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeNorthwestSoutheast);
     private readonly StageCanvas _stage = new()
@@ -50,6 +56,7 @@ public class EditorPanel : UserControl
     private double _stageH = 480;
     private readonly Dictionary<string, LayerVisual> _layerVisuals = new();
     private ScrollViewer _canvasScroll = null!;
+    private CanvasSurface _canvasSurface = null!;
     private Border _hScrollTrack = null!, _vScrollTrack = null!;
     private Border _hScrollThumb = null!, _vScrollThumb = null!;
     private static readonly Brush ScrollTrackBrush = UiKit.Brush("#3F4550");
@@ -155,6 +162,13 @@ public class EditorPanel : UserControl
     private Point _dragStart;
     private double _dragInitX, _dragInitY, _dragInitW, _dragInitH;
     private bool _dragPushed;
+    private bool _panning;
+    private Point _panStartViewport;
+    private double _panStartH, _panStartV;
+
+    // 舞台四周留出可滚动的空白工作区：既能点击落在舞台外的手柄，
+    // 也让鼠标中键和光标中心缩放有可平移的空间。
+    private const double CanvasWorkspacePadding = 400;
 
     private enum DragMode { None, Move, Resize }
 
@@ -240,7 +254,11 @@ public class EditorPanel : UserControl
         if (_main != null) _main.ShellRoot.PreviewKeyDown += OnWindowKey;
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_fitMode) UpdateStageLayout();
+            if (_fitMode)
+            {
+                UpdateStageLayout();
+                CenterCanvasView();
+            }
             UpdateTimelineWidth();
         });
     }
@@ -503,16 +521,7 @@ public class EditorPanel : UserControl
         UiKit.Tip(fitBtn, "Ctrl+0");
         Place(fitBtn, 1, 1);
 
-        // Canvas host
-        _stage.PointerEntered += (_, e) => UpdateStageCursor(e.GetCurrentPoint(_stage).Position);
-        _stage.PointerPressed += OnStageMouseDown;
-        _stage.PointerMoved += OnStageMouseMove;
-        _stage.PointerReleased += OnStageMouseUp;
-        _stage.PointerExited += (_, __) =>
-        {
-            if (_dragLayer == null) _stage.SetPointerCursor(_arrowCursor);
-        };
-        _stage.PointerCaptureLost += (_, __) => EndDrag(null);
+        // Canvas host：事件挂在工作区而不是舞台本身，这样拖出舞台外的手柄仍能被点中。
         _stage.DragOver += (_, e) =>
         {
             e.AcceptedOperation = e.DataView.Contains(StandardDataFormats.StorageItems) ? DataPackageOperation.Copy : DataPackageOperation.None;
@@ -520,10 +529,25 @@ public class EditorPanel : UserControl
         };
         _stage.Drop += OnFileDrop;
 
-        var canvasGrid = new Grid { Background = UiKit.CanvasHostBg };
+        var canvasGrid = new CanvasSurface
+        {
+            Background = UiKit.CanvasHostBg,
+            Padding = new Thickness(CanvasWorkspacePadding),
+        };
+        _canvasSurface = canvasGrid;
         canvasGrid.Children.Add(_stage);
         _stage.HorizontalAlignment = HorizontalAlignment.Center;
         _stage.VerticalAlignment = VerticalAlignment.Center;
+        canvasGrid.PointerEntered += (_, e) => UpdateStageCursor(e.GetCurrentPoint(_stage).Position);
+        canvasGrid.PointerPressed += OnStageMouseDown;
+        canvasGrid.PointerMoved += OnStageMouseMove;
+        canvasGrid.PointerReleased += OnStageMouseUp;
+        canvasGrid.PointerCanceled += (_, __) => EndCanvasGesture();
+        canvasGrid.PointerExited += (_, __) =>
+        {
+            if (_dragLayer == null && !_panning) SetCanvasCursor(_arrowCursor);
+        };
+        canvasGrid.PointerCaptureLost += (_, __) => EndCanvasGesture();
         _canvasScroll = new ScrollViewer
         {
             Background = UiKit.CanvasHostBg,
@@ -538,7 +562,12 @@ public class EditorPanel : UserControl
             double vh = _canvasScroll.ActualHeight - 8;
             canvasGrid.MinWidth = Math.Max(0, vw);
             canvasGrid.MinHeight = Math.Max(0, vh);
+            double padW = Math.Max(CanvasWorkspacePadding, _canvasScroll.ActualWidth / 2);
+            double padH = Math.Max(CanvasWorkspacePadding, _canvasScroll.ActualHeight / 2);
+            if (Math.Abs(canvasGrid.Padding.Left - padW) > 0.5 || Math.Abs(canvasGrid.Padding.Top - padH) > 0.5)
+                canvasGrid.Padding = new Thickness(padW, padH, padW, padH);
             if (_fitMode) UpdateStageLayout();
+            if (_fitMode) CenterCanvasViewDeferred();
             SyncCanvasScrollBars();
         };
         _canvasScroll.ViewChanged += (_, __) => SyncCanvasScrollBars();
@@ -911,21 +940,64 @@ public class EditorPanel : UserControl
     {
         if (!UiKit.CtrlDown) return;
         e.Handled = true;
-        double delta = e.GetCurrentPoint(_canvasScroll).Properties.MouseWheelDelta;
-        ZoomBy(delta > 0 ? 1.1 : 1 / 1.1);
+        var point = e.GetCurrentPoint(_canvasScroll);
+        double delta = point.Properties.MouseWheelDelta;
+        var stagePoint = e.GetCurrentPoint(_stage).Position;
+        ZoomAt(stagePoint, point.Position, delta > 0 ? 1.1 : 1 / 1.1);
     }
 
     private void ZoomBy(double factor)
     {
+        if (_canvasScroll == null || _stage == null) return;
+        // 工具条按钮和快捷键保持“围绕视口中心缩放”。
+        var viewportCenter = new Point(_canvasScroll.ActualWidth / 2.0, _canvasScroll.ActualHeight / 2.0);
+        var stageOrigin = _stage.TransformToVisual(_canvasScroll).TransformPoint(new Point(0, 0));
+        var stagePoint = new Point(viewportCenter.X - stageOrigin.X, viewportCenter.Y - stageOrigin.Y);
+        ZoomAt(stagePoint, viewportCenter, factor);
+    }
+
+    private void ZoomAt(Point stagePoint, Point viewportPoint, double factor)
+    {
+        double oldScale = _scale;
         _fitMode = false;
         _scale = Math.Clamp(_scale * factor, 0.05, 5.0);
+        if (Math.Abs(_scale - oldScale) < 1e-9) return;
         UpdateStageLayout();
+        _canvasScroll.UpdateLayout();
+        double ratio = _scale / oldScale;
+        var anchorNow = _stage.TransformToVisual(_canvasScroll).TransformPoint(
+            new Point(stagePoint.X * ratio, stagePoint.Y * ratio));
+        double h = Math.Clamp(_canvasScroll.HorizontalOffset + (anchorNow.X - viewportPoint.X), 0, _canvasScroll.ScrollableWidth);
+        double v = Math.Clamp(_canvasScroll.VerticalOffset + (anchorNow.Y - viewportPoint.Y), 0, _canvasScroll.ScrollableHeight);
+        _canvasScroll.ChangeView(h, v, null, true);
     }
 
     private void SetFitMode()
     {
         _fitMode = true;
         UpdateStageLayout();
+        CenterCanvasViewDeferred();
+    }
+
+    private void SetCanvasCursor(InputCursor cursor)
+    {
+        _canvasSurface?.SetPointerCursor(cursor);
+        _stage?.SetPointerCursor(cursor);
+    }
+
+    private void CenterCanvasViewDeferred()
+    {
+        if (DispatcherQueue == null) return;
+        DispatcherQueue.TryEnqueue(() => CenterCanvasView());
+    }
+
+    private void CenterCanvasView()
+    {
+        if (_canvasScroll == null) return;
+        _canvasScroll.UpdateLayout();
+        double h = _canvasScroll.ScrollableWidth / 2.0;
+        double v = _canvasScroll.ScrollableHeight / 2.0;
+        _canvasScroll.ChangeView(h, v, null, true);
     }
 
     // Always-visible, draggable scroll bars for the canvas viewport (WinUI's built-in
@@ -2088,7 +2160,7 @@ public class EditorPanel : UserControl
     {
         if (l == null || ReferenceEquals(l, _selected)) return;
         _selected = l;
-        _stage.SetPointerCursor(_arrowCursor);
+        SetCanvasCursor(_arrowCursor);
         _syncing = true;
         ListBoxItem found = null;
         foreach (var item in _layerList.Items)
@@ -2125,7 +2197,7 @@ public class EditorPanel : UserControl
     {
         if (_selected == null) return;
         _selected = null;
-        _stage.SetPointerCursor(_arrowCursor);
+        SetCanvasCursor(_arrowCursor);
         _syncing = true;
         _layerList.SelectedItem = null;
         _syncing = false;
@@ -2635,12 +2707,19 @@ public class EditorPanel : UserControl
             var hit = HitTest(pos);
             resize = hit != null && !hit.Locked && ReferenceEquals(hit, _selected) && NearHandle(hit, pos);
         }
-        _stage.SetPointerCursor(resize ? _resizeCursor : _arrowCursor);
+        SetCanvasCursor(resize ? _resizeCursor : _arrowCursor);
     }
 
     private void OnStageMouseDown(object sender, PointerRoutedEventArgs e)
     {
-        if (!e.GetCurrentPoint(_stage).Properties.IsLeftButtonPressed) return;
+        var surfacePoint = e.GetCurrentPoint(_canvasSurface);
+        if (surfacePoint.Properties.IsMiddleButtonPressed)
+        {
+            BeginPan(e);
+            e.Handled = true;
+            return;
+        }
+        if (!surfacePoint.Properties.IsLeftButtonPressed) return;
         _stage.Focus(FocusState.Programmatic);
         var pos = e.GetCurrentPoint(_stage).Position;
         PausePlayback();
@@ -2667,13 +2746,30 @@ public class EditorPanel : UserControl
         _dragStart = pos;
         _dragInitX = hit.X; _dragInitY = hit.Y; _dragInitW = hit.Width; _dragInitH = hit.Height;
         _dragPushed = false;
-        _stage.CapturePointer(e.Pointer);
+        _canvasSurface.CapturePointer(e.Pointer);
         ShowSymmetryLine(hit, true);
         e.Handled = true;
     }
 
     private void OnStageMouseMove(object sender, PointerRoutedEventArgs e)
     {
+        if (_panning)
+        {
+            var point = e.GetCurrentPoint(_canvasScroll);
+            if (!point.Properties.IsMiddleButtonPressed)
+            {
+                EndPan();
+                e.Handled = true;
+                return;
+            }
+            double panDx = point.Position.X - _panStartViewport.X;
+            double panDy = point.Position.Y - _panStartViewport.Y;
+            double h = Math.Clamp(_panStartH - panDx, 0, _canvasScroll.ScrollableWidth);
+            double v = Math.Clamp(_panStartV - panDy, 0, _canvasScroll.ScrollableHeight);
+            _canvasScroll.ChangeView(h, v, null, true);
+            e.Handled = true;
+            return;
+        }
         var pos = e.GetCurrentPoint(_stage).Position;
         UpdateStageCursor(pos);
         if (_dragLayer == null)
@@ -2755,7 +2851,40 @@ public class EditorPanel : UserControl
 
     private void OnStageMouseUp(object sender, PointerRoutedEventArgs e)
     {
+        if (_panning)
+        {
+            EndPan();
+            e.Handled = true;
+            return;
+        }
         EndDrag(e.GetCurrentPoint(_stage).Position);
+    }
+
+    private void BeginPan(PointerRoutedEventArgs e)
+    {
+        if (_dragLayer != null) EndDrag(null);
+        var point = e.GetCurrentPoint(_canvasScroll);
+        _panning = true;
+        _panStartViewport = point.Position;
+        _panStartH = _canvasScroll.HorizontalOffset;
+        _panStartV = _canvasScroll.VerticalOffset;
+        _canvasSurface.CapturePointer(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void EndPan()
+    {
+        if (!_panning) return;
+        _panning = false;
+        if (_canvasSurface.PointerCaptures != null && _canvasSurface.PointerCaptures.Count > 0)
+            _canvasSurface.ReleasePointerCaptures();
+        if (_dragLayer == null) SetCanvasCursor(_arrowCursor);
+    }
+
+    private void EndCanvasGesture()
+    {
+        if (_panning) EndPan();
+        EndDrag(null);
     }
 
     private void EndDrag(Point? pos)
@@ -2765,8 +2894,9 @@ public class EditorPanel : UserControl
         _dragLayer = null;
         _dragMode = DragMode.None;
         if (pos.HasValue) UpdateStageCursor(pos.Value);
-        else _stage.SetPointerCursor(_arrowCursor);
-        if (_stage.PointerCaptures != null && _stage.PointerCaptures.Count > 0) _stage.ReleasePointerCaptures();
+        else SetCanvasCursor(_arrowCursor);
+        if (_canvasSurface.PointerCaptures != null && _canvasSurface.PointerCaptures.Count > 0)
+            _canvasSurface.ReleasePointerCaptures();
         HideSymmetryLine();
         if (_dragPushed)
         {
