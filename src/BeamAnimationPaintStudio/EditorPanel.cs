@@ -572,7 +572,8 @@ public class EditorPanel : UserControl
         };
         _canvasScroll.ViewChanged += (_, __) => SyncCanvasScrollBars();
         canvasGrid.SizeChanged += (_, __) => SyncCanvasScrollBars();
-        _canvasScroll.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(OnCanvasWheel), true);
+        // 滚轮在画布上只用于 Ctrl+缩放：在内容层拦截，避免 ScrollViewer 把滚轮当成垂直滚动。
+        canvasGrid.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(OnCanvasWheel), true);
 
         _hScrollTrack = MakeScrollTrack(true);
         _vScrollTrack = MakeScrollTrack(false);
@@ -938,8 +939,9 @@ public class EditorPanel : UserControl
 
     private void OnCanvasWheel(object sender, PointerRoutedEventArgs e)
     {
-        if (!UiKit.CtrlDown) return;
+        // 禁用画布滚轮的默认垂直滚动；Ctrl+滚轮才缩放。
         e.Handled = true;
+        if (!UiKit.CtrlDown) return;
         var point = e.GetCurrentPoint(_canvasScroll);
         double delta = point.Properties.MouseWheelDelta;
         var stagePoint = e.GetCurrentPoint(_stage).Position;
