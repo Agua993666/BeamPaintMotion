@@ -168,7 +168,7 @@ htmlTexture.create("@<皮肤名>_livery", "local://local/vehicles/<车辆ID>/<�
 
 ### 安装包
 
-从 [Releases](https://github.com/Agua993666/BeamPaintMotion/releases) 下载最新版 `BeamPaintMotion-Setup-0.2.0.exe` 并运行。
+从 [Releases](https://github.com/Agua993666/BeamPaintMotion/releases) 下载最新版 `BeamPaintMotion-Setup-0.2.1.exe` 并运行。
 
 | 项目 | 说明 |
 | --- | --- |
@@ -240,17 +240,19 @@ dotnet publish src\BeamAnimationPaintStudio\BeamAnimationPaintStudio.csproj -c R
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\BeamPaintMotion.iss
 ```
 
-输出 `dist\BeamPaintMotion-Setup-0.2.0.exe`（约 43 MB）。重新构建前请先关闭正在运行的 Beam Paint Motion。
+输出 `dist\BeamPaintMotion-Setup-0.2.1.exe`（约 43 MB）。重新构建前请先关闭正在运行的 Beam Paint Motion。
 
 发版时也可以传入版本号：
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" /DMyAppVersion=0.2.0 /DMyAppVersionQuad=0.2.0.0 installer\BeamPaintMotion.iss
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" /DMyAppVersion=0.2.1 /DMyAppVersionQuad=0.2.1.0 installer\BeamPaintMotion.iss
 ```
 
 ### 自动发布
 
-把版本号写入 tag（格式必须为 `vX.Y.Z`，例如 `v0.2.0`）并推送后，`.github/workflows/release.yml` 会使用 .NET 10 和 Inno Setup 自动构建安装包、生成 `SHA256SUMS.txt`，并创建一个 GitHub Release。用户端自动更新器读取的就是该 Release 中名为 `BeamPaintMotion-Setup-X.Y.Z.exe` 的资产。
+把版本号写入 tag（格式必须为 `vX.Y.Z`，例如 `v0.2.1`）并推送后，`.github/workflows/release.yml` 会使用 .NET 10 和 Inno Setup 自动构建安装包、生成 `SHA256SUMS.txt`，并创建一个 GitHub Release。用户端自动更新器读取的就是该 Release 中名为 `BeamPaintMotion-Setup-X.Y.Z.exe` 的资产。
+
+更新检查通过 GitHub Releases 的 Atom 源（`releases.atom`）读取最新稳定版本，不占用 GitHub REST API 的匿名请求配额；版本、安装包和 `SHA256SUMS.txt` 仍直接从 Release 资产获取。
 
 ## 📁 仓库结构
 

@@ -1,14 +1,14 @@
 ; Beam Paint Motion 安装程序（Inno Setup 6.5+）
 ; 编译：ISCC.exe installer\BeamPaintMotion.iss
-; 发布版可传入 /DMyAppVersion=0.2.0 /DMyAppVersionQuad=0.2.0.0。
+; 发布版可传入 /DMyAppVersion=0.2.1 /DMyAppVersionQuad=0.2.1.0。
 ; 先执行 dotnet publish 生成 ..\dist\publish（见 README「打包安装包」一节）。
 
 #define MyAppName "Beam Paint Motion"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.2.0"
+  #define MyAppVersion "0.2.1"
 #endif
 #ifndef MyAppVersionQuad
-  #define MyAppVersionQuad "0.2.0.0"
+  #define MyAppVersionQuad "0.2.1.0"
 #endif
 #define MyAppPublisher "Beam Paint Motion"
 #define MyAppExeName "BeamPaintMotion.exe"

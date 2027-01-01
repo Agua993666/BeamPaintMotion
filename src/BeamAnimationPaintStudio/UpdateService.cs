@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 
 namespace Baps;
 
@@ -32,9 +33,12 @@ public static class UpdateService
 {
     private const string Owner = "Agua993666";
     private const string Repo = "BeamPaintMotion";
+    private const string ReleaseFeedUrl = "https://github.com/" + Owner + "/" + Repo + "/releases.atom";
+    private const string ReleaseDownloadBase = "https://github.com/" + Owner + "/" + Repo + "/releases/download/";
 
     private static readonly HttpClient ApiClient = CreateClient(TimeSpan.FromSeconds(25));
-    private static readonly HttpClient DownloadClient = CreateClient(Timeout.InfiniteTimeSpan);
+    private static readonly HttpClient FeedClient = CreateClient(TimeSpan.FromSeconds(25), "*/*");
+    private static readonly HttpClient DownloadClient = CreateClient(Timeout.InfiniteTimeSpan, "*/*");
 
     /// <summary>开发/测试时可以指向本地 mock API；正式版本默认 GitHub API。</summary>
     private static string ApiBase
@@ -48,16 +52,23 @@ public static class UpdateService
 
     public static string UpdatesDirectory => Path.Combine(ConfigService.ConfigDir, "Updates");
 
-    private static HttpClient CreateClient(TimeSpan timeout)
+    private static HttpClient CreateClient(TimeSpan timeout, string accept = "application/vnd.github+json")
     {
         var c = new HttpClient { Timeout = timeout };
         c.DefaultRequestHeaders.UserAgent.ParseAdd("BeamPaintMotion-Updater/1.0");
-        c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+        c.DefaultRequestHeaders.Accept.ParseAdd(accept);
         return c;
     }
 
     public static Task<UpdateCheckResult> CheckForUpdateAsync(CancellationToken ct = default)
-        => CheckForUpdateAsync(ApiBase, AppVersion.Numeric, ct);
+    {
+        // 正常检查走 releases.atom，不消耗 GitHub REST API 的匿名配额；
+        // BAPS_UPDATE_API_BASE 只用于本地 mock/测试。
+        string apiBase = Environment.GetEnvironmentVariable("BAPS_UPDATE_API_BASE");
+        if (!string.IsNullOrWhiteSpace(apiBase))
+            return CheckForUpdateAsync(apiBase.Trim().TrimEnd('/'), AppVersion.Numeric, ct);
+        return CheckForUpdateViaFeedAsync(AppVersion.Numeric, ct);
+    }
 
     public static async Task<UpdateCheckResult> CheckForUpdateAsync(string apiBase, Version currentVersion, CancellationToken ct = default)
     {
@@ -79,6 +90,8 @@ public static class UpdateService
                         detail = " — " + msg.GetString();
                 }
                 catch { }
+                if (code == 403 && detail.Contains("rate limit", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(L.T("GitHub 请求次数已达上限，请稍后再试。"));
                 throw new InvalidOperationException(L.F("GitHub 返回 HTTP {0}", code) + detail);
             }
             json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -161,6 +174,96 @@ public static class UpdateService
             ExpectedSha256 = sha,
             InstallerSize = size,
         };
+    }
+
+    private static async Task<UpdateCheckResult> CheckForUpdateViaFeedAsync(Version currentVersion, CancellationToken ct)
+    {
+        string xml;
+        try
+        {
+            using var resp = await FeedClient.GetAsync(ReleaseFeedUrl, ct).ConfigureAwait(false);
+            resp.EnsureSuccessStatusCode();
+            xml = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new InvalidOperationException(L.T("连接 GitHub 超时。"));
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException(L.T("连接 GitHub 失败：") + ex.Message, ex);
+        }
+
+        XDocument doc;
+        try { doc = XDocument.Parse(xml); }
+        catch { throw new InvalidOperationException(L.T("无法解析 GitHub Releases 信息。")); }
+        XNamespace ns = "http://www.w3.org/2005/Atom";
+        if (doc.Root == null || doc.Root.Name != ns + "feed")
+            throw new InvalidOperationException(L.T("无法解析 GitHub Releases 信息。"));
+
+        Version bestVersion = null;
+        string bestTag = "";
+        foreach (var entry in doc.Root.Elements(ns + "entry"))
+        {
+            string href = entry.Elements(ns + "link")
+                .Select(l => (string)l.Attribute("href"))
+                .FirstOrDefault(h => !string.IsNullOrWhiteSpace(h)) ?? "";
+            int idx = href.IndexOf("/releases/tag/", StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) continue;
+            string tagPath = href[(idx + "/releases/tag/".Length)..];
+            int end = tagPath.IndexOfAny(new[] { '?', '#' });
+            if (end >= 0) tagPath = tagPath[..end];
+            string tag = Uri.UnescapeDataString(tagPath.Trim('/'));
+            if (!TryParseStableTag(tag, out var version)) continue;
+            if (bestVersion == null || CompareVersions(version, bestVersion) > 0)
+            {
+                bestVersion = version;
+                bestTag = tag;
+            }
+        }
+        if (bestVersion == null) return new UpdateCheckResult();
+
+        string displayVersion = bestVersion.ToString(3);
+        if (CompareVersions(bestVersion, currentVersion) <= 0)
+            return new UpdateCheckResult { Version = displayVersion, ReleaseTag = bestTag };
+
+        string installerName = "BeamPaintMotion-Setup-" + displayVersion + ".exe";
+        string releasePath = ReleaseDownloadBase + Uri.EscapeDataString(bestTag) + "/";
+        string sha = await TryGetReleaseShaAsync(releasePath + "SHA256SUMS.txt", installerName, ct).ConfigureAwait(false);
+        return new UpdateCheckResult
+        {
+            UpdateAvailable = true,
+            Version = displayVersion,
+            ReleaseTag = bestTag,
+            InstallerName = installerName,
+            InstallerUrl = releasePath + Uri.EscapeDataString(installerName),
+            ExpectedSha256 = sha,
+        };
+    }
+
+    private static async Task<string> TryGetReleaseShaAsync(string url, string installerName, CancellationToken ct)
+    {
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(25));
+            using var resp = await DownloadClient.GetAsync(url, timeoutCts.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return "";
+            string text = await resp.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
+            foreach (string raw in text.Split('\n'))
+            {
+                string line = raw.Trim();
+                int sep = line.IndexOfAny(new[] { ' ', '\t' });
+                if (sep <= 0) continue;
+                string hash = line[..sep];
+                if (hash.Length != 64) continue;
+                string name = line[(sep + 1)..].Trim().TrimStart('*');
+                if (string.Equals(name, installerName, StringComparison.OrdinalIgnoreCase))
+                    return hash.ToLowerInvariant();
+            }
+        }
+        catch { }
+        return "";
     }
 
     /// <summary>下载更新安装包；已有且校验通过时直接复用。</summary>
@@ -345,6 +448,18 @@ if (__RESTART__ -and (Test-Path -LiteralPath __APP__)) {
         if (cut >= 0) s = s[..cut];
         if (!Version.TryParse(s, out var parsed)) return false;
         version = new Version(parsed.Major, parsed.Minor, Math.Max(parsed.Build, 0));
+        return true;
+    }
+
+    private static bool TryParseStableTag(string tag, out Version version)
+    {
+        version = null;
+        if (string.IsNullOrWhiteSpace(tag)) return false;
+        string s = tag.Trim();
+        if (s.StartsWith("v", StringComparison.OrdinalIgnoreCase)) s = s[1..];
+        if (s.IndexOfAny(new[] { '-', '+' }) >= 0) return false;
+        if (!Version.TryParse(s, out var parsed) || parsed.Build < 0) return false;
+        version = new Version(parsed.Major, parsed.Minor, parsed.Build);
         return true;
     }
 
